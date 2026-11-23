@@ -1028,7 +1028,7 @@ mod tests {
     #[test]
     fn other_systems_get_a_clear_error() {
         let r = tauri::async_runtime::block_on(agent_tool("computer_screenshot", &serde_json::json!({}), true));
-        assert!(r.unwrap_err().contains("Windows"));
+        assert!(r.err().expect("не-Windows должен вернуть ошибку").contains("Windows"));
     }
 
     /// Живая проверка на этом компьютере (запуск вручную: cargo test --lib computer::tests::live -- --ignored).

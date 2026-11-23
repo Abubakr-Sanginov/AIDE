@@ -462,15 +462,17 @@ mod tests {
 
     #[test]
     fn nested_and_repeated_targets_collapse() {
+        // Пути строим через Path::join, чтобы тест не зависел от разделителя ОС.
+        let p = std::env::temp_dir().join("p");
         let v = vec![
-            PathBuf::from("C:\\p\\src\\x.ts"),
-            PathBuf::from("C:\\p\\src"),
-            PathBuf::from("C:\\p\\a.txt"),
-            PathBuf::from("C:\\p\\a.txt"),
-            PathBuf::from("C:\\p\\srcx"),
+            p.join("src").join("x.ts"),
+            p.join("src"),
+            p.join("a.txt"),
+            p.join("a.txt"),
+            p.join("srcx"),
         ];
         let out = drop_nested(v);
-        assert_eq!(out, vec![PathBuf::from("C:\\p\\a.txt"), PathBuf::from("C:\\p\\src"), PathBuf::from("C:\\p\\srcx")]);
+        assert_eq!(out, vec![p.join("a.txt"), p.join("src"), p.join("srcx")]);
     }
 
     #[test]
