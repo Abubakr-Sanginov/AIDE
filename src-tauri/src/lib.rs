@@ -27,6 +27,7 @@ mod extensions;
 mod web_fetch;
 mod verify;
 mod lsp;
+mod dap;
 mod local_models;
 mod code_index;
 
@@ -95,6 +96,7 @@ fn open_workspace(
     *watcher_state.0.lock().unwrap() = Some(watcher);
     if changed {
         lsp::stop_all(&app);
+        dap::stop(&app);
     }
     Ok(())
 }
@@ -459,6 +461,7 @@ pub fn run() {
         .manage(app_bridge::AppBridge::default())
         .manage(checkpoints::Checkpoints::default())
         .manage(lsp::LspState::default())
+        .manage(dap::DapState::default())
         .manage(code_index::CodeIndexState::default())
         .manage(ext_host::HostState::default())
         .manage(ext_host::WebviewHtml::default())
@@ -585,6 +588,10 @@ pub fn run() {
             lsp::lsp_start,
             lsp::lsp_send,
             lsp::lsp_stop,
+            dap::dap_start,
+            dap::dap_set_breakpoints,
+            dap::dap_request,
+            dap::dap_stop,
         ])
         .setup(|app| {
             mcp::autostart(app.handle());
@@ -597,6 +604,7 @@ pub fn run() {
         if let tauri::RunEvent::Exit = event {
             terminal::kill_on_exit(app_handle);
             lsp::stop_all(app_handle);
+            dap::stop(app_handle);
             mcp::kill_all(app_handle);
         }
     });

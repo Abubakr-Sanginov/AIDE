@@ -9,7 +9,7 @@ export type AppMode = "ide" | "design" | "vibe";
 const MODE_ORDER: AppMode[] = ["vibe", "ide", "design"];
 const PANEL_ORDER: SidebarPanel[] = ["explorer", "search", "git", "snippets"];
 const RIGHT_ORDER = ["chat", "computer", "studio", "kins", "context", "browser"];
-const DOCK_ORDER: DockTab[] = ["problems", "output", "terminal", "agent"];
+const DOCK_ORDER: DockTab[] = ["problems", "output", "terminal", "debug", "agent"];
 
 /** Which switch a state change is, if any (see withViewTransitions). */
 function transitionOf(prev: UiState, next: Partial<UiState>): { region: VtRegion; dir?: VtDir } | null {
@@ -24,7 +24,7 @@ function transitionOf(prev: UiState, next: Partial<UiState>): { region: VtRegion
 }
 /** "chat", "kins", "browser", or the id of an extension webview. */
 export type RightTab = string;
-export type DockTab = "problems" | "output" | "terminal" | "agent";
+export type DockTab = "problems" | "output" | "terminal" | "debug" | "agent";
 /** The side dock of Vibe and Design: the context panel (plan, window fill) or the page. */
 export type SideDockTab = "context" | "browser";
 

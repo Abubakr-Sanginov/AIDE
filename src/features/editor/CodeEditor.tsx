@@ -44,6 +44,8 @@ import { appearanceFor } from "@/lib/editorAppearance";
 import { multiCursor } from "@/lib/multiCursor";
 import { snippetCompletions } from "@/features/snippets/actions";
 import { lspExtensionFor, useLsp } from "@/features/lsp/client";
+import { bindDebug, debugExtension } from "@/features/debug/cm";
+import { canDebug } from "@/lib/breakpoints";
 import {
   InlineEditWidget,
   inlineEditField,
@@ -73,6 +75,7 @@ export function CodeEditor({ tab }: { tab: Tab }) {
       state: EditorState.create({
         doc: tab.content,
         extensions: [
+          debugExtension(tab.path, canDebug(tab.name)),
           lineNumbers(),
           highlightActiveLineGutter(),
           highlightSpecialChars(),
@@ -160,6 +163,7 @@ export function CodeEditor({ tab }: { tab: Tab }) {
       if (s.enabled) applyLsp();
       else view.dispatch({ effects: lspConf.reconfigure([]) });
     });
+    const unbindDebug = bindDebug(view, tab.path);
     registerView(tab.path, view);
     pushDiagnostics(view, tab.path);
     const unsubscribeDiag = useExtHost.subscribe((s, prev) => {
@@ -195,6 +199,7 @@ export function CodeEditor({ tab }: { tab: Tab }) {
       unsubscribe();
       unsubscribeLsp();
       unsubscribeDiag();
+      unbindDebug();
       unregisterView(tab.path, view);
       window.removeEventListener("aide-inline-accept", onAccept);
       if (useInlineEdit.getState().tabId === tab.id) {

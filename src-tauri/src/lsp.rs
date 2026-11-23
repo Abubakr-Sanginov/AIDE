@@ -126,7 +126,7 @@ fn search_dirs() -> Vec<PathBuf> {
     dirs
 }
 
-fn find_program(name: &str) -> Option<PathBuf> {
+pub(crate) fn find_program(name: &str) -> Option<PathBuf> {
     let exts: &[&str] = if cfg!(windows) { &[".exe", ".cmd", ".bat"] } else { &[""] };
     search_dirs()
         .into_iter()

@@ -1,7 +1,7 @@
 import { rt } from "@/i18n/tgMap";
 import { isRuLike } from "@/i18n/ruLike";
 import { useState } from "react";
-import { ChevronDown, GitCompare, Play, X } from "lucide-react";
+import { Bug, ChevronDown, GitCompare, Play, X } from "lucide-react";
 import { runFile, runnerFor } from "@/features/terminal/runFile";
 import { useI18n } from "@/i18n";
 import { useTabs } from "@/stores/tabs";
@@ -9,6 +9,8 @@ import { getFileIcon } from "@/lib/fileIcons";
 import { useFeatureText } from "@/i18n/features";
 import { useDiff } from "@/features/diff/store";
 import { Indicator, useIndicator } from "@/ui/Indicator";
+import { useDebug } from "@/features/debug/store";
+import { canDebug } from "@/lib/breakpoints";
 
 export function TabBar() {
   const ft = useFeatureText();
@@ -132,6 +134,16 @@ export function TabBar() {
           <span title={runError} className="max-w-[220px] truncate text-[12px] text-red-400">
             {runError}
           </span>
+        )}
+        {canDebug(activeTab.name) && (
+          <button
+            title={isRuLike(lang) ? rt("Отладить файл") : "Debug file"}
+            aria-label={isRuLike(lang) ? rt("Отладить файл") : "Debug file"}
+            onClick={() => void useDebug.getState().start(activeTab.id)}
+            className="flex h-7 w-7 items-center justify-center rounded-lg text-ink-200 transition-colors hover:bg-white/[0.08] hover:text-ink-50"
+          >
+            <Bug size={15} />
+          </button>
         )}
         <div className="relative flex items-center">
           <button

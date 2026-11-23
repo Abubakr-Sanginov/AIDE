@@ -10,12 +10,14 @@ import { useExtHost } from "@/features/exthost/store";
 import { basename } from "@/lib/fsUtils";
 import { attachTerm, fitTerm } from "@/features/terminal/xterms";
 import { Indicator, useIndicator } from "@/ui/Indicator";
+import { DebugActions, DebugPanel } from "@/features/debug/DebugPanel";
 
 const TEXT = {
   ru: {
     problems: "Проблемы",
     output: "Вывод",
     terminal: "Терминал",
+    debug: "Отладка",
     agent: "Агент",
     noProblems: "Проблем не обнаружено.",
     noOutput: "Вывода пока нет. Его создают расширения и хост расширений.",
@@ -36,6 +38,7 @@ const TEXT = {
     problems: "Problems",
     output: "Output",
     terminal: "Terminal",
+    debug: "Debug",
     agent: "Agent",
     noProblems: "No problems detected.",
     noOutput: "No output yet. Extensions and the extension host write here.",
@@ -53,6 +56,7 @@ const TEXT = {
     denied: "denied",
   },
   tg: {
+    debug: "Ислоҳи хато",
     problems: "Мушкилот",
     output: "Баромад",
     terminal: "Терминал",
@@ -274,6 +278,7 @@ export function TerminalPanel() {
     { id: "problems", label: L.problems, badge: problemCount || undefined },
     { id: "output", label: L.output },
     { id: "terminal", label: L.terminal },
+    { id: "debug", label: L.debug },
     { id: "agent", label: L.agent },
   ];
   const expanded = prevHeight !== null;
@@ -297,6 +302,7 @@ export function TerminalPanel() {
         ))}
         </div>
         <div className="ml-auto flex items-center gap-0.5">
+          {tab === "debug" && <DebugActions />}
           {tab === "terminal" && (
             <>
               <NewTerminalButton title={L.newTerm} />
@@ -345,6 +351,7 @@ export function TerminalPanel() {
           {activeId && <TerminalBody key={activeId} id={activeId} />}
         </>
       )}
+      {tab === "debug" && <DebugPanel />}
       {tab === "agent" && <div className="flex min-h-0 flex-1 flex-col"><AgentLog L={L} /></div>}
       </div>
     </div>
