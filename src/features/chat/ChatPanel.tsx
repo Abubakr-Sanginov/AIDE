@@ -48,6 +48,7 @@ import { AgentChanges } from "@/features/chat/AgentChanges";
 import { Indicator, useIndicator } from "@/ui/Indicator";
 import { type Attachment, type PermissionMode, type TokenUsage } from "@/api/ai";
 import { addQueued, nextQueued, prioritizeQueued, removeQueued, type QueuedItem } from "@/lib/queue";
+import { SubsessionBar } from "@/features/sessions/SubsessionBar";
 import { appendHist, nextIndex, prevIndex } from "@/lib/inputHistory";
 import { fs } from "@/api/fs";
 import { basename } from "@/lib/fsUtils";
@@ -791,6 +792,7 @@ export function ChatPanel({ variant = "panel", computerTab = false, studioTab = 
 
       {/* Prompt input */}
       <div className={"relative shrink-0 pb-3 pt-1 " + composerColumn}>
+        <SubsessionBar />
         {slashOpen && <SlashMenu rows={slashRows} index={Math.min(slashIdx, slashRows.length - 1)} onPick={pickSlash} onHover={setSlashIdx} />}
         {queued.length > 0 && (
           <div className="aide-pop mb-2 overflow-hidden rounded-[20px] border border-line-strong bg-raised">

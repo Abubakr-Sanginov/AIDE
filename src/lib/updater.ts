@@ -53,18 +53,3 @@ export async function installUpdate(onProgress?: (done: number, total: number | 
     }
   });
 }
-
-const LAST_KEY = "aide.updateCheck";
-const DAY = 24 * 60 * 60 * 1000;
-
-/** True when a background check is due (once a day); remembers the attempt. */
-export function backgroundCheckDue(now = Date.now()): boolean {
-  try {
-    const last = Number(localStorage.getItem(LAST_KEY) ?? 0);
-    if (Number.isFinite(last) && now - last < DAY) return false;
-    localStorage.setItem(LAST_KEY, String(now));
-  } catch {
-    /* storage unavailable: check on every start, it is cheap */
-  }
-  return true;
-}

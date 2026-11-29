@@ -2,6 +2,7 @@ import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useSta
 import { createPortal } from "react-dom";
 import { Check, ChevronDown, Search } from "lucide-react";
 import { useI18n } from "@/i18n";
+import { onWindowLeft } from "@/lib/windowLeft";
 
 export interface SelectOption {
   value: string;
@@ -90,11 +91,11 @@ export function Select({
     const onResize = () => close();
     document.addEventListener("pointerdown", onDown, true);
     window.addEventListener("resize", onResize);
-    window.addEventListener("blur", onResize);
+    const offLeft = onWindowLeft(close);
     return () => {
       document.removeEventListener("pointerdown", onDown, true);
       window.removeEventListener("resize", onResize);
-      window.removeEventListener("blur", onResize);
+      offLeft();
     };
   }, [open, close]);
 

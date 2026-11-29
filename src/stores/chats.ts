@@ -190,6 +190,19 @@ export function ensureActiveId(): string {
   return id;
 }
 
+/** Adds a finished subsession to the archive of the project it worked in. */
+export function addArchivedChat(entry: ArchivedChat): void {
+  all = [entry, ...all.filter((c) => c.id !== entry.id)];
+  writeChats(all);
+  useChats.setState((s) => ({ chats: ofRoot(all, s.root) }));
+}
+
+/** Sessions of every project, for the agent's cross-project search (the person confirms it). Read-only. */
+export function allSessionsSnapshot(): { chats: ArchivedChat[]; activeId: string } {
+  const activeId = ensureActiveId();
+  return { chats: saveActive({ activeId, root: useChats.getState().root }, all), activeId };
+}
+
 /** Sessions of the open project (never another project's), with the live conversation brought up to date. Read-only. */
 export function sessionsSnapshot(): { chats: ArchivedChat[]; activeId: string } {
   const activeId = ensureActiveId();

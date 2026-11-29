@@ -4,6 +4,7 @@ import { Loader2 } from "lucide-react";
 import { useI18n } from "@/i18n";
 import { Btn, Row, Section } from "@/features/settings/SettingsPanel";
 import { checkForUpdate, currentVersion, installUpdate, type UpdateInfo } from "@/lib/updater";
+import { useUpdates } from "@/stores/updates";
 
 const TEXT = {
   en: {
@@ -15,7 +16,7 @@ const TEXT = {
     available: (v: string) => `Version ${v} is available.`,
     install: "Install and restart",
     installing: "Downloading…",
-    hint: "Updates come from the project's GitHub releases and are installed only if they are signed with AIDE's key. AIDE restarts to finish the update.",
+    hint: "AIDE looks for new versions by itself: after start and every few hours. Updates come from the project's GitHub releases and are installed only if they are signed with AIDE's key. AIDE restarts to finish the update.",
     failed: "Could not check:",
     dev: "Updates work in the installed app, not in development mode.",
     noRelease: "No published release found yet. Check again after the next release.",
@@ -30,7 +31,7 @@ const TEXT = {
     available: (v: string) => `Доступна версия ${v}.`,
     install: "Установить и перезапустить",
     installing: "Скачиваю…",
-    hint: "Обновления берутся из релизов проекта на GitHub и ставятся, только если подписаны ключом AIDE. Для установки AIDE перезапустится.",
+    hint: "AIDE сам проверяет новые версии: после запуска и каждые несколько часов. Обновления берутся из релизов проекта на GitHub и ставятся, только если подписаны ключом AIDE. Для установки AIDE перезапустится.",
     failed: "Не удалось проверить:",
     dev: "Обновления работают в установленном приложении, а не в режиме разработки.",
     noRelease: "Опубликованных релизов пока нет. Проверьте снова после следующего релиза.",
@@ -45,7 +46,7 @@ const TEXT = {
     available: (v: string) => `Нусхаи ${v} дастрас аст.`,
     install: "Насб ва аз нав оғоз кардан",
     installing: "Зеркашӣ мекунам…",
-    hint: "Навсозиҳо аз релизҳои лоиҳа дар GitHub гирифта мешаванд ва танҳо дар сурате насб мешаванд, ки бо калиди AIDE имзо шуда бошанд. Барои насб AIDE аз нав оғоз мешавад.",
+    hint: "AIDE нусхаҳои навро худаш месанҷад: пас аз оғоз ва ҳар чанд соат. Навсозиҳо аз релизҳои лоиҳа дар GitHub гирифта мешаванд ва танҳо дар сурате насб мешаванд, ки бо калиди AIDE имзо шуда бошанд. Барои насб AIDE аз нав оғоз мешавад.",
     failed: "Санҷиш нашуд:",
     dev: "Навсозиҳо дар барномаи насбшуда кор мекунанд, на дар реҷаи таҳия.",
     noRelease: "Ҳоло релизи нашршуда нест. Пас аз релизи навбатӣ боз санҷед.",
@@ -65,12 +66,17 @@ export function UpdatesSection() {
   const L = lang === "tg" ? TEXT.tg : isRuLike(lang) ? TEXT.ru : TEXT.en;
   const [version, setVersion] = useState("");
   const [busy, setBusy] = useState(false);
-  const [found, setFound] = useState<UpdateInfo | null>(null);
+  // What the automatic look already found is shown at once.
+  const [found, setFound] = useState<UpdateInfo | null>(() => useUpdates.getState().found);
   const [message, setMessage] = useState("");
   const [progress, setProgress] = useState<number | null>(null);
   useEffect(() => {
     void currentVersion().then(setVersion);
   }, []);
+  const auto = useUpdates((s) => s.found);
+  useEffect(() => {
+    if (auto) setFound(auto);
+  }, [auto]);
 
   const check = async () => {
     setBusy(true);

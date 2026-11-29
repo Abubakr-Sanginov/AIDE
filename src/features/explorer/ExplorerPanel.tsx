@@ -1,3 +1,4 @@
+import { onWindowLeft } from "@/lib/windowLeft";
 import { rt } from "@/i18n/tgMap";
 import { isRuLike } from "@/i18n/ruLike";
 import { AIDE_PATH_MIME } from "@/lib/dnd";
@@ -489,10 +490,10 @@ export function ExplorerPanel() {
     if (!menu) return;
     const close = () => setMenu(null);
     window.addEventListener("click", close);
-    window.addEventListener("blur", close);
+    const offLeft = onWindowLeft(close);
     return () => {
       window.removeEventListener("click", close);
-      window.removeEventListener("blur", close);
+      offLeft();
     };
   }, [menu]);
 

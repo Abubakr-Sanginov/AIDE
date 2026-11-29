@@ -1,4 +1,6 @@
-import { sessionsSnapshot } from "@/stores/chats";
+import { allSessionsSnapshot, sessionsSnapshot } from "@/stores/chats";
+import { startSubsession, useSubsessions } from "@/features/sessions/subsessions";
+import { basename } from "@/lib/fsUtils";
 import { fail } from "@/lib/bridgeArgs";
 import { lastMessages, searchSessions, type SessionLike } from "@/lib/sessionsSearch";
 import { addTask, findTask, loadTasks, openCount, pruneTasks, removeTask, saveTasks, setDone, type TaskMap } from "@/lib/sessionTasks";
@@ -14,11 +16,14 @@ const str = (v: unknown, max = 2000): string => (typeof v === "string" ? v.slice
 const clip = (s: string) => (s.length > MAX_REPLY ? `${s.slice(0, MAX_REPLY)}\n…[обрезано]` : s);
 const when = (ts: number) => new Date(ts).toISOString().slice(0, 16).replace("T", " ");
 
-function load(): { chats: SessionLike[]; activeId: string; tasks: TaskMap } {
-  const { chats, activeId } = sessionsSnapshot();
-  // Tasks of deleted sessions are forgotten.
-  const tasks = pruneTasks(loadTasks(), new Set(chats.map((c) => c.id)));
-  return { chats: chats.map((c) => ({ id: c.id, title: c.title || "(без названия)", updatedAt: c.updatedAt, messages: c.messages.map((m) => ({ role: m.role, content: m.content })) })), activeId, tasks };
+function load(everyProject: boolean): { chats: SessionLike[]; activeId: string; tasks: TaskMap } {
+  const everything = allSessionsSnapshot();
+  // Tasks of deleted sessions are forgotten (sessions of other projects still exist).
+  const tasks = pruneTasks(loadTasks(), new Set(everything.chats.map((c) => c.id)));
+  const { chats, activeId } = everyProject ? everything : sessionsSnapshot();
+  // In the cross-project view every title says which project the session belongs to.
+  const where = (root: string | null | undefined) => (everyProject ? ` [проект: ${root ? basename(root) : "без проекта"}]` : "");
+  return { chats: chats.map((c) => ({ id: c.id, title: (c.title || "(без названия)") + where(c.root), updatedAt: c.updatedAt, messages: c.messages.map((m) => ({ role: m.role, content: m.content })) })), activeId, tasks };
 }
 
 function taskLine(t: { id: string; text: string; done: boolean; from: string }, titleOf: (id: string) => string): string {
@@ -28,7 +33,9 @@ function taskLine(t: { id: string; text: string; done: boolean; from: string }, 
 
 export async function sessionsTool(args: Record<string, unknown>): Promise<string> {
   const action = str(args.action, 20);
-  const { chats, activeId, tasks } = load();
+  // Other projects are looked at only for reading, and only when asked for (the backend asks the person first).
+  const everyProject = (args.all_projects === true || args.all_projects === "true") && ["list", "search", "read"].includes(action);
+  const { chats, activeId, tasks } = load(everyProject);
   const titleOf = (id: string) => (id === activeId ? "эта сессия" : chats.find((c) => c.id === id)?.title ?? "удалённая сессия");
   const byId = (id: string) => chats.find((c) => c.id === id);
 
@@ -39,7 +46,7 @@ export async function sessionsTool(args: Record<string, unknown>): Promise<strin
         .sort((a, b) => b.updatedAt - a.updatedAt)
         .slice(0, 30)
         .map((c) => `- ${c.id}${c.id === activeId ? " (эта сессия)" : ""}: «${c.title}», ${c.messages.length} сообщ., ${when(c.updatedAt)}, открытых заданий: ${openCount(tasks, c.id)}`);
-      return clip(`Сессии открытого проекта (${chats.length}):\n${lines.join("\n") || "пока нет"}\n${DATA_NOTE}`);
+      return clip(`${everyProject ? "Сессии всех проектов" : "Сессии открытого проекта"} (${chats.length}):\n${lines.join("\n") || "пока нет"}\n${DATA_NOTE}`);
     }
     case "search": {
       const q = str(args.query, 200);
@@ -51,7 +58,7 @@ export async function sessionsTool(args: Record<string, unknown>): Promise<strin
     }
     case "read": {
       const s = byId(str(args.id, 80));
-      if (!s) return fail("id: такой сессии нет в этом проекте (список — action=list)");
+      if (!s) return fail("id: такой сессии нет в этом проекте (список — action=list; другие проекты — all_projects=true)");
       const n = typeof args.last === "number" ? args.last : 10;
       return clip(`Сессия «${s.title}» (${s.id}), последние сообщения:\n${lastMessages(s, n).join("\n---\n")}\n${DATA_NOTE}`);
     }
@@ -70,7 +77,7 @@ export async function sessionsTool(args: Record<string, unknown>): Promise<strin
       saveTasks(r.map);
       return target === activeId
         ? `Задание ${r.task.id} добавлено в список этой сессии: ${r.task.text}`
-        : `Задание ${r.task.id} передано сессии «${titleOf(target)}». Оно ждёт в её списке: агент увидит его, когда пользователь откроет ту сессию (action=tasks). Параллельно в двух сессиях AIDE не работает.`;
+        : `Задание ${r.task.id} передано сессии «${titleOf(target)}». Оно ждёт в её списке: агент увидит его, когда пользователь откроет ту сессию (action=tasks). Чтобы задание выполнялось сразу, запусти подсессию (action=start_sub).`;
     }
     case "done_task":
     case "remove_task": {
@@ -82,7 +89,18 @@ export async function sessionsTool(args: Record<string, unknown>): Promise<strin
       saveTasks(next);
       return action === "done_task" ? `Задание ${taskId} отмечено выполненным.` : `Задание ${taskId} удалено.`;
     }
+    case "start_sub": {
+      const mode = str(args.mode, 10) === "plan" ? "plan" : "agent";
+      const r = startSubsession(str(args.title, 80), str(args.text, 4000), mode);
+      if ("error" in r) return fail(r.error);
+      return `Подсессия ${r.id} запущена и работает рядом. Не жди её в цикле: когда она закончит, AIDE пришлёт в этот чат уведомление с отчётом. Пока занимайся своей частью или заверши ответ и скажи пользователю, что запущено.`;
+    }
+    case "subs": {
+      const subs = useSubsessions.getState().subs;
+      const lines = subs.map((x) => `- ${x.id}: «${x.title}», ${x.status === "running" ? "работает" : x.status === "done" ? "готова" : "ошибка"}`);
+      return lines.join("\n") || "Подсессий в этом запуске приложения не было.";
+    }
     default:
-      return fail("action: list, search, read, tasks, add_task, done_task или remove_task");
+      return fail("action: list, search, read, tasks, add_task, done_task, remove_task, start_sub или subs");
   }
 }

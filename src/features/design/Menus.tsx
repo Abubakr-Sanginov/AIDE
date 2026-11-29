@@ -27,6 +27,7 @@ import {
   ArrowUp,
   type LucideIcon,
 } from "lucide-react";
+import { onWindowLeft } from "@/lib/windowLeft";
 import type { PresetId } from "@/features/design/ops";
 import { liveEl } from "@/features/design/live";
 import { useDesign } from "@/features/design/store";
@@ -56,11 +57,11 @@ function useOutsideClose(ref: React.RefObject<HTMLElement | null>, onClose: () =
     };
     document.addEventListener("pointerdown", down, true);
     window.addEventListener("keydown", key);
-    window.addEventListener("blur", onClose);
+    const offLeft = onWindowLeft(onClose);
     return () => {
       document.removeEventListener("pointerdown", down, true);
       window.removeEventListener("keydown", key);
-      window.removeEventListener("blur", onClose);
+      offLeft();
     };
   }, [ref, onClose]);
 }

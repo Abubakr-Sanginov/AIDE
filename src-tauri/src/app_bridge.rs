@@ -33,11 +33,15 @@ pub fn is_bridge_tool(name: &str) -> bool {
 /// Действия, которые пишут на диск или необратимы. Остальное (смена панели, правка макета)
 /// обратимо: макет откатывается через undo, панели переключаются обратно.
 pub fn needs_confirmation(name: &str, args: &Value) -> bool {
-    name == "design_control"
-        && matches!(
-            args.get("action").and_then(Value::as_str),
-            Some("save_to_project")
-        )
+    let action = args.get("action").and_then(Value::as_str);
+    match name {
+        "design_control" => action == Some("save_to_project"),
+        // Подсессия работает сама и тратит запросы; чтение чужих проектов отправляет их переписку модели.
+        "sessions" => {
+            action == Some("start_sub") || args.get("all_projects").is_some_and(|v| v.as_bool() == Some(true) || v.as_str() == Some("true"))
+        }
+        _ => false,
+    }
 }
 
 /// Отправляет вызов во фронтенд и ждёт ответ.
@@ -74,6 +78,16 @@ pub fn app_bridge_reply(bridge: State<AppBridge>, id: String, ok: bool, text: St
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn helpers_and_other_projects_need_a_yes() {
+        let ask = |v: Value| needs_confirmation("sessions", &v);
+        assert!(ask(json!({ "action": "start_sub", "text": "x" })));
+        assert!(ask(json!({ "action": "search", "all_projects": true })));
+        assert!(ask(json!({ "action": "read", "all_projects": "true" })));
+        assert!(!ask(json!({ "action": "list" })));
+        assert!(!ask(json!({ "action": "read", "all_projects": false })));
+    }
 
     #[test]
     fn bridge_tool_names_are_recognised() {

@@ -377,10 +377,19 @@ pub(crate) fn run_shell_status(
         #[cfg(not(windows))]
         let _ = (pid, child.kill());
     }
-    // После выхода команды даём читателям недолго дочитать остаток, но не ждём закрытия каналов.
+    // После выхода команды даём читателям дочитать остаток, но не ждём закрытия каналов: если вывод затих
+    // (каналы держит запущенная фоновая программа), заканчиваем сразу.
     let grace = std::time::Instant::now();
+    let size = || out_buf.lock().map(|b| b.len()).unwrap_or(0) + err_buf.lock().map(|b| b.len()).unwrap_or(0);
+    let (mut seen, mut quiet_since) = (size(), std::time::Instant::now());
     while !readers.iter().all(|h| h.is_finished()) && grace.elapsed() < Duration::from_millis(1500) {
         std::thread::sleep(Duration::from_millis(20));
+        let now = size();
+        if now != seen {
+            (seen, quiet_since) = (now, std::time::Instant::now());
+        } else if quiet_since.elapsed() >= Duration::from_millis(500) {
+            break;
+        }
     }
     let take = |b: &std::sync::Arc<Mutex<Vec<u8>>>| {
         let bytes = b.lock().map(|g| g.clone()).unwrap_or_default();

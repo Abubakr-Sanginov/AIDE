@@ -4,6 +4,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { Loader2, RefreshCw, Trash2 } from "lucide-react";
 import { useI18n } from "@/i18n";
 import { Btn, Row, Section } from "@/features/settings/SettingsPanel";
+import { dockEnabled, setDockEnabled } from "@/features/computer/dock";
 
 interface Entry {
   ts: number;
@@ -16,6 +17,8 @@ interface Entry {
 const TEXT = {
   en: {
     title: "Computer mode log",
+    dock: "Shrink the window while the agent works",
+    dockHint: "AIDE becomes a narrow strip on the right edge, on top of other windows, and returns to its size when the run ends.",
     intro:
       "Every action of the agent in Computer mode (clicks, keys, windows, launches), when it happened and how it ended. Typed text is not recorded, only its length; links lose everything after “?”. Stored only on this computer, last 500 records.",
     refresh: "Refresh",
@@ -28,6 +31,8 @@ const TEXT = {
   },
   ru: {
     title: "Журнал режима «Компьютер»",
+    dock: "Уменьшать окно, пока агент работает",
+    dockHint: "AIDE становится узкой полосой у правого края поверх других окон и возвращает прежний размер, когда работа закончена.",
     intro:
       "Каждое действие агента в режиме «Компьютер» (клики, клавиши, окна, запуск программ): когда было и чем закончилось. Введённый текст не записывается, только его длина; у ссылок отбрасывается всё после «?». Хранится только на этом компьютере, последние 500 записей.",
     refresh: "Обновить",
@@ -40,6 +45,8 @@ const TEXT = {
   },
   tg: {
     title: "Рӯзномаи реҷаи «Компютер»",
+    dock: "Хурд кардани равзана ҳангоми кори агент",
+    dockHint: "AIDE ба навори танг дар канори рост табдил меёбад, болои равзанаҳои дигар, ва пас аз анҷоми кор ба андозаи пештара бармегардад.",
     intro:
       "Ҳар амали агент дар реҷаи «Компютер» (клик, тугмаҳо, равзанаҳо, оғози барномаҳо): кай буд ва чӣ тавр анҷом ёфт. Матни воридшуда сабт намешавад, танҳо дарозии он; дар суроғаҳо ҳама чиз пас аз «?» хориҷ карда мешавад. Танҳо дар ин компютер нигоҳ дошта мешавад, 500 сабти охирин.",
     refresh: "Нав кардан",
@@ -58,6 +65,7 @@ export function ComputerLogSection() {
   const [list, setList] = useState<Entry[] | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [dock, setDock] = useState(dockEnabled);
 
   const load = useCallback(() => {
     setBusy(true);
@@ -79,6 +87,20 @@ export function ComputerLogSection() {
 
   return (
     <Section title={L.title}>
+      <Row title={L.dock} hint={L.dockHint}>
+        <div className="flex justify-end">
+          <input
+            type="checkbox"
+            className="size-4 accent-teal-300"
+            aria-label={L.dock}
+            checked={dock}
+            onChange={(e) => {
+              setDock(e.target.checked);
+              setDockEnabled(e.target.checked);
+            }}
+          />
+        </div>
+      </Row>
       <Row title={list ? L.count(list.length) : L.title} hint={L.intro}>
         <div className="flex justify-end gap-2">
           <Btn onClick={load} disabled={busy}>

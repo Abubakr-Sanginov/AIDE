@@ -43,6 +43,7 @@ import { LspSection } from "@/features/settings/LspSection";
 import { LocalModelsSection } from "@/features/settings/LocalModelsSection";
 import { NotificationsSection } from "@/features/settings/NotificationsSection";
 import { UpdatesSection } from "@/features/settings/UpdatesSection";
+import { onSettingsPage, takeSettingsPage } from "@/features/settings/settingsPage";
 import { ComputerLogSection } from "@/features/settings/ComputerLogSection";
 import { VoiceControlSection } from "@/features/settings/VoiceControlSection";
 import { AgentAccountsSection } from "@/features/settings/AgentAccountsSection";
@@ -362,7 +363,11 @@ export function SettingsPage() {
   const [customKey, setCustomKey] = useState("");
   const [cliToolsList, setCliToolsList] = useState<CliToolInfo[]>([]);
   const [cliBusy, setCliBusy] = useState(false);
-  const [page, setPage] = useState<PageId>("agent");
+  const [page, setPage] = useState<PageId>(() => (takeSettingsPage() as PageId | null) ?? "agent");
+  useEffect(() => onSettingsPage((id) => {
+    takeSettingsPage();
+    setPage(id as PageId);
+  }), []);
   const navIndicator = useIndicator<HTMLElement>(page);
   const [motion, setMotion] = useState<MotionPref>(getMotionPref);
   const goPage = (id: PageId) => {

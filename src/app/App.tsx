@@ -33,12 +33,13 @@ import { ensureTerminalEvents, useTerminal } from "@/stores/terminal";
 import { ensureChangeEvents } from "@/stores/changes";
 import { PermissionGate, ensurePermissionEvents } from "@/features/chat/PermissionGate";
 import { QuestionGate, ensureQuestionEvents } from "@/features/chat/QuestionGate";
-import { AgentToasts, agentNotice } from "@/lib/notify";
+import { AgentToasts } from "@/lib/notify";
 import { VoiceIndicator } from "@/features/voice/VoiceIndicator";
 import { applyVoiceControl } from "@/features/voice/voiceControl";
-import { backgroundCheckDue, checkForUpdate } from "@/lib/updater";
-import { appLang, isRuLike as isRuLikeLang } from "@/i18n/ruLike";
-import { rt as rtText } from "@/i18n/tgMap";
+import { watchUpdates } from "@/stores/updates";
+import { useDock, watchComputerRuns } from "@/features/computer/dock";
+import { CompactComputer } from "@/features/computer/CompactComputer";
+import { watchSubsessions } from "@/features/sessions/subsessions";
 import { useGit } from "@/features/git/store";
 import { installDropGuard } from "@/lib/dnd";
 import { startAppBridge } from "@/lib/appBridge";
@@ -95,19 +96,14 @@ function AppInner() {
     void applyVoiceControl().catch(() => {});
   }, []);
 
-  // Once a day, a quiet look for a new version (installed app only): a toast points to Settings → Updates.
-  useEffect(() => {
-    if (!import.meta.env.PROD || !backgroundCheckDue()) return;
-    const timer = window.setTimeout(() => {
-      void checkForUpdate().then((r) => {
-        if (r.state === "available") {
-          const where = isRuLikeLang(appLang()) ? rtText("Настройки → Обновления") : "Settings → Updates";
-          agentNotice("update", `${r.info.version}: ${where}`);
-        }
-      });
-    }, 10_000);
-    return () => window.clearTimeout(timer);
-  }, []);
+  // New versions are looked for automatically (installed app only); installing stays the person's button.
+  useEffect(() => (import.meta.env.PROD ? watchUpdates() : undefined), []);
+
+  // The window moves aside while the Computer agent works.
+  useEffect(() => watchComputerRuns(), []);
+
+  // Reports of finished subsessions go back to the chat that started them.
+  useEffect(() => watchSubsessions(), []);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -219,6 +215,8 @@ function AppInner() {
     };
   }, []);
 
+  const docked = useDock((s) => s.docked);
+
   return (
     <div
       className="aide-shell flex h-screen flex-col overflow-hidden text-ink-200"
@@ -228,6 +226,10 @@ function AppInner() {
         if (!document.hasFocus()) void invoke("bv_focus_main").catch(() => {});
       }}
     >
+      {docked ? (
+        <CompactComputer />
+      ) : (
+      <>
       <TitleBar />
       {/* One stable box around the switchable views: switching IDE / Design / Vibe / Settings animates it. */}
       <div className="aide-vt-main flex min-h-0 flex-1 flex-col">
@@ -270,6 +272,8 @@ function AppInner() {
       )}
       </div>
       <StatusBar />
+      </>
+      )}
       <CommandPalette />
       <RecentProjects />
       <PermissionGate />

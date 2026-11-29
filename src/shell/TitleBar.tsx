@@ -5,6 +5,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import {
   Code2,
   Copy,
+  Download,
   MessageSquare,
   Palette,
   PanelRight,
@@ -33,6 +34,8 @@ import { useTasks } from "@/features/vibe/tasks";
 import { useKins } from "@/features/kins/store";
 import { useKinsText } from "@/features/kins/strings";
 import { Indicator, useIndicator } from "@/ui/Indicator";
+import { useUpdates } from "@/stores/updates";
+import { requestSettingsPage } from "@/features/settings/settingsPage";
 
 function appWindow() {
   try {
@@ -92,6 +95,7 @@ export function TitleBar() {
   const kinsTab = tabNow === "kins";
   const kinsView = useKins((s) => s.view);
   const sideOpen = useKins((s) => s.sideOpen);
+  const update = useUpdates((s) => s.found);
   const modeIndicator = useIndicator(mode);
   const vibeIndicator = useIndicator(vibeMode ? tabNow : null);
 
@@ -227,6 +231,20 @@ export function TitleBar() {
               <MessageSquare size={15} />
             </button>
           </div>
+        )}
+        {update && (
+          <button
+            className="mr-2 flex h-7 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-teal-300/15 px-3 text-[12.5px] font-medium text-teal-200 transition-colors hover:bg-teal-300/25"
+            onDoubleClick={(e) => e.stopPropagation()}
+            onClick={() => {
+              requestSettingsPage("updates");
+              setMode("ide");
+              setPanel("settings");
+            }}
+          >
+            <Download size={13} />
+            {isRuLike(lang) ? rt("Обновить") : "Update"} {update.version}
+          </button>
         )}
         <button
           className="aide-icon-button mr-3 size-8"
