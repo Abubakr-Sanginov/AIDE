@@ -363,7 +363,7 @@ pub fn prompt(app: &AppHandle, task: &str, tools: bool) -> String {
 
 // ---------- commands ----------
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn skills_list(app: AppHandle) -> Vec<Skill> { list(&app) }
 
 #[tauri::command]
@@ -375,7 +375,7 @@ pub fn skills_set_enabled(app: AppHandle, id: String, enabled: bool) -> Result<(
 }
 
 /// Full text for the UI preview of an installed skill.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn skills_read(app: AppHandle, id: String) -> Result<String, String> {
     Ok(truncate(&find(&app, &id)?.body, 64 * 1024).0)
 }

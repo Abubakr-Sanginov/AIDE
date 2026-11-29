@@ -128,7 +128,7 @@ pub fn record(tool: &str, summary: String, result: &Result<(String, Vec<crate::a
     }
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn computer_log_list(limit: Option<usize>) -> Vec<Entry> {
     let n = limit.unwrap_or(200).clamp(1, MAX_ENTRIES);
     with_log(|log| log.iter().rev().take(n).cloned().collect())

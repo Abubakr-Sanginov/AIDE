@@ -413,7 +413,7 @@ pub fn set_api_key(provider_id: String, key: String) -> Result<(), String> {
     }
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn get_api_key(provider_id: String) -> Result<Option<String>, String> {
     let entry = keyring::Entry::new(KEYRING_SERVICE, &provider_id).map_err(|e| e.to_string())?;
     match entry.get_password() {

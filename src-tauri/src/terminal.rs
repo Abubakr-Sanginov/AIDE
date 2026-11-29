@@ -91,7 +91,7 @@ fn resolve_shell(name: &str) -> Option<(std::path::PathBuf, Vec<&'static str>)> 
 }
 
 /// Какие оболочки установлены (для меню «+»).
-#[tauri::command]
+#[tauri::command(async)]
 pub fn terminal_shells() -> Vec<String> {
     ["cmd", "powershell", "pwsh", "bash", "wsl"]
         .into_iter()

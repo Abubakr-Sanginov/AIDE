@@ -410,7 +410,7 @@ pub struct ContextBreakdown {
 
 /// Сколько токенов займёт всё, что AIDE добавляет к вашему разговору: промпт, определения инструментов, серверы MCP,
 /// навыки, память и правила проекта. Оценка по тому же набору, который реально уходит в запрос выбранного режима.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn context_breakdown(app: AppHandle, mode: String, compact: bool) -> Result<ContextBreakdown, String> {
     if !["plan", "agent", "computer", "studio"].contains(&mode.as_str()) {
         return Err("Неизвестный режим".into());

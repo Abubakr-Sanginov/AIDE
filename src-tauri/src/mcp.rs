@@ -649,7 +649,7 @@ pub struct ToolView {
     description: String,
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn mcp_list(app: AppHandle) -> Vec<ServerView> {
     let st = app.state::<McpState>();
     let list = st.0.lock().unwrap();

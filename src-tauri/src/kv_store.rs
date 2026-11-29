@@ -51,7 +51,7 @@ fn read_all(path: &PathBuf) -> BTreeMap<String, String> {
     }
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn kv_load(app: tauri::AppHandle, lock: State<KvLock>) -> Result<BTreeMap<String, String>, String> {
     let _guard = lock.0.lock().map_err(|e| e.to_string())?;
     let path = state_path(&app)?;

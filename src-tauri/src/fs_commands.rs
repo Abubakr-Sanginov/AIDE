@@ -87,13 +87,13 @@ pub(crate) fn read_dir_entries(root: &Path, path: &str) -> Result<Vec<FsEntry>, 
     Ok(entries)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn list_dir(state: State<WorkspaceRoot>, path: String) -> Result<Vec<FsEntry>, String> {
     let root = workspace_root(&state)?;
     read_dir_entries(&root, &path)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn read_file(state: State<WorkspaceRoot>, path: String) -> Result<String, String> {
     let root = workspace_root(&state)?;
     let p = resolve_existing(&root, &path)?;
@@ -182,7 +182,7 @@ const SEARCH_IGNORE_DIRS: [&str; 6] = [
 
 /// Глобальный поиск по содержимому файлов открытого проекта.
 /// Возвращает первые `max_results` совпадений в порядке обхода дерева.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn search_project(
     state: State<WorkspaceRoot>,
     query: String,
@@ -523,7 +523,7 @@ mod tests {
 }
 
 /// Текущая ветка git открытого проекта (читаем `.git/HEAD`, процессы не запускаем).
-#[tauri::command]
+#[tauri::command(async)]
 pub fn git_branch(state: State<WorkspaceRoot>) -> Option<String> {
     let root = workspace_root(&state).ok()?;
     let mut git = root.join(".git");

@@ -16,6 +16,7 @@ mod plan_tool;
 mod mcp;
 mod studio;
 mod project_context;
+mod remote_session;
 mod skills;
 mod skills_remote;
 mod checkpoints;
@@ -45,7 +46,7 @@ pub struct FsWatcher(pub Mutex<Option<notify::RecommendedWatcher>>);
 // События из этих папок не нужны: их тысячи и они только шумят.
 const WATCH_IGNORE: [&str; 2] = ["node_modules", ".git"];
 
-#[tauri::command]
+#[tauri::command(async)]
 fn open_workspace(
     app: tauri::AppHandle,
     root: State<WorkspaceRoot>,
@@ -151,7 +152,7 @@ fn save_chat_history(
     fs::write(&path, messages).map_err(|e| e.to_string())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn load_chat_history(app: tauri::AppHandle, scope: Option<String>) -> Result<String, String> {
     let path = chat_history_path(&app, scope.as_deref())?;
     if path.exists() {
@@ -181,7 +182,7 @@ struct CliToolInfo {
     model: Option<String>,
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn detect_cli_tools() -> Vec<CliToolInfo> {
     let mut tools = Vec::new();
     let home = dirs().unwrap_or_default();
@@ -420,6 +421,7 @@ fn read_toml_key(path: &PathBuf, key: &str) -> Option<String> {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    remote_session::prepare_webview();
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())

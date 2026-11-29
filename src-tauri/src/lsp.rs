@@ -509,7 +509,7 @@ pub struct ServerInfo {
     running: bool,
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn lsp_servers(state: State<LspState>) -> Vec<ServerInfo> {
     let running: HashSet<&str> = state.sessions.lock().unwrap().keys().copied().collect();
     SERVERS

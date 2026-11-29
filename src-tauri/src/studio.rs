@@ -242,7 +242,7 @@ fn walk(base: &Path, dir: &Path, depth: usize, seen: &mut usize, out: &mut Vec<(
 }
 
 /// Файлы проекта, которые можно показать в предпросмотре: свежие сначала.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn studio_list_assets(app: AppHandle) -> Result<Vec<AssetInfo>, String> {
     let root = workspace(&app)?;
     let mut found = Vec::new();
@@ -252,7 +252,7 @@ pub fn studio_list_assets(app: AppHandle) -> Result<Vec<AssetInfo>, String> {
     Ok(found.into_iter().take(LIST_LIMIT).map(|(_, a)| a).collect())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn studio_read_asset(app: AppHandle, path: String) -> Result<Asset, String> {
     if path.len() > 500 {
         return Err("Слишком длинный путь".into());

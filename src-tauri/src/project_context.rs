@@ -19,7 +19,7 @@ fn memory_path(app: &AppHandle) -> Result<std::path::PathBuf, String> {
     Ok(d.join("memory.md"))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn memory_get(app: AppHandle) -> String {
     memory_path(&app).ok().and_then(|p| fs::read_to_string(p).ok()).unwrap_or_default()
 }
