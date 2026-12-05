@@ -326,6 +326,9 @@
   "v0-5-0.7": "Wichtig: Schlüssel eigener und importierter Anbieter sowie integrierter mit geänderter Adresse müssen neu verbunden werden.",
   "h-041.1": "Das Fenster friert nicht mehr ein",
   "v0-4-1.2": "Das Fenster reagiert auch bei langsamen Laufwerken und in Remotedesktop-Sitzungen.",
-  "v0-5-0.1": "Aktuelle Version",
-  "start.8": "Downloads von GitHub:"
+  "start.8": "Downloads von GitHub:",
+  "h-060.1": "Anbieter Puter",
+  "v0-6-0.1": "Aktuelle Version",
+  "v0-6-0.2": "Neuer Anbieter Puter (User Pays): Statt eines API-Schlüssels melden Sie sich in Ihrem Puter-Konto an, und Anfragen werden darüber bezahlt.",
+  "v0-6-0.3": "Chat und Agentenmodi mit Werkzeugen funktionieren; das Modell wählen Sie aus der Liste oder tippen es ein."
 }

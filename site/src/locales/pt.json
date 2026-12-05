@@ -326,6 +326,9 @@
   "v0-5-0.7": "Importante: chaves de provedores próprios ou importados, e de integrados com endereço alterado, precisam ser conectadas de novo.",
   "h-041.1": "A janela não trava mais",
   "v0-4-1.2": "A janela continua respondendo em discos lentos e na área de trabalho remota.",
-  "v0-5-0.1": "Versão atual",
-  "start.8": "Downloads pelo GitHub:"
+  "start.8": "Downloads pelo GitHub:",
+  "h-060.1": "Provedor Puter",
+  "v0-6-0.1": "Versão atual",
+  "v0-6-0.2": "Novo provedor Puter (User Pays): em vez de uma chave de API, você entra na sua conta Puter, que paga as solicitações.",
+  "v0-6-0.3": "O chat e os modos de agente com ferramentas funcionam; escolha o modelo na lista ou digite o nome."
 }
