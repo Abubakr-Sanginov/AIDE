@@ -483,6 +483,9 @@ pub async fn list_models(
     if kind == crate::qoder::KIND {
         return crate::qoder::list_models(&app).await;
     }
+    if kind == crate::puter::KIND {
+        return crate::puter::list_models().await;
+    }
     let key = api_key(&provider_id, &base_url)?;
     let client = new_client()?;
     let ids = match kind.as_str() {
@@ -634,7 +637,8 @@ pub fn chat(
     if request.kind == crate::qoder::KIND {
         return crate::qoder::chat(app, &cancels, request);
     }
-    let key = api_key(&request.provider_id, &request.base_url)?;
+    // У Puter адрес — константа на стороне Rust: адрес из webview не используется.
+    let key = if request.kind == crate::puter::KIND { crate::puter::token()? } else { api_key(&request.provider_id, &request.base_url)? };
     let cancel = Arc::new(AtomicBool::new(false));
     cancels
         .0
@@ -659,6 +663,7 @@ pub fn chat(
                 match active.kind.as_str() {
                     "anthropic" => stream_anthropic(&app, &key, &active, &cancel).await,
                     "google" => stream_google(&app, &key, &active, &cancel).await,
+                    crate::puter::KIND => stream_puter(&app, &key, &active, &cancel).await,
                     _ => stream_openai_compat(&app, &key, &active, &cancel).await,
                 }
             }).await;
@@ -754,6 +759,21 @@ where
         },
         _ = wait_cancel(cancel) => Err("canceled".into()),
     }
+}
+
+async fn stream_puter(app: &AppHandle, token: &str, request: &ChatRequest, cancel: &AtomicBool) -> Result<Usage, String> {
+    let mut messages = vec![serde_json::json!({ "role": "system", "content": request_system(request) })];
+    messages.extend(request.messages.iter().map(|m| serde_json::json!({ "role": m.role, "content": message_content_json(m) })));
+    let body = crate::puter::request_body(&request.model, messages, None)?;
+    crate::puter::stream(token, &body, cancel, |event| {
+        match event {
+            crate::puter::Event::Text(t) => emit_chunk(app, &request.request_id, &t),
+            crate::puter::Event::Thinking(t) => emit_thinking(app, &request.request_id, &t),
+            _ => {}
+        }
+        Ok(())
+    })
+    .await
 }
 
 async fn stream_openai_compat(

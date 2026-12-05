@@ -81,6 +81,8 @@ export const BUILTIN_PROVIDERS: ProviderConfig[] = [
   { id: "lmstudio", name: "LM Studio", kind: "openai", baseUrl: LOCAL_DEFAULTS.lmstudio },
   // The Qoder subscription, through the official Qoder CLI (no API address, no key kept by this store).
   { id: "qoder", name: "Qoder", kind: "qoder", baseUrl: "" },
+  // The user's own Puter account pays (User Pays); signing in replaces the API key. Not OpenAI-compatible.
+  { id: "puter", name: "Puter (User Pays)", kind: "puter", baseUrl: "https://api.puter.com" },
 ];
 
 /** Built-in providers with the user's saved address for local servers (a non-default port). */
@@ -545,6 +547,8 @@ export const useAi = create<AiState>((set, get) => ({
       const auth =
         cfg.kind === "qoder"
           ? "Qoder CLI"
+          : cfg.kind === "puter"
+          ? "Puter"
           : authOf(cfg.id) === "bearer"
           ? "Bearer"
           : cfg.kind === "anthropic"

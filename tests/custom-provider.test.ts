@@ -33,3 +33,11 @@ test("pressing inside the app moves native focus only when the document lost it 
   const app = readFileSync(new URL("../src/app/App.tsx", import.meta.url), "utf8");
   assert.ok(app.includes('if (!document.hasFocus()) void invoke("bv_focus_main")'));
 });
+
+test("the built-in Puter provider cannot be imitated by a custom one", () => {
+  const base = { id: "mine", name: "Mine", baseUrl: "https://api.puter.com", kind: "puter" };
+  assert.throws(() => validateCustomProvider(base, [{ id: "puter" }]), /provider-kind/);
+  assert.throws(() => validateCustomProvider({ ...base, id: "Puter", kind: "openai" }, [{ id: "puter" }]), /provider-duplicate/);
+  const builtin = [{ id: "puter", kind: "puter" }, { id: "openai", kind: "openai" }];
+  assert.deepEqual(mergeProviders(builtin, []), builtin);
+});

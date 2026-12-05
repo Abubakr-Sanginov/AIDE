@@ -340,7 +340,7 @@ pub fn agent_chat(
     if request.kind == crate::qoder::KIND {
         return crate::qoder::agent_chat(app, &cancels, request);
     }
-    let key = ai_service::api_key(&request.provider_id, &request.base_url)?;
+    let key = if request.kind == crate::puter::KIND { crate::puter::token()? } else { ai_service::api_key(&request.provider_id, &request.base_url)? };
     let cancel = Arc::new(AtomicBool::new(false));
     cancels
         .0
@@ -1295,7 +1295,96 @@ async fn call_provider(
     match request.kind.as_str() {
         "anthropic" => call_anthropic(app, key, request, system, turns, &tools, cancel).await,
         "google" => call_google(app, key, request, system, turns, &tools, cancel).await,
+        crate::puter::KIND => call_puter(app, key, request, system, turns, &tools, cancel).await,
         _ => call_openai(app, key, request, system, turns, &tools, cancel).await,
+    }
+}
+
+/// Сообщения для Puter: формат OpenAI без `reasoning_content`, плюс `extra_content` вызовов инструментов
+/// (подписи мыслей Gemini должны вернуться вместе с вызовом).
+fn puter_messages(system: &str, turns: &[Turn]) -> Vec<Value> {
+    let extras: HashMap<&str, &Value> = turns
+        .iter()
+        .filter_map(|t| match t {
+            Turn::Assistant { tools, .. } => Some(tools),
+            _ => None,
+        })
+        .flatten()
+        .filter_map(|c| c.raw_part.get("extra_content").map(|e| (c.id.as_str(), e)))
+        .collect();
+    let mut messages = openai_messages(system, turns);
+    for message in &mut messages {
+        if let Some(object) = message.as_object_mut() {
+            object.remove("reasoning_content");
+        }
+        if let Some(calls) = message.get_mut("tool_calls").and_then(Value::as_array_mut) {
+            for call in calls {
+                if let Some(extra) = call["id"].as_str().and_then(|id| extras.get(id)) {
+                    call["extra_content"] = (*extra).clone();
+                }
+            }
+        }
+    }
+    messages
+}
+
+/// Вызов инструмента из потока Puter. Неполный вызов не выполняется.
+fn puter_tool_call(id: String, name: String, input: Value, extra: Value) -> Result<ToolCall, String> {
+    if id.is_empty() || name.is_empty() || !input.is_object() {
+        return Err("incomplete tool call".into());
+    }
+    let raw_part = if extra.is_null() { json!({}) } else { json!({ "extra_content": extra }) };
+    Ok(ToolCall { id, name, arguments: input, raw_part })
+}
+
+async fn call_puter(
+    app: &AppHandle,
+    token: &str,
+    request: &AgentRequest,
+    system: &str,
+    turns: &[Turn],
+    tools: &[Value],
+    cancel: &AtomicBool,
+) -> Result<ProviderResponse, String> {
+    let body = crate::puter::request_body(&request.model, puter_messages(system, turns), Some(to_openai_tools(tools)))?;
+    let mut response = ProviderResponse::default();
+    response.usage = crate::puter::stream(token, &body, cancel, |event| {
+        match event {
+            crate::puter::Event::Text(t) => {
+                response.text.push_str(&t);
+                ai_service::emit_chunk(app, &request.request_id, &t);
+            }
+            crate::puter::Event::Thinking(t) => {
+                response.reasoning.push_str(&t);
+                ai_service::emit_thinking(app, &request.request_id, &t);
+            }
+            crate::puter::Event::Tool { id, name, input, extra } => response.tool_calls.push(puter_tool_call(id, name, input, extra)?),
+            _ => {}
+        }
+        Ok(())
+    })
+    .await?;
+    Ok(response)
+}
+
+#[cfg(test)]
+mod puter_tests {
+    use super::*;
+
+    #[test]
+    fn tool_calls_round_trip() {
+        let call = puter_tool_call("c1".into(), "read_file".into(), json!({"path":"a.txt"}), json!({"sig":"x"})).unwrap();
+        let turns = vec![
+            Turn::Assistant { text: String::new(), reasoning: "r".into(), tools: vec![call] },
+            Turn::ToolResult { id: "c1".into(), name: "read_file".into(), result: "hello".into(), images: vec![] },
+        ];
+        let m = puter_messages("sys", &turns);
+        assert_eq!(m[1]["tool_calls"][0]["function"]["name"], "read_file");
+        assert_eq!(m[1]["tool_calls"][0]["extra_content"]["sig"], "x");
+        assert!(m[1].get("reasoning_content").is_none());
+        assert_eq!(m[2]["role"], "tool");
+        assert_eq!(m[2]["tool_call_id"], "c1");
+        assert!(puter_tool_call("c".into(), "n".into(), json!("text"), Value::Null).is_err());
     }
 }
 

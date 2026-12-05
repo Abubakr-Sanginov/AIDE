@@ -29,6 +29,7 @@ mod verify;
 mod lsp;
 mod dap;
 mod export;
+mod puter;
 mod local_models;
 mod code_index;
 
@@ -594,6 +595,10 @@ pub fn run() {
             dap::dap_request,
             dap::dap_stop,
             export::export_markdown,
+            puter::puter_login,
+            puter::puter_login_cancel,
+            puter::puter_logout,
+            puter::puter_status,
         ])
         .setup(|app| {
             mcp::autostart(app.handle());

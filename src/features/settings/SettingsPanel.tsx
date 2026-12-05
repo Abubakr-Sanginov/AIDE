@@ -46,6 +46,7 @@ import { UpdatesSection } from "@/features/settings/UpdatesSection";
 import { onSettingsPage, takeSettingsPage } from "@/features/settings/settingsPage";
 import { ComputerLogSection } from "@/features/settings/ComputerLogSection";
 import { Switch } from "@/ui/Switch";
+import { PuterProviderRow } from "@/features/settings/PuterProviderRow";
 import { VoiceControlSection } from "@/features/settings/VoiceControlSection";
 import { completionEnabled, setCompletionEnabled } from "@/features/editor/ghost";
 import { AgentAccountsSection } from "@/features/settings/AgentAccountsSection";
@@ -61,7 +62,7 @@ import { refreshWhisper } from "@/features/kins/voice";
 import type { CliToolInfo, ProviderConfig, ProviderKind } from "@/api/ai";
 
 /** Kinds a custom provider can have: Qoder is built in only. */
-type ApiKind = Exclude<ProviderKind, "qoder">;
+type ApiKind = Exclude<ProviderKind, "qoder" | "puter">;
 const KIND_NAMES: Record<ApiKind, string> = {
   openai: "OpenAI-compatible",
   anthropic: "Anthropic",
@@ -547,7 +548,7 @@ export function SettingsPage() {
             <>
         <CompletionSetting ru={ru} />
         <Section title={t("settings.provider")}>
-          <Row title={t("settings.provider")} hint={selected ? (selected.kind === "qoder" ? "Qoder CLI (ACP)" : `${KIND_NAMES[selected.kind]} · ${selected.baseUrl}`) : undefined}>
+          <Row title={t("settings.provider")} hint={selected ? (selected.kind === "qoder" ? "Qoder CLI (ACP)" : selected.kind === "puter" ? "Puter Drivers API · api.puter.com" : `${KIND_NAMES[selected.kind]} · ${selected.baseUrl}`) : undefined}>
             <div className="flex items-center gap-2">
               <Select
                 variant="field"
@@ -632,7 +633,9 @@ export function SettingsPage() {
             </div>
           )}
 
-          {selected?.kind === "qoder" ? (
+          {selected?.kind === "puter" ? (
+            <PuterProviderRow />
+          ) : selected?.kind === "qoder" ? (
             <QoderProviderRow />
           ) : isLocalProvider(providerId) ? (
             <Row

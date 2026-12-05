@@ -20,6 +20,7 @@ fn builtin_url(provider_id: &str) -> Option<&'static str> {
         "mistral" => "https://api.mistral.ai",
         "xai" => "https://api.x.ai",
         "together" => "https://api.together.xyz",
+        "puter" => crate::puter::ORIGIN,
         _ => return None,
     })
 }

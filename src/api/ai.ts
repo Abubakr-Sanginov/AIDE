@@ -2,7 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 
 /** "qoder" is not an HTTP API: the backend runs the user's Qoder CLI. */
-export type ProviderKind = "openai" | "anthropic" | "google" | "qoder";
+export type ProviderKind = "openai" | "anthropic" | "google" | "qoder" | "puter";
 
 export interface ProviderConfig {
   id: string;
