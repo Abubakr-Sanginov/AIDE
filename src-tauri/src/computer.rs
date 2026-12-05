@@ -240,7 +240,9 @@ fn text<'a>(args: &'a Value, key: &str) -> Result<&'a str, String> {
 }
 
 fn is_bare_app_name(target: &str) -> bool {
-    let path = Path::new(target);
+    // Цели записаны по правилам Windows, а Linux и macOS не считают «\» разделителем пути.
+    let normalized = if cfg!(windows) { target.to_string() } else { target.replace('\\', "/") };
+    let path = Path::new(&normalized);
     if path.components().count() != 1 { return false; }
     path.extension().is_none_or(|ext| ["exe", "com", "lnk"].iter().any(|known| ext.eq_ignore_ascii_case(known)))
 }
