@@ -45,6 +45,7 @@ import { multiCursor } from "@/lib/multiCursor";
 import { snippetCompletions } from "@/features/snippets/actions";
 import { lspExtensionFor, useLsp } from "@/features/lsp/client";
 import { bindDebug, debugExtension } from "@/features/debug/cm";
+import { ghostCompletion } from "@/features/editor/ghost";
 import { canDebug } from "@/lib/breakpoints";
 import {
   InlineEditWidget,
@@ -114,6 +115,7 @@ export function CodeEditor({ tab }: { tab: Tab }) {
             },
           ]),
           inlineEditField,
+          ghostCompletion(tab.path),
           editorTheme,
           appearance.of(appearanceFor()),
           extra.of([]),

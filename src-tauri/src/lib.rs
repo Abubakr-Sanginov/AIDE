@@ -28,6 +28,7 @@ mod web_fetch;
 mod verify;
 mod lsp;
 mod dap;
+mod export;
 mod local_models;
 mod code_index;
 
@@ -592,6 +593,7 @@ pub fn run() {
             dap::dap_set_breakpoints,
             dap::dap_request,
             dap::dap_stop,
+            export::export_markdown,
         ])
         .setup(|app| {
             mcp::autostart(app.handle());

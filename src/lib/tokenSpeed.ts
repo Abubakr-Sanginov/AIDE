@@ -40,3 +40,11 @@ export function tokensPerSecond(m: SpeedMeter): number | undefined {
   if (m.ms < MIN_MEASURED_MS || m.tokens <= 0) return undefined;
   return Math.round((m.tokens * 1000) / m.ms);
 }
+
+/** "0.8 s", "12 s", "2 min 5 s". */
+export function formatDuration(ms: number, ru: boolean): string {
+  const [sec, min] = ru ? ["с", "мин"] : ["s", "min"];
+  if (ms < 10_000) return `${(ms / 1000).toFixed(1)} ${sec}`;
+  const total = Math.round(ms / 1000);
+  return total < 60 ? `${total} ${sec}` : `${Math.floor(total / 60)} ${min} ${total % 60} ${sec}`;
+}

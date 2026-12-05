@@ -29,9 +29,15 @@ fn read_key() -> Option<String> {
     }
 }
 
-#[tauri::command]
+/// Свой ключ из «Настройки → Голос», иначе ключ провайдера Groq из настроек агента. Второй отдаётся только если
+/// он привязан к адресу Groq: ключ, сохранённый для прокси, сюда не подойдёт.
+fn speech_key() -> Option<String> {
+    read_key().or_else(|| crate::ai_service::api_key("groq", ENDPOINT).ok().filter(|k| !k.trim().is_empty()))
+}
+
+#[tauri::command(async)]
 pub fn stt_has_key() -> bool {
-    read_key().is_some()
+    speech_key().is_some()
 }
 
 #[tauri::command]
@@ -60,7 +66,7 @@ struct Transcription {
 /// `audio_b64` — запись из микрофона (webm/ogg/mp4/wav), `lang` — код языка или "auto" (Whisper определит сам).
 #[tauri::command]
 pub async fn stt_transcribe(audio_b64: String, mime: String, lang: String) -> Result<String, String> {
-    let key = read_key().ok_or("Ключ Groq не задан: Настройки → Голос")?;
+    let key = speech_key().ok_or("Ключ Groq не задан: Настройки → Голос")?;
     let language = match lang.as_str() {
         "auto" => None,
         "ru" | "en" | "de" | "fr" | "es" | "pt" | "it" | "ja" | "ko" | "zh" => Some(lang),

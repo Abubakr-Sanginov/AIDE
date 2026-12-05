@@ -3,6 +3,7 @@ import { Loader2, Mic, Square } from "lucide-react";
 import { listenWhisper, refreshWhisper, type Listener } from "@/features/kins/voice";
 import { requestSettingsPage } from "@/features/settings/settingsPage";
 import { isRuLike } from "@/i18n/ruLike";
+import { shortcutKey } from "@/lib/keys";
 import { useUi } from "@/stores/ui";
 
 /** A longer recording is stopped and transcribed by itself. */
@@ -16,6 +17,40 @@ export function VoiceButton({ lang, onText, onProblem }: { lang: string; onText:
   const timer = useRef<number | undefined>(undefined);
   const starting = useRef(false);
   const alive = useRef(true);
+  const [seconds, setSeconds] = useState(0);
+  const toggle = useRef<() => void>(() => {});
+
+  // Ctrl+Shift+M starts and stops the recording.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || !e.shiftKey || e.repeat || shortcutKey(e) !== "m") return;
+      e.preventDefault();
+      toggle.current();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  useEffect(() => {
+    if (phase !== "listening") return;
+    setSeconds(0);
+    const tick = window.setInterval(() => setSeconds((s) => s + 1), 1000);
+    // Esc throws the recording away. Capture phase: nothing else should react to this Esc.
+    const onEsc = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      e.preventDefault();
+      e.stopPropagation();
+      window.clearTimeout(timer.current);
+      listener.current?.cancel();
+      listener.current = null;
+      setPhase("idle");
+    };
+    window.addEventListener("keydown", onEsc, true);
+    return () => {
+      window.clearInterval(tick);
+      window.removeEventListener("keydown", onEsc, true);
+    };
+  }, [phase]);
 
   useEffect(() => {
     alive.current = true;
@@ -58,14 +93,25 @@ export function VoiceButton({ lang, onText, onProblem }: { lang: string; onText:
     timer.current = window.setTimeout(finish, MAX_RECORDING_MS);
   };
 
+  toggle.current = () => {
+    if (phase === "listening") finish();
+    else if (phase === "idle") void start();
+  };
+
   const label =
     phase === "listening"
-      ? ru ? "Остановить запись и распознать" : "Stop and transcribe"
+      ? ru ? "Остановить и распознать (Esc — отменить)" : "Stop and transcribe (Esc cancels)"
       : phase === "working"
         ? ru ? "Распознаю…" : "Transcribing…"
-        : ru ? "Голосовой ввод (Groq Whisper)" : "Voice input (Groq Whisper)";
+        : ru ? "Голосовой ввод (Groq Whisper), Ctrl+Shift+M" : "Voice input (Groq Whisper), Ctrl+Shift+M";
 
   return (
+    <>
+    {phase === "listening" && (
+      <span role="timer" className="text-[12px] tabular-nums text-red-300">
+        {Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, "0")}
+      </span>
+    )}
     <button
       type="button"
       onClick={() => (phase === "listening" ? finish() : void start())}
@@ -77,5 +123,6 @@ export function VoiceButton({ lang, onText, onProblem }: { lang: string; onText:
     >
       {phase === "working" ? <Loader2 size={16} className="animate-spin" /> : phase === "listening" ? <Square size={12} fill="currentColor" /> : <Mic size={16} />}
     </button>
+    </>
   );
 }

@@ -45,7 +45,9 @@ import { NotificationsSection } from "@/features/settings/NotificationsSection";
 import { UpdatesSection } from "@/features/settings/UpdatesSection";
 import { onSettingsPage, takeSettingsPage } from "@/features/settings/settingsPage";
 import { ComputerLogSection } from "@/features/settings/ComputerLogSection";
+import { Switch } from "@/ui/Switch";
 import { VoiceControlSection } from "@/features/settings/VoiceControlSection";
+import { completionEnabled, setCompletionEnabled } from "@/features/editor/ghost";
 import { AgentAccountsSection } from "@/features/settings/AgentAccountsSection";
 import { QoderProviderRow } from "@/features/settings/QoderProviderRow";
 import { CodeIndexSection } from "@/features/settings/CodeIndexSection";
@@ -194,6 +196,32 @@ const TITLES: Record<PageId, { ru: [string, string]; en: [string, string] }> = {
 const title = (p: PageId, ru: boolean) => (ru ? rt(TITLES[p].ru[0]) : TITLES[p].en[0]);
 const subtitle = (p: PageId, ru: boolean) => (ru ? rt(TITLES[p].ru[1]) : TITLES[p].en[1]);
 
+function CompletionSetting({ ru }: { ru: boolean }) {
+  const [on, setOn] = useState(completionEnabled);
+  const label = ru ? "Автодополнение кода от модели" : "Code completion by the model";
+  return (
+    <Section title={ru ? "Редактор" : "Editor"}>
+      <Row
+        title={label}
+        hint={
+          ru
+            ? "Серый текст после паузы в наборе: Tab — принять, Esc — убрать. Код вокруг курсора отправляется выбранному провайдеру и расходует токены. Файлы с секретами (.env, ключи) не отправляются."
+            : "Grey text after a pause in typing: Tab accepts, Esc dismisses. The code around the cursor goes to the chosen provider and costs tokens. Secret files (.env, keys) are never sent."
+        }
+      >
+        <Switch
+          on={on}
+          label={label}
+          onChange={() => {
+            setCompletionEnabled(!on);
+            setOn(!on);
+          }}
+        />
+      </Row>
+    </Section>
+  );
+}
+
 function VoiceSettings({ ru }: { ru: boolean }) {
   const [has, setHas] = useState(false);
   const [key, setKey] = useState("");
@@ -301,6 +329,7 @@ function TerminalSettings({ ru }: { ru: boolean }) {
 function HotkeysSection({ ru }: { ru: boolean }) {
   const rows: [string, string, string][] = [
     ["Ctrl + P", "Файлы и команды", "Files and commands"],
+    ["Ctrl + Shift + M", "Голосовой ввод в чате", "Voice input in the chat"],
     ["Ctrl + Shift + F", "Поиск по проекту", "Search in project"],
     ["Ctrl + Shift + G", "Система контроля версий", "Source control"],
     ["Ctrl + B", "Показать или скрыть боковую панель", "Toggle the sidebar"],
@@ -516,6 +545,7 @@ export function SettingsPage() {
 
           {page === "agent" && (
             <>
+        <CompletionSetting ru={ru} />
         <Section title={t("settings.provider")}>
           <Row title={t("settings.provider")} hint={selected ? (selected.kind === "qoder" ? "Qoder CLI (ACP)" : `${KIND_NAMES[selected.kind]} · ${selected.baseUrl}`) : undefined}>
             <div className="flex items-center gap-2">

@@ -12,6 +12,7 @@ import {
 import { modelSelection, normalizeModelId } from "@/lib/modelSelection";
 import { CONTINUE_REQUEST, resumeContent } from "@/lib/agentResume";
 import { mergeToolEvent } from "@/lib/toolEvents";
+import { priceKey } from "@/lib/pricing";
 import { addPiece, newMeter, tokensPerSecond, type SpeedMeter } from "@/lib/tokenSpeed";
 import { qoderApi } from "@/api/qoder";
 import { filterAssistantChunk, stripToolCallEcho, visibleAssistantOutput, type OutputFilterState } from "@/lib/assistantOutput";
@@ -143,6 +144,11 @@ export interface ChatMessage {
   usage?: TokenUsage;
   /** Estimated generation speed, tokens per second. */
   speed?: number;
+  /** Time to the first streamed text and to the end of the answer, milliseconds. */
+  firstTokenMs?: number;
+  durationMs?: number;
+  /** "provider/model" that wrote the answer: the price of this key gives its cost. */
+  priceKey?: string;
   attachments?: Attachment[];
   /** The answer was written in Plan mode: its steps are listed in the Context tab. */
   plan?: boolean;
@@ -918,9 +924,26 @@ export function ensureAiEvents() {
   let bufTimer: ReturnType<typeof setTimeout> | null = null;
   // Speed is measured on arrival, before batching, and written to the message together with the text.
   const meters = new Map<string, SpeedMeter>();
+  const startedAt = new Map<string, number>();
+  const patch = (id: string, fields: Partial<ChatMessage>) =>
+    useAi.setState((s) => ({ messages: s.messages.map((m) => (m.id === id ? { ...m, ...fields } : m)) }));
+  useAi.subscribe((s, prev) => {
+    const id = s.streamingId;
+    if (!id || id === prev.streamingId) return;
+    startedAt.clear();
+    startedAt.set(id, performance.now());
+    // The model chosen now is the one that answers, even if the choice changes while it streams.
+    queueMicrotask(() => patch(id, { priceKey: priceKey(s.providerId, s.model) }));
+  });
+  const finishTiming = (id: string) => {
+    const start = startedAt.get(id);
+    if (start !== undefined && useAi.getState().streamingId === id) patch(id, { durationMs: Math.round(performance.now() - start) });
+  };
   const measure = (id: string, text: string) => {
     if (useAi.getState().streamingId !== id) return;
     let meter = meters.get(id);
+    const start = startedAt.get(id);
+    if (!meter && start !== undefined) patch(id, { firstTokenMs: Math.round(performance.now() - start) });
     if (!meter) {
       meters.clear(); // one answer streams at a time; a stopped one leaves nothing behind
       meters.set(id, (meter = newMeter()));
@@ -975,6 +998,7 @@ export function ensureAiEvents() {
     if (filter?.pending) queue(e.request_id, "text", filter.pending);
     outputFilters.delete(e.request_id);
     flushStream();
+    finishTiming(e.request_id);
     useAi.getState().done(e.request_id, e.iterations, e.usage);
     flushPersist();
   });
