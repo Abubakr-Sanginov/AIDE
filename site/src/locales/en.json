@@ -533,5 +533,6 @@
   "v0-4-1.2": "The window stays responsive on slow disks and in remote desktop sessions.",
   "v0-5-0.1": "Current version",
   "p-net.7": "[b]Voice input.[/b] When you record speech (the chat microphone, the crew call, voice control), the recording is sent to Groq and recognized by the Whisper model with your key: the key from the voice settings or the key of the Groq provider. The recording is sent even when the chat model itself is local. AIDE does not save it to disk; Groq's rules apply from there. In a crew call without a Groq key, the browser engine's own speech recognition may be used, which processes audio under its vendor's rules.",
-  "p-net.8": "[b]Code completion.[/b] Off until you switch it on in settings. After a pause in typing, the file name and the code around the cursor are sent to the chosen model provider. Files whose names suggest they hold secrets (.env, keys, certificates) are not sent; secrets written inside ordinary code are not detected."
+  "p-net.8": "[b]Code completion.[/b] Off until you switch it on in settings. After a pause in typing, the file name and the code around the cursor are sent to the chosen model provider. Files whose names suggest they hold secrets (.env, keys, certificates) are not sent; secrets written inside ordinary code are not detected.",
+  "start.8": "Downloads from GitHub:"
 }

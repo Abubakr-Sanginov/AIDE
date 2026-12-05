@@ -210,6 +210,20 @@ function toast(text) {
 
 initLive();
 
+/* ───────────── Download counter ───────────── */
+// The number comes from /api/downloads (GitHub's own counts). Nothing is shown until a real number arrives.
+const counter = document.getElementById("dl-count");
+if (counter) {
+  fetch("/api/downloads")
+    .then((r) => (r.ok ? r.json() : null))
+    .then((data) => {
+      if (!data || !Number.isInteger(data.total) || data.total <= 0) return;
+      counter.querySelector("[data-count]").textContent = data.total.toLocaleString(document.documentElement.lang);
+      counter.hidden = false;
+    })
+    .catch(() => {});
+}
+
 /* ───────────── Boot ───────────── */
 const hasScene = !!$("#gl"); // docs and changelog pages: no 3D, no scroll scenes — plain static pages
 if (!hasScene) {

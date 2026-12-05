@@ -326,5 +326,6 @@
   "v0-5-0.7": "Important : les clés des fournisseurs personnalisés ou importés, et des fournisseurs intégrés dont l’adresse a changé, sont à reconnecter.",
   "h-041.1": "La fenêtre ne se fige plus",
   "v0-4-1.2": "La fenêtre reste réactive sur les disques lents et en bureau à distance.",
-  "v0-5-0.1": "Version actuelle"
+  "v0-5-0.1": "Version actuelle",
+  "start.8": "Téléchargements depuis GitHub :"
 }
