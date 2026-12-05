@@ -104,14 +104,14 @@ export function TitleBar() {
       data-tauri-drag-region
       onDoubleClick={() => void appWindow()?.toggleMaximize()}
       className={
-        "h-[var(--aide-titlebar)] shrink-0 select-none items-center gap-2 pl-4 " +
+        "aide-titlebar h-[var(--aide-titlebar)] shrink-0 select-none items-center gap-2 pl-4 " +
         (designMode ? "flex" : "grid grid-cols-[1fr_minmax(0,520px)_1fr]")
       }
     >
       <div data-tauri-drag-region className="flex min-w-0 items-center gap-3">
         <div className="flex items-center gap-2">
           <img src="/logo.svg" alt="" draggable={false} className="size-6 rounded-[7px]" />
-          <span className="text-[15px] font-semibold tracking-tight text-ink-50">AIDE</span>
+          <span className="aide-titlebar-wordmark text-[15px] font-semibold tracking-tight text-ink-50">AIDE</span>
         </div>
         <div ref={modeIndicator.ref} className="relative isolate flex items-center rounded-xl bg-white/[0.05] p-0.5" onDoubleClick={(e) => e.stopPropagation()}>
           <Indicator box={modeIndicator.box} radius={9} />
@@ -160,7 +160,7 @@ export function TitleBar() {
         <button
           onClick={() => openPalette(t as (key: string) => string)}
           onDoubleClick={(e) => e.stopPropagation()}
-          className="flex h-8 w-full items-center gap-2 rounded-lg border border-line bg-white/[0.035] px-3 text-[14px] text-ink-200 transition-colors hover:border-line-strong hover:bg-white/[0.06]"
+          className="aide-titlebar-palette flex h-8 w-full items-center gap-2 rounded-lg border border-line bg-white/[0.035] px-3 text-[14px] text-ink-200 transition-colors hover:border-line-strong hover:bg-white/[0.06]"
         >
           <span className="min-w-0 flex-1 truncate text-center">
             <Search size={13} className="mr-2 inline -translate-y-px text-ink-400" />

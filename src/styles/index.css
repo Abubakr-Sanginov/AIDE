@@ -185,6 +185,19 @@ textarea {
 
 /* ── Shell ─────────────────────────────────────────────────── */
 
+/* Desktop layout with a hard floor: the window never gets narrower than 940 px
+   (tauri.conf minWidth). Below that — a browser preview or a zoomed-out window — the
+   title bar drops its least important parts instead of overlapping itself. */
+@media (max-width: 900px) {
+  .aide-titlebar {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .aide-titlebar-palette,
+  .aide-titlebar-wordmark {
+    display: none;
+  }
+}
+
 .aide-shell {
   background:
     var(--color-canvas);
