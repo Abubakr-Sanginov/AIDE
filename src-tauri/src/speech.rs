@@ -57,12 +57,13 @@ struct Transcription {
     text: Option<String>,
 }
 
-/// `audio_b64` — запись из микрофона (webm/ogg/mp4/wav), `lang` — "ru" или "en".
+/// `audio_b64` — запись из микрофона (webm/ogg/mp4/wav), `lang` — код языка или "auto" (Whisper определит сам).
 #[tauri::command]
 pub async fn stt_transcribe(audio_b64: String, mime: String, lang: String) -> Result<String, String> {
     let key = read_key().ok_or("Ключ Groq не задан: Настройки → Голос")?;
     let language = match lang.as_str() {
-        "ru" | "en" | "de" | "fr" | "es" | "pt" | "it" | "ja" | "ko" | "zh" => lang,
+        "auto" => None,
+        "ru" | "en" | "de" | "fr" | "es" | "pt" | "it" | "ja" | "ko" | "zh" => Some(lang),
         _ => return Err("Неподдерживаемый язык".into()),
     };
     let (ext, content_type) = match mime.split(';').next().unwrap_or("").trim() {
@@ -92,9 +93,13 @@ pub async fn stt_transcribe(audio_b64: String, mime: String, lang: String) -> Re
     let form = Form::new()
         .part("file", part)
         .text("model", MODEL)
-        .text("language", language)
         .text("response_format", "json")
         .text("temperature", "0");
+
+    let form = match language {
+        Some(language) => form.text("language", language),
+        None => form,
+    };
 
     let client = reqwest::Client::builder()
         .timeout(Duration::from_secs(60))

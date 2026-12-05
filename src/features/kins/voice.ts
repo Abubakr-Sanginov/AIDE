@@ -107,7 +107,8 @@ function toBase64(blob: Blob): Promise<string> {
   });
 }
 
-function listenWhisper(lang: string, onPhrase: (text: string) => void, onProblem: (reason: string) => void): Listener | null {
+/** `lang` "auto" lets Whisper detect the language. `onEnd` is called once the recording is over, with or without text. */
+export function listenWhisper(lang: string, onPhrase: (text: string) => void, onProblem: (reason: string) => void, onEnd?: () => void): Listener | null {
   if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") return null;
   let canceled = false;
   let stopRequested = false;
@@ -135,17 +136,22 @@ function listenWhisper(lang: string, onPhrase: (text: string) => void, onProblem
         void (async () => {
           try {
             const b64 = await toBase64(new Blob(chunks, { type }));
-            const text = await invoke<string>("stt_transcribe", { audioB64: b64, mime: type, lang: lang === "ru" ? "ru" : "en" });
-            if (!canceled && text.trim()) onPhrase(text.trim().slice(0, 1000));
+            const text = await invoke<string>("stt_transcribe", { audioB64: b64, mime: type, lang: lang === "auto" ? "auto" : lang === "ru" ? "ru" : "en" });
+            if (!canceled && text.trim()) onPhrase(text.trim().slice(0, 2000));
           } catch (e) {
             onProblem("stt:" + String(e));
+          } finally {
+            onEnd?.();
           }
         })();
       };
       r.start();
       if (stopRequested) stop();
     })
-    .catch(() => onProblem("stt:Нет доступа к микрофону"));
+    .catch(() => {
+      onProblem("stt:Нет доступа к микрофону");
+      onEnd?.();
+    });
 
   return {
     finish: () => {

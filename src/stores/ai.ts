@@ -12,6 +12,7 @@ import {
 import { modelSelection, normalizeModelId } from "@/lib/modelSelection";
 import { CONTINUE_REQUEST, resumeContent } from "@/lib/agentResume";
 import { mergeToolEvent } from "@/lib/toolEvents";
+import { addPiece, newMeter, tokensPerSecond, type SpeedMeter } from "@/lib/tokenSpeed";
 import { qoderApi } from "@/api/qoder";
 import { filterAssistantChunk, stripToolCallEcho, visibleAssistantOutput, type OutputFilterState } from "@/lib/assistantOutput";
 import {
@@ -140,6 +141,8 @@ export interface ChatMessage {
   iterations?: number;
   /** Tokens this answer cost; shown under it. */
   usage?: TokenUsage;
+  /** Estimated generation speed, tokens per second. */
+  speed?: number;
   attachments?: Attachment[];
   /** The answer was written in Plan mode: its steps are listed in the Context tab. */
   plan?: boolean;
@@ -913,6 +916,17 @@ export function ensureAiEvents() {
   // Streamed text is applied in batches (every ~50 ms) instead of one store update and re-render per token.
   const buf = new Map<string, { text: string; think: string }>();
   let bufTimer: ReturnType<typeof setTimeout> | null = null;
+  // Speed is measured on arrival, before batching, and written to the message together with the text.
+  const meters = new Map<string, SpeedMeter>();
+  const measure = (id: string, text: string) => {
+    if (useAi.getState().streamingId !== id) return;
+    let meter = meters.get(id);
+    if (!meter) {
+      meters.clear(); // one answer streams at a time; a stopped one leaves nothing behind
+      meters.set(id, (meter = newMeter()));
+    }
+    addPiece(meter, text, performance.now());
+  };
   const flushStream = () => {
     if (bufTimer) clearTimeout(bufTimer);
     bufTimer = null;
@@ -921,6 +935,11 @@ export function ensureAiEvents() {
     for (const [id, b] of items) {
       if (b.think) useAi.getState().thinkingEvent(id, b.think);
       if (b.text) useAi.getState().commit(id, b.text);
+      const meter = meters.get(id);
+      const speed = meter && tokensPerSecond(meter);
+      if (speed && useAi.getState().streamingId === id) {
+        useAi.setState((s) => ({ messages: s.messages.map((m) => (m.id === id ? { ...m, speed } : m)) }));
+      }
     }
   };
   const queue = (id: string, key: "text" | "think", text: string) => {
@@ -932,6 +951,7 @@ export function ensureAiEvents() {
   onAiChunk((e) => {
     // Do not collect an unlimited leaked suffix in the event queue or render it.
     if (useAi.getState().streamingId !== e.request_id) return;
+    measure(e.request_id, e.text);
     let filter = outputFilters.get(e.request_id);
     if (!filter) {
       filter = { pending: "", blocked: false };
@@ -946,7 +966,10 @@ export function ensureAiEvents() {
     useAi.setState((s) => ({ messages: s.messages.map((m) => m.id === e.request_id
       ? { ...m, retryStatus: { attempt: e.attempt, max: e.max_retries } } : m) }));
   });
-  onAiThinking((e) => queue(e.request_id, "think", e.text));
+  onAiThinking((e) => {
+    measure(e.request_id, e.text);
+    queue(e.request_id, "think", e.text);
+  });
   onAiDone((e) => {
     const filter = outputFilters.get(e.request_id);
     if (filter?.pending) queue(e.request_id, "text", filter.pending);

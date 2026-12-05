@@ -1,5 +1,6 @@
 import { rt } from "@/i18n/tgMap";
 import { isRuLike } from "@/i18n/ruLike";
+import { VoiceButton } from "@/features/chat/VoiceButton";
 import { useEffect, useMemo, useRef, useState, type DragEvent as ReactDragEvent } from "react";
 import { loadTasks, openCount } from "@/lib/sessionTasks";
 import { useUi } from "@/stores/ui";
@@ -734,6 +735,11 @@ export function ChatPanel({ variant = "panel", computerTab = false, studioTab = 
                 />
                 <AgentChanges requestId={m.id} />
                 {m.usage && !(m.id === streamingId && streaming) && <TokenLine usage={m.usage} lang={lang} />}
+                {m.speed !== undefined && (
+                  <div className="mt-1 pl-1 text-[11.5px] tabular-nums text-ink-500" title={ru ? "Оценка по тексту ответа, без пауз на инструменты" : "Estimated from the streamed text, tool pauses excluded"}>
+                    ≈ {m.speed} {ru ? "ток/с" : "tok/s"}
+                  </div>
+                )}
                 {m.id === streamingId && streaming && (
                   <div className="mt-1.5 flex items-center gap-1.5 pl-1 text-[11px] text-ink-500">
                     <div className="relative flex h-2 w-2">
@@ -1021,7 +1027,15 @@ export function ChatPanel({ variant = "panel", computerTab = false, studioTab = 
                 );
               })}
             </div>
-            <div className="ml-auto shrink-0">
+            <div className="ml-auto flex shrink-0 items-center gap-1">
+              <VoiceButton
+                lang={lang}
+                onText={(text) => {
+                  setInput((value) => (value.trim() ? `${value.trimEnd()} ${text}` : text));
+                  inputRef.current?.focus();
+                }}
+                onProblem={setAttachNote}
+              />
               {streaming ? (
                 <button
                   onClick={stop}
