@@ -298,7 +298,6 @@
   "v0-3-1.2": "Il testo di troppo in fondo alle risposte (un elenco di chiamate a strumenti e pezzi di tag) è sparito: le risposte precedenti arrivano al modello come righe brevi anziché JSON, e ciò che comunque trapela viene tagliato.",
   "v0-3-1.3": "Se il modello si ferma mentre restano passi del piano, o promette solo un’azione senza chiamare uno strumento, gli viene detto di continuare.",
   "v0-3-1.4": "Lo strumento del piano capisce argomenti scritti in modo impreciso, quindi ci sono meno errori «invalid arguments».",
-  "v0-4-0.1": "Versione attuale",
   "h-040.1": "Modalità Computer più veloce, sottosessioni e controllo automatico degli aggiornamenti",
   "v0-4-0.2": "La modalità Computer è più veloce: schermate più leggere, attese più brevi dopo le azioni e passaggi ovvi eseguiti di seguito.",
   "v0-4-0.3": "Mentre l’agente usa il computer, la finestra di AIDE si restringe sul bordo destro. Si può disattivare nelle impostazioni.",
@@ -317,5 +316,15 @@
   "v0-3-3.3": "AIDE rileva Qoder tra gli abbonamenti IA; dopo il browser integrato la digitazione torna alla chat.",
   "h-032.1": "Il comando /scenario e il registro della modalità Computer",
   "v0-3-2.2": "[code]/scenario[/code] esegue passo per passo uno scenario descritto e riporta cosa era atteso e cosa è successo.",
-  "v0-3-2.3": "Nelle impostazioni c’è un registro delle azioni in modalità Computer; il testo digitato non viene salvato."
+  "v0-3-2.3": "Nelle impostazioni c’è un registro delle azioni in modalità Computer; il testo digitato non viene salvato.",
+  "h-050.1": "Debugger, input vocale e costo delle risposte",
+  "v0-5-0.2": "Input vocale nella chat: pulsante microfono o Ctrl+Maiusc+M. Whisper su Groq riconosce il parlato con la tua chiave; il testo non viene inviato da solo.",
+  "v0-5-0.3": "Sotto ogni risposta: velocità in token al secondo, tempi e, se indichi il prezzo del modello, il costo. La chat si può salvare in Markdown.",
+  "v0-5-0.4": "Debugger per Node.js: punti di interruzione, passi, stack delle chiamate e variabili.",
+  "v0-5-0.5": "Completamento del codice dal modello. Disattivato per impostazione predefinita; il codice attorno al cursore va al fornitore scelto.",
+  "v0-5-0.6": "Le chiavi API salvate non passano più all’interfaccia e vengono inviate solo all’indirizzo del loro fornitore.",
+  "v0-5-0.7": "Importante: le chiavi di fornitori personalizzati o importati, e di quelli integrati con indirizzo modificato, vanno ricollegate.",
+  "h-041.1": "La finestra non si blocca più",
+  "v0-4-1.2": "La finestra resta reattiva con dischi lenti e in desktop remoto.",
+  "v0-5-0.1": "Versione attuale"
 }

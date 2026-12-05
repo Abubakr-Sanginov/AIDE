@@ -298,7 +298,6 @@
   "v0-3-1.2": "O texto sobrando no fim das respostas (uma lista de chamadas de ferramentas e restos de tags) sumiu: as respostas anteriores chegam ao modelo como linhas curtas, não como JSON, e o que ainda vazar é cortado.",
   "v0-3-1.3": "Se o modelo parar com passos do plano pendentes, ou só prometer uma ação sem chamar uma ferramenta, ele é instruído a continuar.",
   "v0-3-1.4": "A ferramenta de plano entende argumentos escritos de forma imprecisa, então há menos erros «invalid arguments».",
-  "v0-4-0.1": "Versão atual",
   "h-040.1": "Modo Computador mais rápido, subsessões e verificação automática de atualizações",
   "v0-4-0.2": "O modo Computador está mais rápido: capturas mais leves, esperas menores após cada ação e passos óbvios feitos em sequência.",
   "v0-4-0.3": "Enquanto o agente usa o computador, a janela do AIDE encolhe junto à borda direita. Pode ser desativado nas configurações.",
@@ -317,5 +316,15 @@
   "v0-3-3.3": "O AIDE detecta o Qoder entre as assinaturas de IA; depois do navegador integrado, a digitação volta ao chat.",
   "h-032.1": "O comando /scenario e o registro do modo Computador",
   "v0-3-2.2": "[code]/scenario[/code] percorre um cenário descrito passo a passo e relata o esperado e o ocorrido.",
-  "v0-3-2.3": "As configurações agora têm um registro das ações do modo Computador; o texto digitado não é gravado."
+  "v0-3-2.3": "As configurações agora têm um registro das ações do modo Computador; o texto digitado não é gravado.",
+  "h-050.1": "Depurador, entrada por voz e custo das respostas",
+  "v0-5-0.2": "Entrada por voz no chat: botão do microfone ou Ctrl+Shift+M. O Whisper na Groq reconhece a fala com a sua chave; o texto não é enviado sozinho.",
+  "v0-5-0.3": "Abaixo de cada resposta: velocidade em tokens por segundo, tempos e, se você informar o preço do modelo, o custo. O chat pode ser salvo em Markdown.",
+  "v0-5-0.4": "Depurador para Node.js: pontos de interrupção, passos, pilha de chamadas e variáveis.",
+  "v0-5-0.5": "Autocompletar de código pelo modelo. Desligado por padrão; o código ao redor do cursor é enviado ao provedor escolhido.",
+  "v0-5-0.6": "Chaves de API salvas não são mais passadas à interface e só são enviadas ao endereço do seu provedor.",
+  "v0-5-0.7": "Importante: chaves de provedores próprios ou importados, e de integrados com endereço alterado, precisam ser conectadas de novo.",
+  "h-041.1": "A janela não trava mais",
+  "v0-4-1.2": "A janela continua respondendo em discos lentos e na área de trabalho remota.",
+  "v0-5-0.1": "Versão atual"
 }

@@ -503,7 +503,6 @@
   "v0-3-1.2": "The stray text at the end of answers (a list of tool calls and bits of tags) is gone: earlier replies now reach the model as short lines instead of JSON, and anything that still leaks is cut out.",
   "v0-3-1.3": "If the model stops while plan steps remain, or only promises an action without calling a tool, it is told to continue.",
   "v0-3-1.4": "The plan tool understands loosely written arguments, so there are fewer \"invalid arguments\" errors.",
-  "v0-4-0.1": "Current version",
   "h-040.1": "Faster Computer mode, subsessions and automatic update checks",
   "v0-4-0.2": "Computer mode is faster: lighter screenshots, shorter waits after actions, and obvious steps are done in one go.",
   "v0-4-0.3": "While the agent works on the computer, the AIDE window shrinks to the right edge. This can be turned off in Settings.",
@@ -522,5 +521,15 @@
   "v0-3-3.3": "AIDE detects Qoder among AI subscriptions; typing returns to the chat after using the built-in browser.",
   "h-032.1": "The /scenario command and the Computer log",
   "v0-3-2.2": "[code]/scenario[/code] walks through a described scenario step by step and reports what was expected and what happened.",
-  "v0-3-2.3": "Settings now have a log of Computer mode actions; typed text is not recorded."
+  "v0-3-2.3": "Settings now have a log of Computer mode actions; typed text is not recorded.",
+  "h-050.1": "Debugger, voice input and answer cost",
+  "v0-5-0.2": "Voice input in the chat: the microphone button or Ctrl+Shift+M. Whisper on Groq recognizes speech with your key; the text is not sent by itself.",
+  "v0-5-0.3": "Answers show speed in tokens per second, timing and, once you set a model's price, cost. A chat can be saved as Markdown.",
+  "v0-5-0.4": "A debugger for Node.js: breakpoints, stepping, call stack and variables.",
+  "v0-5-0.5": "Code completion by the model. Off by default; the code around the cursor is sent to the chosen provider.",
+  "v0-5-0.6": "Saved API keys are no longer passed to the interface and are sent only to their provider's address.",
+  "v0-5-0.7": "Important: keys of custom and imported providers, and of built-in ones with a changed address, have to be connected again.",
+  "h-041.1": "The window no longer freezes",
+  "v0-4-1.2": "The window stays responsive on slow disks and in remote desktop sessions.",
+  "v0-5-0.1": "Current version"
 }

@@ -68,8 +68,29 @@
       <p class="doc__lead" data-i18n="nav.12">Здесь появляется каждая новая версия редактора.</p>
     </header>
 
+    <section class="release" id="v0-5-0" aria-labelledby="h-050">
+      <div class="release__meta mono"><span class="release__tag">v0.5.0</span><span data-i18n="v0-5-0.1">Текущая версия</span></div>
+      <h2 id="h-050" data-i18n="h-050.1">Отладчик, голосовой ввод и стоимость ответов</h2>
+      <ul class="doc__list">
+        <li data-i18n="v0-5-0.2">Голосовой ввод в чате: кнопка микрофона или Ctrl+Shift+M. Речь распознаёт Whisper на Groq по вашему ключу; текст сам не отправляется.</li>
+        <li data-i18n="v0-5-0.3">Под ответом видны скорость в токенах в секунду, время и стоимость, если вы указали цену модели. Чат можно сохранить в Markdown.</li>
+        <li data-i18n="v0-5-0.4">Отладчик для Node.js: точки останова, шаги, стек вызовов и переменные.</li>
+        <li data-i18n="v0-5-0.5">Автодополнение кода от модели. Выключено по умолчанию; код вокруг курсора отправляется выбранному провайдеру.</li>
+        <li data-i18n="v0-5-0.6">Сохранённые ключи API больше не передаются в интерфейс и отправляются только на адрес своего провайдера.</li>
+        <li data-i18n="v0-5-0.7">Важно: ключи своих и импортированных провайдеров, а также встроенных с изменённым адресом, нужно подключить заново.</li>
+      </ul>
+    </section>
+
+    <section class="release" id="v0-4-1" aria-labelledby="h-041">
+      <div class="release__meta mono"><span class="release__tag">v0.4.1</span></div>
+      <h2 id="h-041" data-i18n="h-041.1">Окно больше не зависает</h2>
+      <ul class="doc__list">
+        <li data-i18n="v0-4-1.2">Окно не замирает на медленных дисках и в удалённом рабочем столе.</li>
+      </ul>
+    </section>
+
     <section class="release" id="v0-4-0" aria-labelledby="h-040">
-      <div class="release__meta mono"><span class="release__tag">v0.4.0</span><span data-i18n="v0-4-0.1">Текущая версия</span></div>
+      <div class="release__meta mono"><span class="release__tag">v0.4.0</span></div>
       <h2 id="h-040" data-i18n="h-040.1">Быстрый «Компьютер», подсессии и автообновления</h2>
       <ul class="doc__list">
         <li data-i18n="v0-4-0.2">«Компьютер» работает быстрее: снимки экрана стали легче, паузы после действий короче, а очевидные шаги агент выполняет подряд.</li>
@@ -241,7 +262,7 @@
 <footer class="foot foot--page">
   <div class="foot__row mono">
     <span data-i18n="foot.2">ИИ-студия в вашем редакторе</span>
-    <span>v0.4.0 · Windows</span>
+    <span>v0.5.0 · Windows</span>
     <a href="../docs/" data-i18n="foot.4">Документация</a>
     <a href="https://aide.victoryapp.online/terms/" data-page="terms" data-i18n="foot.6">Условия</a>
     <a href="https://aide.victoryapp.online/privacy/" data-page="privacy" data-i18n="foot.7">Конфиденциальность</a>

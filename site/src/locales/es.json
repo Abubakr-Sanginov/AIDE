@@ -298,7 +298,6 @@
   "v0-3-1.2": "Desapareció el texto sobrante al final de las respuestas (una lista de llamadas a herramientas y restos de etiquetas): las respuestas anteriores llegan al modelo como líneas cortas y no como JSON, y lo que aun así se cuela se recorta.",
   "v0-3-1.3": "Si el modelo se detiene mientras quedan pasos del plan, o solo promete una acción sin llamar a una herramienta, se le indica que continúe.",
   "v0-3-1.4": "La herramienta de plan entiende argumentos escritos de forma imprecisa, así que hay menos errores «invalid arguments».",
-  "v0-4-0.1": "Versión actual",
   "h-040.1": "Modo Ordenador más rápido, subsesiones y búsqueda automática de actualizaciones",
   "v0-4-0.2": "El modo Ordenador es más rápido: capturas más ligeras, esperas más cortas tras cada acción y los pasos evidentes se hacen seguidos.",
   "v0-4-0.3": "Mientras el agente usa el ordenador, la ventana de AIDE se estrecha junto al borde derecho. Se puede desactivar en Ajustes.",
@@ -317,5 +316,15 @@
   "v0-3-3.3": "AIDE detecta Qoder entre las suscripciones de IA; tras el navegador integrado, la escritura vuelve al chat.",
   "h-032.1": "El comando /scenario y el registro del modo Ordenador",
   "v0-3-2.2": "[code]/scenario[/code] recorre un escenario descrito paso a paso e informa de lo esperado y lo ocurrido.",
-  "v0-3-2.3": "En Ajustes hay un registro de acciones del modo Ordenador; el texto escrito no se guarda."
+  "v0-3-2.3": "En Ajustes hay un registro de acciones del modo Ordenador; el texto escrito no se guarda.",
+  "h-050.1": "Depurador, entrada de voz y coste de las respuestas",
+  "v0-5-0.2": "Entrada de voz en el chat: botón del micrófono o Ctrl+Mayús+M. Whisper en Groq reconoce el habla con su clave; el texto no se envía solo.",
+  "v0-5-0.3": "Bajo cada respuesta: velocidad en tokens por segundo, tiempos y, si indica el precio del modelo, el coste. El chat se puede guardar en Markdown.",
+  "v0-5-0.4": "Depurador para Node.js: puntos de interrupción, pasos, pila de llamadas y variables.",
+  "v0-5-0.5": "Autocompletado de código por el modelo. Desactivado por defecto; el código junto al cursor se envía al proveedor elegido.",
+  "v0-5-0.6": "Las claves API guardadas ya no llegan a la interfaz y solo se envían a la dirección de su proveedor.",
+  "v0-5-0.7": "Importante: las claves de proveedores propios o importados, y de los integrados con dirección cambiada, hay que volver a conectarlas.",
+  "h-041.1": "La ventana ya no se congela",
+  "v0-4-1.2": "La ventana responde en discos lentos y en escritorio remoto.",
+  "v0-5-0.1": "Versión actual"
 }

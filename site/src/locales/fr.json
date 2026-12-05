@@ -298,7 +298,6 @@
   "v0-3-1.2": "Le texte parasite à la fin des réponses (liste d’appels d’outils et bouts de balises) a disparu : les réponses précédentes parviennent au modèle sous forme de courtes lignes plutôt qu’en JSON, et ce qui fuit malgré tout est supprimé.",
   "v0-3-1.3": "Si le modèle s’arrête alors qu’il reste des étapes au plan, ou promet seulement une action sans appeler d’outil, on lui dit de continuer.",
   "v0-3-1.4": "L’outil de plan comprend des arguments mal formulés, d’où moins d’erreurs « invalid arguments ».",
-  "v0-4-0.1": "Version actuelle",
   "h-040.1": "Mode Ordinateur plus rapide, sous-sessions et vérification automatique des mises à jour",
   "v0-4-0.2": "Le mode Ordinateur est plus rapide : captures plus légères, attentes plus courtes après chaque action et étapes évidentes enchaînées.",
   "v0-4-0.3": "Pendant que l’agent utilise l’ordinateur, la fenêtre d’AIDE se réduit contre le bord droit. Désactivable dans les réglages.",
@@ -317,5 +316,15 @@
   "v0-3-3.3": "AIDE détecte Qoder parmi les abonnements IA ; la saisie revient au chat après le navigateur intégré.",
   "h-032.1": "La commande /scenario et le journal Ordinateur",
   "v0-3-2.2": "[code]/scenario[/code] déroule un scénario décrit étape par étape et indique le résultat attendu et obtenu.",
-  "v0-3-2.3": "Les réglages contiennent un journal des actions du mode Ordinateur ; le texte saisi n’y est pas enregistré."
+  "v0-3-2.3": "Les réglages contiennent un journal des actions du mode Ordinateur ; le texte saisi n’y est pas enregistré.",
+  "h-050.1": "Débogueur, saisie vocale et coût des réponses",
+  "v0-5-0.2": "Saisie vocale dans le chat : bouton micro ou Ctrl+Maj+M. Whisper chez Groq reconnaît la parole avec votre clé ; le texte n’est pas envoyé tout seul.",
+  "v0-5-0.3": "Sous chaque réponse : vitesse en jetons par seconde, durées et, si le prix du modèle est indiqué, coût. Un chat peut être enregistré en Markdown.",
+  "v0-5-0.4": "Débogueur pour Node.js : points d’arrêt, pas à pas, pile d’appels et variables.",
+  "v0-5-0.5": "Complétion de code par le modèle. Désactivée par défaut ; le code autour du curseur est envoyé au fournisseur choisi.",
+  "v0-5-0.6": "Les clés API enregistrées ne sont plus transmises à l’interface et ne partent qu’à l’adresse de leur fournisseur.",
+  "v0-5-0.7": "Important : les clés des fournisseurs personnalisés ou importés, et des fournisseurs intégrés dont l’adresse a changé, sont à reconnecter.",
+  "h-041.1": "La fenêtre ne se fige plus",
+  "v0-4-1.2": "La fenêtre reste réactive sur les disques lents et en bureau à distance.",
+  "v0-5-0.1": "Version actuelle"
 }
