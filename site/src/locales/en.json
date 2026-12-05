@@ -403,11 +403,11 @@
   "t-contact.3": "This page describes the rules for using the app and is not legal advice.",
   "privacy-title.1": "Privacy\npolicy",
   "privacy-title.2": "What AIDE does with your data, what it keeps on the computer, what it sends over the network and when — and what it never does.",
-  "privacy-title.3": "Revision of 16 November 2026",
+  "privacy-title.3": "Revision of 5 December 2026",
   "p-sum.1": "In short",
   "p-sum.2": "The app collects no telemetry and keeps no usage statistics.",
   "p-sum.3": "Your code stays on your disk.",
-  "p-sum.4": "Only a request to the model you chose leaves the machine — and only if that model is external.",
+  "p-sum.4": "The contents of your projects leave only in requests to the model you chose — and only if that model is external. Voice input sends the recording for recognition when you use it.",
   "p-sum.5": "Access keys live in the protected Windows store, not in project files.",
   "p-who.1": "Who is responsible for processing",
   "p-who.2": "AIDE and the site that distributes it are run by the project author, Abubakr Sanginov. He decides which data the app needs and is responsible for protecting it within his means.",
@@ -531,5 +531,7 @@
   "v0-5-0.7": "Important: keys of custom and imported providers, and of built-in ones with a changed address, have to be connected again.",
   "h-041.1": "The window no longer freezes",
   "v0-4-1.2": "The window stays responsive on slow disks and in remote desktop sessions.",
-  "v0-5-0.1": "Current version"
+  "v0-5-0.1": "Current version",
+  "p-net.7": "[b]Voice input.[/b] When you record speech (the chat microphone, the crew call, voice control), the recording is sent to Groq and recognized by the Whisper model with your key: the key from the voice settings or the key of the Groq provider. The recording is sent even when the chat model itself is local. AIDE does not save it to disk; Groq's rules apply from there. In a crew call without a Groq key, the browser engine's own speech recognition may be used, which processes audio under its vendor's rules.",
+  "p-net.8": "[b]Code completion.[/b] Off until you switch it on in settings. After a pause in typing, the file name and the code around the cursor are sent to the chosen model provider. Files whose names suggest they hold secrets (.env, keys, certificates) are not sent; secrets written inside ordinary code are not detected."
 }

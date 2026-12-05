@@ -81,7 +81,7 @@
       <p class="kicker mono"><span>AIDE</span> <span data-i18n="foot.7">Privacy</span></p>
       <h1 class="display display--md" data-i18n="privacy-title.1">Privacy<br>policy</h1>
       <p class="doc__lead" data-i18n="privacy-title.2">What AIDE does with your data, what it keeps on the computer, what it sends over the network and when — and what it never does.</p>
-      <p class="doc__note mono" data-i18n="privacy-title.3">Revision of 16 November 2026</p>
+      <p class="doc__note mono" data-i18n="privacy-title.3">Revision of 5 December 2026</p>
     </header>
 
     <section id="p-1" aria-labelledby="ph-1">
@@ -89,7 +89,7 @@
       <ul class="doc__list">
         <li data-i18n="p-sum.2">The app collects no telemetry and keeps no usage statistics.</li>
         <li data-i18n="p-sum.3">Your code stays on your disk.</li>
-        <li data-i18n="p-sum.4">Only a request to the model you chose leaves the machine — and only if that model is external.</li>
+        <li data-i18n="p-sum.4">The contents of your projects leave only in requests to the model you chose — and only if that model is external. Voice input sends the recording for recognition when you use it.</li>
         <li data-i18n="p-sum.5">Access keys live in the protected Windows store, not in project files.</li>
       </ul>
     </section>
@@ -128,6 +128,8 @@
         <li data-i18n="p-net.3"><b>To whom.</b> To the model provider you configured: OpenAI, Anthropic, Google or your own server. From there, their policy and their rules apply.</li>
         <li data-i18n="p-net.4"><b>Update checks.</b> The app reads the GitHub releases page to learn the number of the new version. That is a plain file request; project contents are not sent with it.</li>
         <li data-i18n="p-net.5"><b>Pages the agent asks for.</b> If a task needs a page from the internet, the address goes to that site — just as if you opened it in a browser.</li>
+        <li data-i18n="p-net.7"><b>Voice input.</b> When you record speech (the chat microphone, the crew call, voice control), the recording is sent to Groq and recognized by the Whisper model with your key: the key from the voice settings or the key of the Groq provider. The recording is sent even when the chat model itself is local. AIDE does not save it to disk; Groq's rules apply from there. In a crew call without a Groq key, the browser engine's own speech recognition may be used, which processes audio under its vendor's rules.</li>
+        <li data-i18n="p-net.8"><b>Code completion.</b> Off until you switch it on in settings. After a pause in typing, the file name and the code around the cursor are sent to the chosen model provider. Files whose names suggest they hold secrets (.env, keys, certificates) are not sent; secrets written inside ordinary code are not detected.</li>
         <li data-i18n="p-net.6"><b>Nothing beyond that.</b> No background reports, counters or “anonymous statistics” are sent.</li>
       </ul>
     </section>
