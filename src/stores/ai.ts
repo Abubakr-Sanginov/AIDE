@@ -463,7 +463,7 @@ export const useAi = create<AiState>((set, get) => ({
   },
 
   useCliTool: async (tool) => {
-    if (!tool.api_key) return;
+    if (!tool.has_key) return;
     const provId = tool.id;
     const builtin = BUILTIN_PROVIDERS.find((p) => p.id === provId);
     if (!builtin || (tool.base_url && builtin.baseUrl !== tool.base_url)) {
@@ -485,14 +485,14 @@ export const useAi = create<AiState>((set, get) => ({
     if (tool.model) {
       localStorage.setItem(modelKey(provId), tool.model);
     }
-    await ai.setApiKey(provId, tool.api_key);
+    await cliTools.importKey(provId);
     get().setProvider(provId);
   },
 
   saveKey: async (key) => {
     const { providerId } = get();
     if (!key.trim()) return;
-    await ai.setApiKey(providerId, key.trim());
+    await ai.setApiKey(providerId, key.trim(), get().provider().baseUrl);
     set({ hasKey: true });
     void get().refreshModels();
   },
@@ -565,7 +565,7 @@ export const useAi = create<AiState>((set, get) => ({
     }
     cfg = { ...validateCustomProvider(cfg, get().providers), custom: true };
     // Do not publish a half-added provider if secure key storage fails.
-    if (key.trim()) await ai.setApiKey(cfg.id, key.trim());
+    if (key.trim()) await ai.setApiKey(cfg.id, key.trim(), cfg.baseUrl);
     const providers = [...get().providers, cfg];
     saveCustomProviders(providers.filter((p) => p.custom));
     localStorage.setItem(KEY_PROVIDER, cfg.id);

@@ -735,9 +735,9 @@ export function SettingsPage() {
               <Row
                 key={tool.id}
                 title={tool.name}
-                hint={tool.api_key ? t("cli.keyFound") : t("cli.keyNotFound")}
+                hint={tool.has_key ? t("cli.keyFound") : t("cli.keyNotFound")}
               >
-                {tool.api_key && (
+                {tool.has_key && (
                   <Btn
                     disabled={cliBusy}
                     onClick={async () => {

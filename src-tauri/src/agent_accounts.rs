@@ -1008,6 +1008,13 @@ fn agent_dirs(home: &Path, id: &str) -> Vec<PathBuf> {
     out
 }
 
+/// Адрес, который следует из самого файла агента: поле рядом с ключом, формат ключа или имя раздела.
+fn candidate_base_url(value: &Value, pointer: &str, secret: &str) -> Option<String> {
+    base_url_near(value, pointer)
+        .or_else(|| classify_token(secret).base_url.map(String::from))
+        .or_else(|| pointer_hint(pointer).map(|h| h.1.to_string()))
+}
+
 /// Ключи, найденные у агента. Сами значения не возвращаются.
 pub fn list_keys(home: &Path, agent_id: &str) -> Result<Vec<KeyCandidate>, String> {
     if agent_blocked(agent_id) {
@@ -1039,8 +1046,7 @@ pub fn list_keys(home: &Path, agent_id: &str) -> Result<Vec<KeyCandidate>, Strin
             }
             let c = classify_token(&secret);
             let file = display(home, &f);
-            let hint = pointer_hint(&ptr);
-            let base_url = base_url_near(&v, &ptr).or_else(|| c.base_url.map(String::from)).or_else(|| hint.map(|h| h.1.to_string()));
+            let base_url = candidate_base_url(&v, &ptr, &secret);
             let kind = base_url.as_deref().map(|u| kind_for_url(u, c.kind)).unwrap_or_else(|| c.kind.into());
             out.push(KeyCandidate {
                 id: format!("{file}|{ptr}"),
@@ -1173,13 +1179,25 @@ pub async fn list_agent_keys(agent_id: String) -> Result<Vec<KeyCandidate>, Stri
     tauri::async_runtime::spawn_blocking(move || list_keys(&home, &agent_id)).await.map_err(|e| e.to_string())?
 }
 
-/// Подключает выбранный ключ агента как провайдера: сохраняет его в хранилище ключей Windows. Адрес и протокол
-/// провайдера интерфейс добавляет сам, после успешного ответа этой команды.
+/// Подключает выбранный ключ агента как провайдера: сохраняет его в хранилище ключей Windows и привязывает к
+/// `base_url`. Если этот адрес не следует из файла агента, пользователь подтверждает его в системном диалоге.
 #[tauri::command]
-pub async fn import_agent_key(candidate_id: String, provider_id: String) -> Result<(), String> {
+pub async fn import_agent_key(app: tauri::AppHandle, candidate_id: String, provider_id: String, base_url: String) -> Result<(), String> {
     let home = dirs_next::home_dir().ok_or("Не удалось определить домашнюю папку")?;
     tauri::async_runtime::spawn_blocking(move || {
-        import_key(&home, &candidate_id, &provider_id, |id, key| crate::ai_service::set_api_key(id.to_string(), key.to_string()))
+        let origin = crate::key_binding::origin_of(&base_url)?;
+        let (_file, value, pointer) = resolve_candidate(&home, &candidate_id)?;
+        let detected = value
+            .pointer(&pointer)
+            .and_then(Value::as_str)
+            .and_then(|secret| candidate_base_url(&value, &pointer, secret.trim()))
+            .and_then(|url| crate::key_binding::origin_of(&url).ok());
+        import_key(&home, &candidate_id, &provider_id, |id, key| {
+            if detected.as_deref() != Some(origin.as_str()) {
+                crate::key_binding::confirm(&app, format!("Отправлять ключ из {candidate_id} на {origin}?"))?;
+            }
+            crate::ai_service::store_bound_key(id, key, &base_url)
+        })
     })
     .await
     .map_err(|e| e.to_string())?

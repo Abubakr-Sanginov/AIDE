@@ -145,7 +145,7 @@ pub fn qoder_set_token(token: String) -> Result<(), String> {
     if token.len() < 8 || token.len() > 2000 || token.chars().any(|c| c.is_whitespace() || c.is_control()) {
         return Err("Это не похоже на персональный токен Qoder: вставьте его целиком, без пробелов".into());
     }
-    ai_service::set_api_key(TOKEN_ENTRY.into(), token)
+    ai_service::store_key(TOKEN_ENTRY, &token)
 }
 
 #[tauri::command]

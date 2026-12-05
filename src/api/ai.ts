@@ -158,10 +158,10 @@ export const ai = {
     invoke<void>("respond_permission", { requestId, allow }),
   respondQuestion: (requestId: string, answers: QuestionAnswer[]) =>
     invoke<void>("respond_question", { requestId, answers }),
-  setApiKey: (providerId: string, key: string) =>
-    invoke<void>("set_api_key", { providerId, key }),
-  hasApiKey: (providerId: string) =>
-    invoke<boolean>("get_api_key", { providerId }).then((k) => Boolean(k)),
+  /** The key is bound to the origin of `baseUrl`: Rust refuses to send it anywhere else. */
+  setApiKey: (providerId: string, key: string, baseUrl: string) =>
+    invoke<void>("set_api_key", { providerId, key, baseUrl }),
+  hasApiKey: (providerId: string) => invoke<boolean>("has_api_key", { providerId }),
   deleteApiKey: (providerId: string) => invoke<void>("delete_api_key", { providerId }),
 };
 
@@ -195,7 +195,7 @@ export interface CliToolInfo {
   id: string;
   name: string;
   kind: string;
-  api_key: string | null;
+  has_key: boolean;
   base_url: string | null;
   auth: string;
   model: string | null;
@@ -203,4 +203,6 @@ export interface CliToolInfo {
 
 export const cliTools = {
   detect: () => invoke<CliToolInfo[]>("detect_cli_tools"),
+  /** Copies the tool's key into the credential store inside Rust; the key never reaches the webview. */
+  importKey: (id: string) => invoke<void>("import_cli_tool", { id }),
 };

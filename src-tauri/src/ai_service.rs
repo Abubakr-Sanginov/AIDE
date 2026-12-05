@@ -374,11 +374,13 @@ pub(crate) fn with_ua(req: reqwest::RequestBuilder, ua: Option<&str>) -> reqwest
     }
 }
 
-pub(crate) fn api_key(provider_id: &str) -> Result<String, String> {
+/// Ключ провайдера для запроса на `base_url`. На адрес, к которому ключ не привязан, он не выдаётся.
+pub(crate) fn api_key(provider_id: &str, base_url: &str) -> Result<String, String> {
     // Локальные модели (Ollama, LM Studio, local-*) работают без ключа: к хранилищу ключей не обращаемся.
     if crate::local_models::is_local_provider(provider_id) {
         return Ok(String::new());
     }
+    crate::key_binding::ensure_allowed(provider_id, base_url)?;
     let entry = keyring::Entry::new(KEYRING_SERVICE, provider_id).map_err(|e| e.to_string())?;
     match entry.get_password() {
         Ok(key) => {
@@ -401,10 +403,29 @@ pub(crate) fn api_key(provider_id: &str) -> Result<String, String> {
     }
 }
 
-#[tauri::command]
-pub fn set_api_key(provider_id: String, key: String) -> Result<(), String> {
-    let entry = keyring::Entry::new(KEYRING_SERVICE, &provider_id).map_err(|e| e.to_string())?;
-    entry.set_password(&key).map_err(|e| format!("Не удалось записать ключ в хранилище Windows: {e}"))?;
+#[tauri::command(async)]
+pub fn set_api_key(app: AppHandle, provider_id: String, key: String, base_url: String) -> Result<(), String> {
+    // Ссылка на переменную окружения раскрывается при запросе: без подтверждения webview мог бы выбрать любую
+    // переменную и свой адрес.
+    if let Some(name) = crate::agent_accounts::split_env_ref(&key) {
+        let origin = crate::key_binding::origin_of(&base_url)?;
+        crate::key_binding::confirm(&app, format!("Отправлять значение переменной окружения ${name} на {origin}?"))?;
+    }
+    store_bound_key(&provider_id, &key, &base_url)
+}
+
+/// Старая привязка снимается до записи ключа: при сбое посередине новый ключ не уйдёт на прежний адрес.
+pub(crate) fn store_bound_key(provider_id: &str, key: &str, base_url: &str) -> Result<(), String> {
+    crate::key_binding::origin_of(base_url)?;
+    crate::key_binding::unbind(provider_id)?;
+    store_key(provider_id, key)?;
+    crate::key_binding::bind(provider_id, base_url)
+}
+
+/// Запись секрета без привязки к адресу (токен Qoder: в запросы провайдеров он не подставляется).
+pub(crate) fn store_key(provider_id: &str, key: &str) -> Result<(), String> {
+    let entry = keyring::Entry::new(KEYRING_SERVICE, provider_id).map_err(|e| e.to_string())?;
+    entry.set_password(key).map_err(|e| format!("Не удалось записать ключ в хранилище Windows: {e}"))?;
     // Проверяем чтением, что ключ действительно сохранился (иначе он «пропадёт» после перезапуска).
     match entry.get_password() {
         Ok(saved) if saved == key => Ok(()),
@@ -414,11 +435,11 @@ pub fn set_api_key(provider_id: String, key: String) -> Result<(), String> {
 }
 
 #[tauri::command(async)]
-pub fn get_api_key(provider_id: String) -> Result<Option<String>, String> {
+pub fn has_api_key(provider_id: String) -> Result<bool, String> {
     let entry = keyring::Entry::new(KEYRING_SERVICE, &provider_id).map_err(|e| e.to_string())?;
     match entry.get_password() {
-        Ok(key) => Ok(Some(key)),
-        Err(keyring::Error::NoEntry) => Ok(None),
+        Ok(key) => Ok(!key.is_empty()),
+        Err(keyring::Error::NoEntry) => Ok(false),
         Err(e) => Err(e.to_string()),
     }
 }
@@ -427,8 +448,7 @@ pub fn get_api_key(provider_id: String) -> Result<Option<String>, String> {
 pub fn delete_api_key(provider_id: String) -> Result<(), String> {
     let entry = keyring::Entry::new(KEYRING_SERVICE, &provider_id).map_err(|e| e.to_string())?;
     match entry.delete_credential() {
-        Ok(()) => Ok(()),
-        Err(keyring::Error::NoEntry) => Ok(()),
+        Ok(()) | Err(keyring::Error::NoEntry) => crate::key_binding::unbind(&provider_id),
         Err(e) => Err(e.to_string()),
     }
 }
@@ -463,7 +483,7 @@ pub async fn list_models(
     if kind == crate::qoder::KIND {
         return crate::qoder::list_models(&app).await;
     }
-    let key = api_key(&provider_id)?;
+    let key = api_key(&provider_id, &base_url)?;
     let client = new_client()?;
     let ids = match kind.as_str() {
         "anthropic" => {
@@ -614,7 +634,7 @@ pub fn chat(
     if request.kind == crate::qoder::KIND {
         return crate::qoder::chat(app, &cancels, request);
     }
-    let key = api_key(&request.provider_id)?;
+    let key = api_key(&request.provider_id, &request.base_url)?;
     let cancel = Arc::new(AtomicBool::new(false));
     cancels
         .0

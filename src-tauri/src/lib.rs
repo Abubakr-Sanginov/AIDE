@@ -3,6 +3,7 @@ mod ai_service;
 mod app_bridge;
 mod fs_commands;
 mod git_service;
+mod key_binding;
 mod kv_store;
 mod terminal;
 mod browse;
@@ -176,7 +177,10 @@ struct CliToolInfo {
     id: String,
     name: String,
     kind: String,
+    /// Сам ключ не уходит в webview: он нужен только `import_cli_tool`.
+    #[serde(skip_serializing)]
     api_key: Option<String>,
+    has_key: bool,
     base_url: Option<String>,
     auth: String,
     model: Option<String>,
@@ -203,6 +207,7 @@ fn detect_cli_tools() -> Vec<CliToolInfo> {
         id: "codex".into(),
         name: "Codex (OpenAI)".into(),
         kind: "openai".into(),
+        has_key: codex_key.is_some(),
         api_key: codex_key,
         base_url: Some("https://api.openai.com/v1".into()),
         auth: "key".into(),
@@ -294,6 +299,7 @@ fn detect_cli_tools() -> Vec<CliToolInfo> {
                         id: format!("opencode-{pid}"),
                         name: format!("OpenCode · {name}"),
                         kind: kind.into(),
+                        has_key: true,
                         api_key: Some(key),
                         base_url: Some(base),
                         auth: "key".into(),
@@ -309,6 +315,7 @@ fn detect_cli_tools() -> Vec<CliToolInfo> {
             id: "opencode".into(),
             name: "OpenCode Zen".into(),
             kind: "openai".into(),
+            has_key: true,
             api_key: Some(zen_key),
             base_url: Some("https://opencode.ai/zen/v1".into()),
             auth: "key".into(),
@@ -317,6 +324,19 @@ fn detect_cli_tools() -> Vec<CliToolInfo> {
     }
 
     tools
+}
+
+/// Переносит найденный ключ в хранилище учётных данных, не показывая его интерфейсу.
+/// Принимается только id: ключ заново читается из конфигов на диске.
+#[tauri::command(async)]
+fn import_cli_tool(id: String) -> Result<(), String> {
+    let tool = detect_cli_tools()
+        .into_iter()
+        .find(|tool| tool.id == id)
+        .ok_or("Инструмент не найден")?;
+    let key = tool.api_key.ok_or("Ключ этого инструмента не найден")?;
+    let base_url = tool.base_url.ok_or("Адрес этого инструмента не найден")?;
+    ai_service::store_bound_key(&id, &key, &base_url)
 }
 
 fn parse_jsonc(path: &PathBuf) -> Option<serde_json::Value> {
@@ -470,7 +490,7 @@ pub fn run() {
             ai_service::cancel_chat,
             agent_service::agent_chat,
             ai_service::set_api_key,
-            ai_service::get_api_key,
+            ai_service::has_api_key,
             ai_service::delete_api_key,
             save_chat_history,
             load_chat_history,
@@ -533,6 +553,7 @@ pub fn run() {
             skills_remote::skills_preview,
             skills_remote::skills_install,
             detect_cli_tools,
+            import_cli_tool,
             terminal::terminal_spawn,
             terminal::terminal_write,
             terminal::terminal_kill,
@@ -579,4 +600,27 @@ pub fn run() {
             mcp::kill_all(app_handle);
         }
     });
+}
+
+#[cfg(test)]
+mod cli_tool_tests {
+    use super::CliToolInfo;
+
+    #[test]
+    fn detected_key_is_never_serialized() {
+        let tool = CliToolInfo {
+            id: "codex".into(),
+            name: "Codex".into(),
+            kind: "openai".into(),
+            api_key: Some("sk-test-not-a-real-key".into()),
+            has_key: true,
+            base_url: None,
+            auth: "key".into(),
+            model: None,
+        };
+        let json = serde_json::to_string(&tool).unwrap();
+        assert!(!json.contains("sk-test-not-a-real-key"));
+        assert!(!json.contains("api_key"));
+        assert!(json.contains("\"has_key\":true"));
+    }
 }

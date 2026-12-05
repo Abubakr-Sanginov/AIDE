@@ -340,7 +340,7 @@ pub fn agent_chat(
     if request.kind == crate::qoder::KIND {
         return crate::qoder::agent_chat(app, &cancels, request);
     }
-    let key = ai_service::api_key(&request.provider_id)?;
+    let key = ai_service::api_key(&request.provider_id, &request.base_url)?;
     let cancel = Arc::new(AtomicBool::new(false));
     cancels
         .0
