@@ -328,7 +328,12 @@
   "v0-4-1.2": "Das Fenster reagiert auch bei langsamen Laufwerken und in Remotedesktop-Sitzungen.",
   "start.8": "Downloads von GitHub:",
   "h-060.1": "Anbieter Puter",
-  "v0-6-0.1": "Aktuelle Version",
   "v0-6-0.2": "Neuer Anbieter Puter (User Pays): Statt eines API-Schlüssels melden Sie sich in Ihrem Puter-Konto an, und Anfragen werden darüber bezahlt.",
-  "v0-6-0.3": "Chat und Agentenmodi mit Werkzeugen funktionieren; das Modell wählen Sie aus der Liste oder tippen es ein."
+  "v0-6-0.3": "Chat und Agentenmodi mit Werkzeugen funktionieren; das Modell wählen Sie aus der Liste oder tippen es ein.",
+  "h-070.1": "Fernsteuerung, neue Befehle und Helfer",
+  "v0-7-0.1": "Aktuelle Version",
+  "v0-7-0.2": "Fernsteuerung: den Chat vom Handy oder einem anderen Rechner öffnen. Jedes Gerät wird in einem Fenster am Computer bestätigt; Dateien und Terminal sind einzeln zuschaltbar.",
+  "v0-7-0.3": "Neue Befehle: @Datei im Chat, /review, /commit, /init, /goal (arbeiten bis zum Ziel), /cost und /doctor. Chat und Dateien auf eine gewählte Nachricht zurücksetzen.",
+  "v0-7-0.4": "Der Agent startet Hintergrundbefehle, sucht im Web (Brave Search mit Ihrem Schlüssel) und arbeitet in einer getrennten Projektkopie (git worktree). Eigene Helfer liegen in .aide/agents, Hooks vor und nach Aktionen stehen in hooks.json.",
+  "v0-7-0.5": "Skills und Befehle im Chat erscheinen als blaue Markierung statt des ganzen Anweisungstexts."
 }

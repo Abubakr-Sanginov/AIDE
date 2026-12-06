@@ -328,7 +328,12 @@
   "v0-4-1.2": "La fenêtre reste réactive sur les disques lents et en bureau à distance.",
   "start.8": "Téléchargements depuis GitHub :",
   "h-060.1": "Fournisseur Puter",
-  "v0-6-0.1": "Version actuelle",
   "v0-6-0.2": "Nouveau fournisseur Puter (User Pays) : au lieu d’une clé API, vous vous connectez à votre compte Puter, qui paie les requêtes.",
-  "v0-6-0.3": "Le chat et les modes agent avec outils fonctionnent ; le modèle se choisit dans la liste ou se saisit."
+  "v0-6-0.3": "Le chat et les modes agent avec outils fonctionnent ; le modèle se choisit dans la liste ou se saisit.",
+  "h-070.1": "Contrôle à distance, nouvelles commandes et assistants",
+  "v0-7-0.1": "Version actuelle",
+  "v0-7-0.2": "Contrôle à distance : ouvrez le chat depuis un téléphone ou un autre ordinateur. Chaque appareil doit être confirmé dans une fenêtre sur l’ordinateur ; fichiers et terminal s’activent séparément.",
+  "v0-7-0.3": "Nouvelles commandes : @fichier dans le chat, /review, /commit, /init, /goal (travailler jusqu’à l’objectif), /cost et /doctor. Retour du chat et des fichiers à un message choisi.",
+  "v0-7-0.4": "L’agent lance des commandes en arrière-plan, cherche sur le web (Brave Search avec votre clé) et travaille dans une copie séparée du projet (git worktree). Vos assistants se trouvent dans .aide/agents, les hooks avant et après les actions dans hooks.json.",
+  "v0-7-0.5": "Les skills et commandes du chat s’affichent par une pastille bleue au lieu de tout le texte d’instructions."
 }

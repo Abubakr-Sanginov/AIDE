@@ -328,7 +328,12 @@
   "v0-4-1.2": "La ventana responde en discos lentos y en escritorio remoto.",
   "start.8": "Descargas desde GitHub:",
   "h-060.1": "Proveedor Puter",
-  "v0-6-0.1": "Versión actual",
   "v0-6-0.2": "Nuevo proveedor Puter (User Pays): en lugar de una clave API, inicia sesión en su cuenta de Puter, que paga las solicitudes.",
-  "v0-6-0.3": "Funcionan el chat y los modos de agente con herramientas; el modelo se elige de la lista o se escribe."
+  "v0-6-0.3": "Funcionan el chat y los modos de agente con herramientas; el modelo se elige de la lista o se escribe.",
+  "h-070.1": "Control remoto, comandos nuevos y asistentes",
+  "v0-7-0.1": "Versión actual",
+  "v0-7-0.2": "Control remoto: abra el chat desde un teléfono u otro ordenador. Cada dispositivo se confirma en una ventana del ordenador; archivos y terminal se activan por separado.",
+  "v0-7-0.3": "Comandos nuevos: @archivo en el chat, /review, /commit, /init, /goal (trabajar hasta lograr la meta), /cost y /doctor. Volver el chat y los archivos a un mensaje elegido.",
+  "v0-7-0.4": "El agente ejecuta comandos en segundo plano, busca en la web (Brave Search con su clave) y trabaja en una copia aparte del proyecto (git worktree). Sus asistentes viven en .aide/agents; los hooks antes y después de las acciones, en hooks.json.",
+  "v0-7-0.5": "Las skills y comandos del chat se muestran con una etiqueta azul en lugar de todo el texto de instrucciones."
 }

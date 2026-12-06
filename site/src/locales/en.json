@@ -535,8 +535,14 @@
   "p-net.8": "[b]Code completion.[/b] Off until you switch it on in settings. After a pause in typing, the file name and the code around the cursor are sent to the chosen model provider. Files whose names suggest they hold secrets (.env, keys, certificates) are not sent; secrets written inside ordinary code are not detected.",
   "start.8": "Downloads from GitHub:",
   "h-060.1": "Puter provider",
-  "v0-6-0.1": "Current version",
   "v0-6-0.2": "A new provider, Puter (User Pays): instead of an API key you sign in to your own Puter account, and requests are paid from it.",
   "v0-6-0.3": "Chat and the agent modes with tools work; pick a model from the list or type its name.",
-  "p-net.9": "[b]Puter.[/b] If you choose the Puter provider and sign in, model requests go through Puter (api.puter.com), usage is charged to your account, and the account name or email is shown in settings. Puter's rules apply."
+  "p-net.9": "[b]Puter.[/b] If you choose the Puter provider and sign in, model requests go through Puter (api.puter.com), usage is charged to your account, and the account name or email is shown in settings. Puter's rules apply.",
+  "h-070.1": "Remote control, new commands and helpers",
+  "v0-7-0.1": "Current version",
+  "v0-7-0.2": "Remote control: open the chat from a phone or another computer. Every device has to be confirmed in a window on the computer; files and the terminal are separate switches.",
+  "v0-7-0.3": "New commands: @file in the chat, /review, /commit, /init, /goal (work until a goal is met), /cost and /doctor. Rewind the chat and files to a chosen message.",
+  "v0-7-0.4": "The agent runs background commands, searches the web (Brave Search with your own key) and works in a separate copy of the project (git worktree). Own helpers live in .aide/agents, hooks before and after actions are set in hooks.json.",
+  "v0-7-0.5": "Skills and commands in the chat show as a blue tag instead of the whole instruction text.",
+  "p-net.10": "[b]Remote control.[/b] If you switch it on, the chat is available to a device you confirmed, through a Cloudflare tunnel (cloudflared): the traffic passes through Cloudflare's servers, and TLS ends there. Web search is separate: the query goes to Brave Search if you set a key."
 }
