@@ -1,0 +1,30 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'dev.aide.remote'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'dev.aide.remote'
+        minSdk 24
+        targetSdk 34
+        versionCode 1
+        versionName '0.7.0'
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            // Signed with the debug key of this computer: good for installing by hand. Before publishing the app,
+            // make an own key and sign every version with it, or installed copies cannot be updated.
+            signingConfig signingConfigs.debug
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
