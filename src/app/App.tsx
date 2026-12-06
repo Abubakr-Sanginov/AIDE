@@ -41,6 +41,7 @@ import { useDock, watchComputerRuns } from "@/features/computer/dock";
 import { CompactComputer } from "@/features/computer/CompactComputer";
 import { watchSubsessions } from "@/features/sessions/subsessions";
 import { watchGoal } from "@/features/chat/goal";
+import { watchRemote } from "@/features/remote/bridge";
 import { useGit } from "@/features/git/store";
 import { installDropGuard } from "@/lib/dnd";
 import { startAppBridge } from "@/lib/appBridge";
@@ -108,6 +109,9 @@ function AppInner() {
 
   // "/goal": after each answer the agent is asked to go on until the goal is met.
   useEffect(() => watchGoal(), []);
+
+  // Remote control: messages and Stop from the remote screen, the chat snapshot to it.
+  useEffect(() => watchRemote(), []);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {

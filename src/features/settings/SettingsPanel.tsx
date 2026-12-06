@@ -46,6 +46,7 @@ import { UpdatesSection } from "@/features/settings/UpdatesSection";
 import { onSettingsPage, takeSettingsPage } from "@/features/settings/settingsPage";
 import { ComputerLogSection } from "@/features/settings/ComputerLogSection";
 import { Switch } from "@/ui/Switch";
+import { RemoteControlSection } from "@/features/settings/RemoteControlSection";
 import { PuterProviderRow } from "@/features/settings/PuterProviderRow";
 import { VoiceControlSection } from "@/features/settings/VoiceControlSection";
 import { completionEnabled, setCompletionEnabled } from "@/features/editor/ghost";
@@ -588,6 +589,7 @@ export function SettingsPage() {
             <>
         <CompletionSetting ru={ru} />
         <WebSearchSetting ru={ru} />
+        <RemoteControlSection />
         <Section title={t("settings.provider")}>
           <Row title={t("settings.provider")} hint={selected ? (selected.kind === "qoder" ? "Qoder CLI (ACP)" : selected.kind === "puter" ? "Puter Drivers API · api.puter.com" : `${KIND_NAMES[selected.kind]} · ${selected.baseUrl}`) : undefined}>
             <div className="flex items-center gap-2">

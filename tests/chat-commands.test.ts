@@ -1,3 +1,4 @@
+import { MAX_CHARS, MAX_MESSAGES, remoteSnapshot } from "../src/lib/remoteSnapshot.ts";
 import { parseAgentFile, roleInstruction } from "../src/lib/agentFiles.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -52,4 +53,14 @@ test("helper roles come from files", () => {
   assert.equal(parseAgentFile("bad name", "x"), null);
   assert.equal(parseAgentFile("empty", "---\nmode: agent\n---\n"), null);
   assert.ok(roleInstruction(role!).includes("не даёт права"));
+});
+
+test("the remote screen gets plain text only", () => {
+  const long = "x".repeat(MAX_CHARS + 50);
+  const snap = JSON.parse(remoteSnapshot([{ id: "1", role: "user", content: '<command name="brag">\nпривет\n</command>\n\nSECRET INSTRUCTIONS' }, { id: "2", role: "assistant", content: long, tools: [{ tool: "read_file", status: "ok" }] }], true, "2"));
+  assert.equal(snap.messages[0].content, "/brag привет");
+  assert.equal(snap.messages[1].content.length, MAX_CHARS);
+  assert.equal(snap.messages[1].pending, true);
+  assert.ok(!JSON.stringify(snap).includes("SECRET INSTRUCTIONS"));
+  assert.equal(JSON.parse(remoteSnapshot(Array.from({ length: 60 }, (_, i) => ({ id: String(i), role: "user" as const, content: "a" })), false, null)).messages.length, MAX_MESSAGES);
 });

@@ -30,6 +30,7 @@ mod lsp;
 mod dap;
 mod export;
 mod puter;
+mod remote;
 mod background;
 mod hooks;
 mod websearch;
@@ -470,6 +471,7 @@ pub fn run() {
         .manage(lsp::LspState::default())
         .manage(dap::DapState::default())
         .manage(background::BackgroundTasks::default())
+        .manage(remote::Remote::default())
         .manage(code_index::CodeIndexState::default())
         .manage(ext_host::HostState::default())
         .manage(ext_host::WebviewHtml::default())
@@ -605,6 +607,13 @@ pub fn run() {
             puter::puter_login_cancel,
             puter::puter_logout,
             puter::puter_status,
+            remote::remote_start,
+            remote::remote_stop,
+            remote::remote_status,
+            remote::remote_new_code,
+            remote::remote_disconnect,
+            remote::remote_set_access,
+            remote::remote_push_state,
             background::background_list,
             background::background_stop,
             worktree::worktree_create,
@@ -625,6 +634,7 @@ pub fn run() {
             lsp::stop_all(app_handle);
             dap::stop(app_handle);
             background::stop_all(app_handle);
+            remote::shutdown(app_handle);
             mcp::kill_all(app_handle);
         }
     });

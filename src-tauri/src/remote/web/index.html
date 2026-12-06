@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>AIDE</title>
+<link rel="stylesheet" href="/app.css">
+</head>
+<body>
+<header><strong>AIDE</strong><span id="status">…</span><button id="logout" hidden type="button">Выйти</button></header>
+<main id="login" hidden><p id="login-text"></p></main>
+<nav id="tabs" hidden><button type="button" data-tab="chat" class="on">Чат</button><button type="button" data-tab="files" id="tab-files" hidden>Файлы</button><button type="button" data-tab="term" id="tab-term" hidden>Терминал</button></nav>
+<section id="files" hidden><div id="path"></div><div id="list"></div><pre id="view" hidden></pre></section>
+<section id="term" hidden><pre id="out"></pre><form id="run"><input id="cmd" placeholder="Команда" maxlength="2000" autocomplete="off" autocapitalize="off" spellcheck="false"><button type="submit">Выполнить</button></form></section>
+<main id="chat" hidden>
+  <div id="log" aria-live="polite"></div>
+  <div id="cards"></div>
+  <form id="form">
+    <textarea id="input" rows="2" placeholder="Сообщение агенту" maxlength="8000"></textarea>
+    <div class="row"><button id="send" type="submit">Отправить</button><button id="stop" type="button" hidden>Стоп</button></div>
+  </form>
+</main>
+<script src="/app.js"></script>
+</body>
+</html>
