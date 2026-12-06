@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { invoke } from "@tauri-apps/api/core";
 import { ai, onAiChunk, onAiDone, onAiError, onAiPermission, onAiQuestion, onAiRetry, onAiThinking, onAiTool } from "@/api/ai";
 import { authOf, uaOf, useAi } from "@/stores/ai";
 import { addArchivedChat, ensureActiveId } from "@/stores/chats";
@@ -33,7 +34,7 @@ export const useSubsessions = create<{ subs: Sub[]; reports: Report[] }>(() => (
 const patch = (id: string, status: Sub["status"]) =>
   useSubsessions.setState((s) => ({ subs: s.subs.map((x) => (x.id === id ? { ...x, status } : x)) }));
 
-export function startSubsession(title: string, task: string, mode: "agent" | "plan", role?: AgentRole): { id: string } | { error: string } {
+export function startSubsession(title: string, task: string, mode: "agent" | "plan", role?: AgentRole, isolate = false): { id: string } | { error: string } {
   const s = useAi.getState();
   const clean = task.trim().slice(0, MAX_TASK);
   if (!clean) return { error: "task: что поручить подсессии" };
@@ -56,6 +57,7 @@ export function startSubsession(title: string, task: string, mode: "agent" | "pl
   let text = "";
   const tools: { tool: string; ok: boolean }[] = [];
   let settled = false;
+  let branchNote = "";
   let idle = 0;
   const offs: (() => void)[] = [];
   const finish = (ok: boolean, error?: string) => {
@@ -65,7 +67,7 @@ export function startSubsession(title: string, task: string, mode: "agent" | "pl
     offs.forEach((f) => f());
     patch(id, ok ? "done" : "error");
     const did = tools.length ? `\n\nИнструменты: ${tools.map((t) => `${t.tool}${t.ok ? "" : " ✗"}`).join(", ").slice(0, 600)}` : "";
-    const report = `${text.trim()}${error ? `\n\nОшибка: ${error}` : ""}`.trim();
+    const report = `${text.trim()}${error ? `\n\nОшибка: ${error}` : ""}${branchNote}`.trim();
     addArchivedChat({
       id,
       root,
@@ -113,8 +115,16 @@ export function startSubsession(title: string, task: string, mode: "agent" | "pl
     }),
   );
   arm();
-  void ai
-    .agentChat({
+  // Isolated: a copy of the project on its own branch, made first; the report names the branch to review and merge.
+  const prepare: Promise<{ path: string; branch: string } | null> = isolate
+    ? invoke<{ path: string; branch: string }>("worktree_create", { id: id.replace(/-/g, "").slice(0, 8) })
+    : Promise.resolve(null);
+  void prepare
+    .then((copy) => {
+      if (copy) branchNote = `
+
+Работа лежит на ветке ${copy.branch} (рабочая копия ${copy.path}). Откройте ветку и влейте её, если результат подходит.`;
+      return ai.agentChat({
       requestId,
       providerId: cfg.id,
       kind: cfg.kind,
@@ -129,6 +139,8 @@ export function startSubsession(title: string, task: string, mode: "agent" | "pl
       context: null,
       auth: authOf(cfg.id),
       userAgent: uaOf(cfg.id),
+      workDir: copy?.path,
+      });
     })
     .catch((e) => finish(false, String(e)));
   return { id };

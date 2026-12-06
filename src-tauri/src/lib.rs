@@ -33,6 +33,7 @@ mod puter;
 mod background;
 mod hooks;
 mod websearch;
+mod worktree;
 mod local_models;
 mod code_index;
 
@@ -606,6 +607,7 @@ pub fn run() {
             puter::puter_status,
             background::background_list,
             background::background_stop,
+            worktree::worktree_create,
             websearch::search_key_save,
             websearch::search_key_has,
             websearch::search_key_clear,

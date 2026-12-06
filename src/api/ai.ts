@@ -103,6 +103,8 @@ export interface AgentRequest {
   autoCheck?: boolean;
   /** Compact agent for small models (short instructions, core tools only). Default: on for local providers. */
   compact?: boolean;
+  /** A helper's own working copy (git worktree made by worktree_create); its tools work there only. */
+  workDir?: string;
 }
 
 export interface AiToolEvent {

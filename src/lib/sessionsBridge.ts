@@ -96,7 +96,7 @@ export async function sessionsTool(args: Record<string, unknown>): Promise<strin
       const role = wanted ? (await loadAgents()).find((a) => a.name === wanted) : undefined;
       if (wanted && !role) return fail("agent: такой роли нет в .aide/agents (список — action=agents)");
       // A role decides how much a helper may do, but a plan-only parent never starts a writing helper (see startSubsession).
-      const r = startSubsession(str(args.title, 80) || role?.name || "", str(args.text, 4000), role ? role.mode : mode, role);
+      const r = startSubsession(str(args.title, 80) || role?.name || "", str(args.text, 4000), role ? role.mode : mode, role, args.isolate === true || args.isolate === "true");
       if ("error" in r) return fail(r.error);
       return `Подсессия ${r.id} запущена и работает рядом. Не жди её в цикле: когда она закончит, AIDE пришлёт в этот чат уведомление с отчётом. Пока занимайся своей частью или заверши ответ и скажи пользователю, что запущено.`;
     }
