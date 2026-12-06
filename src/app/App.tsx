@@ -40,6 +40,7 @@ import { watchUpdates } from "@/stores/updates";
 import { useDock, watchComputerRuns } from "@/features/computer/dock";
 import { CompactComputer } from "@/features/computer/CompactComputer";
 import { watchSubsessions } from "@/features/sessions/subsessions";
+import { watchGoal } from "@/features/chat/goal";
 import { useGit } from "@/features/git/store";
 import { installDropGuard } from "@/lib/dnd";
 import { startAppBridge } from "@/lib/appBridge";
@@ -104,6 +105,9 @@ function AppInner() {
 
   // Reports of finished subsessions go back to the chat that started them.
   useEffect(() => watchSubsessions(), []);
+
+  // "/goal": after each answer the agent is asked to go on until the goal is met.
+  useEffect(() => watchGoal(), []);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {

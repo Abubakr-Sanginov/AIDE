@@ -13,6 +13,8 @@ export interface SlashItem {
   prompt?: string;
   /** A builtin command that needs text after its name: picking it only fills "/name " into the input. */
   needsArgs?: boolean;
+  /** The task needs tools: the chat switches to Agent mode before sending it. */
+  asAgent?: boolean;
 }
 
 const MAX_FILE_CHARS = 20_000;

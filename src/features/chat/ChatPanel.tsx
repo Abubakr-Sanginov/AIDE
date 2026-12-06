@@ -1,6 +1,13 @@
 import { rt } from "@/i18n/tgMap";
 import { isRuLike } from "@/i18n/ruLike";
 import { VoiceButton } from "@/features/chat/VoiceButton";
+import { clearGoal, startGoal } from "@/features/chat/goal";
+import { GoalBar } from "@/features/chat/GoalBar";
+import { parseGoalArgs } from "@/lib/goal";
+import { listProject, MentionMenu } from "@/features/chat/MentionMenu";
+import { insertMention, matchEntries, mentionAt, type ProjectEntry } from "@/lib/mentions";
+import { COMMIT_PROMPT, INIT_PROMPT, REVIEW_PROMPT } from "@/lib/agentCommands";
+import { isSecretPath } from "@/lib/completion";
 import { AnswerStats, ChatCost, ExportButton } from "@/features/chat/AnswerStats";
 import { useEffect, useMemo, useRef, useState, type DragEvent as ReactDragEvent } from "react";
 import { loadTasks, openCount } from "@/lib/sessionTasks";
@@ -15,6 +22,7 @@ import { fillPrompt, filterItems, loadProjectCommands, skillCommands, type Slash
 import { cleanScenario, scenarioPrompt } from "@/lib/scenario";
 import { useSkills } from "@/features/design/skills/store";
 import { useWorkspace } from "@/stores/workspace";
+import { joinPath } from "@/lib/fsUtils";
 import {
   ArrowUp,
   Brain,
@@ -549,7 +557,7 @@ export function ChatPanel({ variant = "panel", computerTab = false, studioTab = 
     return () => { live = false; };
   }, [slashActive, root]);
   const skills = useSkills((x) => x.skills);
-  const BUILTIN_NAMES = ["new", "clear", "chat", "plan", "agent", "compact", "scenario", "explain", "bugs", "tests"];
+  const BUILTIN_NAMES = ["new", "clear", "chat", "plan", "agent", "compact", "scenario", "explain", "bugs", "tests", "review", "commit", "init", "goal"];
   const slashItems: SlashItem[] = [
     { name: "new", desc: ru ? rt("Новый чат") : "New chat", source: "builtin", action: "new" },
     { name: "clear", desc: ru ? rt("Очистить этот чат") : "Clear this chat", source: "builtin", action: "clear" },
@@ -566,6 +574,10 @@ export function ChatPanel({ variant = "panel", computerTab = false, studioTab = 
     { name: "explain", desc: t("chat.suggestExplain"), source: "builtin", prompt: t("chat.suggestExplain") },
     { name: "bugs", desc: t("chat.suggestBugs"), source: "builtin", prompt: t("chat.suggestBugs") },
     { name: "tests", desc: t("chat.suggestTests"), source: "builtin", prompt: t("chat.suggestTests") },
+    { name: "review", desc: ru ? "Проверить незакоммиченные изменения" : "Review uncommitted changes", source: "builtin", prompt: REVIEW_PROMPT, asAgent: true },
+    { name: "commit", desc: ru ? "Коммит с сообщением — после вашего согласия" : "Commit, after you approve the message", source: "builtin", prompt: COMMIT_PROMPT, asAgent: true },
+    { name: "init", desc: ru ? "Изучить проект и составить AGENTS.md" : "Study the project and write AGENTS.md", source: "builtin", prompt: INIT_PROMPT, asAgent: true },
+    { name: "goal", desc: ru ? "Работать до цели: /goal что должно получиться" : "Work until a goal: /goal what must be true", source: "builtin", needsArgs: true },
     ...projectCmds.filter((c) => !BUILTIN_NAMES.includes(c.name)),
   ];
   slashItems.push(...skillCommands(skills, new Set(slashItems.map((c) => c.name))));
@@ -588,7 +600,32 @@ export function ChatPanel({ variant = "panel", computerTab = false, studioTab = 
       const text = scenarioPrompt(scenario, mode);
       if (streaming) queueText(text);
       else void send(text);
+    } else if (item.name === "goal" && item.source === "builtin") {
+      const goal = parseGoalArgs(args);
+      if (goal.kind === "clear") clearGoal();
+      else if (goal.kind === "status") {
+        // Nothing to set: wait for the text (an active goal is shown above the input).
+        setInput("/goal ");
+        inputRef.current?.focus();
+        return;
+      } else if (computerTab || studioTab || streaming) {
+        setAttachNote(
+          streaming
+            ? ru ? "Дождитесь конца ответа и задайте цель" : "Wait for the answer to finish, then set the goal"
+            : ru ? "Эта команда работает на вкладке «Агент»" : "This command works on the Agent tab",
+        );
+        return;
+      } else startGoal(goal.goal);
     } else if (item.prompt) {
+      if (item.asAgent) {
+        // The Computer and 3D tabs are locked to their own mode, which has no project terminal.
+        if (computerTab || studioTab) {
+          setAttachNote(ru ? "Эта команда работает на вкладке «Агент»" : "This command works on the Agent tab");
+          setInput("");
+          return;
+        }
+        setMode("agent");
+      }
       const text = fillPrompt(item.prompt, args).trim();
       if (streaming) queueText(text);
       else void send(text);
@@ -605,6 +642,37 @@ export function ChatPanel({ variant = "panel", computerTab = false, studioTab = 
       setInput("/" + row.item.name + " ");
       inputRef.current?.focus();
     }
+  };
+
+  // "@file": the list opens while a mention is being typed.
+  const [caret, setCaret] = useState(0);
+  const [mentionIdx, setMentionIdx] = useState(0);
+  const [mentionOff, setMentionOff] = useState<string | null>(null);
+  const [projectEntries, setProjectEntries] = useState<ProjectEntry[]>([]);
+  const mention = mentionAt(input, caret);
+  const mentionActive = mention !== null;
+  useEffect(() => {
+    if (!mentionActive || !root) return;
+    let live = true;
+    void listProject(root).then((list) => live && setProjectEntries(list));
+    return () => {
+      live = false;
+    };
+  }, [mentionActive, root]);
+  const mentionRows = mention && root && mentionOff !== input ? matchEntries(projectEntries, mention.query) : [];
+  const mentionOpen = mentionRows.length > 0;
+  const pickMention = (i: number) => {
+    const row = mentionRows[i];
+    if (!row || !mention || !root) return;
+    const next = insertMention(input, mention, row.path);
+    setInput(next.text);
+    setCaret(next.caret);
+    setMentionIdx(0);
+    requestAnimationFrame(() => inputRef.current?.setSelectionRange(next.caret, next.caret));
+    if (row.isDir) return; // the agent reads a folder itself
+    if (isSecretPath(row.path)) {
+      setAttachNote(ru ? "Файл похож на хранилище секретов: его содержимое не прикреплено" : "This file looks like it holds secrets: its content was not attached");
+    } else void attachProjectFile(joinPath(root, row.path));
   };
 
   const submit = () => {
@@ -798,6 +866,8 @@ export function ChatPanel({ variant = "panel", computerTab = false, studioTab = 
       {/* Prompt input */}
       <div className={"relative shrink-0 pb-3 pt-1 " + composerColumn}>
         <SubsessionBar />
+        <GoalBar ru={ru} />
+        {mentionOpen && <MentionMenu rows={mentionRows} index={Math.min(mentionIdx, mentionRows.length - 1)} onPick={pickMention} onHover={setMentionIdx} />}
         {slashOpen && <SlashMenu rows={slashRows} index={Math.min(slashIdx, slashRows.length - 1)} onPick={pickSlash} onHover={setSlashIdx} />}
         {queued.length > 0 && (
           <div className="aide-pop mb-2 overflow-hidden rounded-[20px] border border-line-strong bg-raised">
@@ -901,8 +971,11 @@ export function ChatPanel({ variant = "panel", computerTab = false, studioTab = 
                     : t("chat.placeholderChat")
                 : t("chat.placeholderNoKey")
             }
+            onSelect={(e) => setCaret(e.currentTarget.selectionStart ?? 0)}
             onChange={(e) => {
               setInput(e.target.value);
+              setCaret(e.target.selectionStart ?? 0);
+              setMentionIdx(0);
               setSlashIdx(0);
               if (histIdx !== null) setHistIdx(null);
             }}
@@ -915,6 +988,25 @@ export function ChatPanel({ variant = "panel", computerTab = false, studioTab = 
               }
             }}
             onKeyDown={(e) => {
+              // The mention list takes the arrows, Enter, Tab and Esc while it is open.
+              if (mentionOpen) {
+                if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+                  e.preventDefault();
+                  setMentionIdx((i) => (i + (e.key === "ArrowDown" ? 1 : mentionRows.length - 1)) % mentionRows.length);
+                  return;
+                }
+                if ((e.key === "Enter" && !e.shiftKey) || e.key === "Tab") {
+                  e.preventDefault();
+                  pickMention(Math.min(mentionIdx, mentionRows.length - 1));
+                  return;
+                }
+                if (e.key === "Escape") {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  setMentionOff(input);
+                  return;
+                }
+              }
               // ArrowUp/ArrowDown recall previous messages (like a terminal).
               // Only when the cursor is on the first / last line, so multi-line
               // editing still moves within the text.
