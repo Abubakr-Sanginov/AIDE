@@ -544,5 +544,7 @@
   "v0-7-0.3": "New commands: @file in the chat, /review, /commit, /init, /goal (work until a goal is met), /cost and /doctor. Rewind the chat and files to a chosen message.",
   "v0-7-0.4": "The agent runs background commands, searches the web (Brave Search with your own key) and works in a separate copy of the project (git worktree). Own helpers live in .aide/agents, hooks before and after actions are set in hooks.json.",
   "v0-7-0.5": "Skills and commands in the chat show as a blue tag instead of the whole instruction text.",
-  "p-net.10": "[b]Remote control.[/b] If you switch it on, the chat is available to a device you confirmed, through a Cloudflare tunnel (cloudflared): the traffic passes through Cloudflare's servers, and TLS ends there. Web search is separate: the query goes to Brave Search if you set a key."
+  "p-net.10": "[b]Remote control.[/b] If you switch it on, the chat is available to a device you confirmed, through a Cloudflare tunnel (cloudflared): the traffic passes through Cloudflare's servers, and TLS ends there. Web search is separate: the query goes to Brave Search if you set a key.",
+  "start.9": "Download for Android (remote control)",
+  "v0-7-0.6": "An Android app that opens AIDE's remote control from a phone."
 }

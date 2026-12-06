@@ -335,5 +335,7 @@
   "v0-7-0.2": "Controle remoto: abra o chat de um celular ou de outro computador. Cada dispositivo é confirmado numa janela no computador; arquivos e terminal são ativados separadamente.",
   "v0-7-0.3": "Novos comandos: @arquivo no chat, /review, /commit, /init, /goal (trabalhar até atingir a meta), /cost e /doctor. Voltar o chat e os arquivos a uma mensagem escolhida.",
   "v0-7-0.4": "O agente executa comandos em segundo plano, pesquisa na web (Brave Search com a sua chave) e trabalha numa cópia separada do projeto (git worktree). Seus assistentes ficam em .aide/agents; hooks antes e depois das ações, em hooks.json.",
-  "v0-7-0.5": "Skills e comandos no chat aparecem como uma etiqueta azul em vez de todo o texto de instruções."
+  "v0-7-0.5": "Skills e comandos no chat aparecem como uma etiqueta azul em vez de todo o texto de instruções.",
+  "start.9": "Baixar para Android (controle remoto)",
+  "v0-7-0.6": "Um app Android que abre o controle remoto do AIDE no celular."
 }

@@ -335,5 +335,7 @@
   "v0-7-0.2": "Contrôle à distance : ouvrez le chat depuis un téléphone ou un autre ordinateur. Chaque appareil doit être confirmé dans une fenêtre sur l’ordinateur ; fichiers et terminal s’activent séparément.",
   "v0-7-0.3": "Nouvelles commandes : @fichier dans le chat, /review, /commit, /init, /goal (travailler jusqu’à l’objectif), /cost et /doctor. Retour du chat et des fichiers à un message choisi.",
   "v0-7-0.4": "L’agent lance des commandes en arrière-plan, cherche sur le web (Brave Search avec votre clé) et travaille dans une copie séparée du projet (git worktree). Vos assistants se trouvent dans .aide/agents, les hooks avant et après les actions dans hooks.json.",
-  "v0-7-0.5": "Les skills et commandes du chat s’affichent par une pastille bleue au lieu de tout le texte d’instructions."
+  "v0-7-0.5": "Les skills et commandes du chat s’affichent par une pastille bleue au lieu de tout le texte d’instructions.",
+  "start.9": "Télécharger pour Android (contrôle à distance)",
+  "v0-7-0.6": "Une application Android qui ouvre le contrôle à distance d’AIDE depuis un téléphone."
 }
