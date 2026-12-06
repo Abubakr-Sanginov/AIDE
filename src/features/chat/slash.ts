@@ -42,6 +42,19 @@ export async function loadProjectCommands(): Promise<SlashItem[]> {
   }
 }
 
+/** A role from .aide/agents becomes "/agent-<name> task": the agent starts a helper with that role. */
+export function roleCommands(roles: { name: string; description: string }[]): SlashItem[] {
+  return roles.map((r) => ({
+    name: `agent-${r.name}`,
+    desc: r.description || `Помощник «${r.name}»`,
+    source: "project" as const,
+    asAgent: true,
+    prompt: `Запусти подсессию с ролью «${r.name}» (инструмент sessions: action=start_sub, agent="${r.name}", в text — полное задание) для задачи ниже. Когда придёт отчёт, коротко перескажи его мне.
+
+Задача: $ARGUMENTS`,
+  }));
+}
+
 /** Subsequence match, case-insensitive. Returns matched indices of `name` or null. */
 export function fuzzy(query: string, name: string): number[] | null {
   const q = query.toLowerCase();

@@ -1,5 +1,6 @@
 import { allSessionsSnapshot, sessionsSnapshot } from "@/stores/chats";
 import { startSubsession, useSubsessions } from "@/features/sessions/subsessions";
+import { loadAgents } from "@/features/sessions/agents";
 import { basename } from "@/lib/fsUtils";
 import { fail } from "@/lib/bridgeArgs";
 import { lastMessages, searchSessions, type SessionLike } from "@/lib/sessionsSearch";
@@ -91,9 +92,17 @@ export async function sessionsTool(args: Record<string, unknown>): Promise<strin
     }
     case "start_sub": {
       const mode = str(args.mode, 10) === "plan" ? "plan" : "agent";
-      const r = startSubsession(str(args.title, 80), str(args.text, 4000), mode);
+      const wanted = str(args.agent, 40);
+      const role = wanted ? (await loadAgents()).find((a) => a.name === wanted) : undefined;
+      if (wanted && !role) return fail("agent: такой роли нет в .aide/agents (список — action=agents)");
+      // A role decides how much a helper may do, but a plan-only parent never starts a writing helper (see startSubsession).
+      const r = startSubsession(str(args.title, 80) || role?.name || "", str(args.text, 4000), role ? role.mode : mode, role);
       if ("error" in r) return fail(r.error);
       return `Подсессия ${r.id} запущена и работает рядом. Не жди её в цикле: когда она закончит, AIDE пришлёт в этот чат уведомление с отчётом. Пока занимайся своей частью или заверши ответ и скажи пользователю, что запущено.`;
+    }
+    case "agents": {
+      const roles = await loadAgents();
+      return clip(`Роли проекта (.aide/agents), для start_sub укажи agent:\n${roles.map((r) => `- ${r.name} (${r.mode}): ${r.description || "без описания"}`).join("\n") || "ролей нет"}`);
     }
     case "subs": {
       const subs = useSubsessions.getState().subs;
@@ -101,6 +110,6 @@ export async function sessionsTool(args: Record<string, unknown>): Promise<strin
       return lines.join("\n") || "Подсессий в этом запуске приложения не было.";
     }
     default:
-      return fail("action: list, search, read, tasks, add_task, done_task, remove_task, start_sub или subs");
+      return fail("action: list, search, read, tasks, add_task, done_task, remove_task, start_sub, subs или agents");
   }
 }

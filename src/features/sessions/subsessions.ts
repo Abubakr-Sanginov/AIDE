@@ -5,6 +5,7 @@ import { addArchivedChat, ensureActiveId } from "@/stores/chats";
 import { useWorkspace } from "@/stores/workspace";
 import { agentNotice } from "@/lib/notify";
 import { isLocalProvider } from "@/lib/localProviders";
+import { roleInstruction, type AgentRole } from "@/lib/agentFiles";
 import { humanMessageId, noticeText, startBlocker, subsessionInstruction, MAX_TASK, type Finished } from "@/lib/subsessionRules";
 
 // Subsessions: the agent hands a separate task to a helper that runs next to its own chat. The helper uses the same
@@ -32,7 +33,7 @@ export const useSubsessions = create<{ subs: Sub[]; reports: Report[] }>(() => (
 const patch = (id: string, status: Sub["status"]) =>
   useSubsessions.setState((s) => ({ subs: s.subs.map((x) => (x.id === id ? { ...x, status } : x)) }));
 
-export function startSubsession(title: string, task: string, mode: "agent" | "plan"): { id: string } | { error: string } {
+export function startSubsession(title: string, task: string, mode: "agent" | "plan", role?: AgentRole): { id: string } | { error: string } {
   const s = useAi.getState();
   const clean = task.trim().slice(0, MAX_TASK);
   if (!clean) return { error: "task: что поручить подсессии" };
@@ -120,7 +121,7 @@ export function startSubsession(title: string, task: string, mode: "agent" | "pl
       baseUrl: cfg.baseUrl,
       model: s.model,
       mode: runMode,
-      instruction: subsessionInstruction(clean),
+      instruction: subsessionInstruction(clean, role ? roleInstruction(role) : undefined),
       history: [],
       permissionMode: s.permissionMode,
       autoCheck: s.autoCheck,

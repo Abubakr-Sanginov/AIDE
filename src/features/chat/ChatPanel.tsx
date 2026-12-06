@@ -23,7 +23,8 @@ import { ComputerConsent } from "@/features/chat/ComputerConsent";
 import { grantComputerConsent, hasComputerConsent } from "@/lib/computerMode";
 import { applyVoiceControl } from "@/features/voice/voiceControl";
 import { SlashMenu } from "@/features/chat/SlashMenu";
-import { filterItems, loadProjectCommands, skillCommands, type SlashItem } from "@/features/chat/slash";
+import { loadAgents } from "@/features/sessions/agents";
+import { filterItems, loadProjectCommands, roleCommands, skillCommands, type SlashItem } from "@/features/chat/slash";
 import { cleanScenario, scenarioPrompt } from "@/lib/scenario";
 import { useSkills } from "@/features/design/skills/store";
 import { useWorkspace } from "@/stores/workspace";
@@ -610,7 +611,7 @@ export function ChatPanel({ variant = "panel", computerTab = false, studioTab = 
   useEffect(() => {
     if (!slashActive) return;
     let live = true;
-    void loadProjectCommands().then((c) => live && setProjectCmds(c));
+    void Promise.all([loadProjectCommands(), loadAgents()]).then(([c, roles]) => live && setProjectCmds([...c, ...roleCommands(roles)]));
     return () => { live = false; };
   }, [slashActive, root]);
   const skills = useSkills((x) => x.skills);

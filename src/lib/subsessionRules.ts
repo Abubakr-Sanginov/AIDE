@@ -31,10 +31,11 @@ export function humanMessageId(messages: readonly { id: string; role: string; co
   return "";
 }
 
-export function subsessionInstruction(task: string): string {
+export function subsessionInstruction(task: string, role?: string): string {
   return [
     "Ты — подсессия: помощник, которому основная сессия поручила одно задание. Выполни только его.",
     "Новые подсессии не запускай. В конце дай короткий отчёт: что сделано, что проверено, что не получилось.",
+    ...(role ? [role] : []),
     `Задание:\n${task}`,
   ].join("\n\n");
 }

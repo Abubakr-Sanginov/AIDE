@@ -1,3 +1,4 @@
+import { parseAgentFile, roleInstruction } from "../src/lib/agentFiles.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { insertMention, matchEntries, mentionAt } from "../src/lib/mentions.ts";
@@ -42,4 +43,13 @@ test("the goal checker's reply", () => {
   assert.deepEqual(parseCheck("«Нет: тесты не запускались»"), { ok: false, reason: "тесты не запускались" });
   assert.equal(parseCheck("даже не знаю").ok, null);
   assert.ok(verifierPrompt("g", "a", []).includes("не вызывались"));
+});
+
+test("helper roles come from files", () => {
+  const role = parseAgentFile("reviewer", "---\ndescription: Finds bugs\nmode: agent\n---\nLook at the code.");
+  assert.deepEqual(role, { name: "reviewer", description: "Finds bugs", mode: "agent", instructions: "Look at the code." });
+  assert.equal(parseAgentFile("plain", "Only text")?.mode, "plan");
+  assert.equal(parseAgentFile("bad name", "x"), null);
+  assert.equal(parseAgentFile("empty", "---\nmode: agent\n---\n"), null);
+  assert.ok(roleInstruction(role!).includes("не даёт права"));
 });
