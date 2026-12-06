@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { cleanAssistantMessages, persistMessages, useAi } from "@/stores/ai";
 import { keyFor, sameRoot } from "@/lib/workspaceKey";
+import { displayText } from "@/lib/commandMessage";
 
 // Chat sessions for the main (IDE) chat, partitioned by project (workspace root).
 // The live conversation stays in the AI store as before; this module archives it
@@ -61,7 +62,7 @@ function lite(messages: Msg[]): Msg[] {
 
 export function titleOf(messages: Msg[]): string {
   const first = messages.find((m) => m.role === "user");
-  return (first?.content ?? "").replace(/\s+/g, " ").trim().slice(0, 48);
+  return displayText(first?.content ?? "").replace(/\s+/g, " ").trim().slice(0, 48);
 }
 
 interface ChatsState {

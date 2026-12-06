@@ -1,8 +1,11 @@
 import { rt } from "@/i18n/tgMap";
 import { isRuLike } from "@/i18n/ruLike";
 import { VoiceButton } from "@/features/chat/VoiceButton";
+import { commandInside, displayText, parseCommand, replaceArgs, splitAtCommand, wrapCommand } from "@/lib/commandMessage";
 import { clearGoal, startGoal } from "@/features/chat/goal";
 import { GoalBar } from "@/features/chat/GoalBar";
+import { planFor, rewindTo } from "@/features/chat/rewind";
+import { ReportPanel, runDoctor, showCost } from "@/features/chat/ReportPanel";
 import { parseGoalArgs } from "@/lib/goal";
 import { listProject, MentionMenu } from "@/features/chat/MentionMenu";
 import { insertMention, matchEntries, mentionAt, type ProjectEntry } from "@/lib/mentions";
@@ -18,12 +21,12 @@ import { ComputerConsent } from "@/features/chat/ComputerConsent";
 import { grantComputerConsent, hasComputerConsent } from "@/lib/computerMode";
 import { applyVoiceControl } from "@/features/voice/voiceControl";
 import { SlashMenu } from "@/features/chat/SlashMenu";
-import { fillPrompt, filterItems, loadProjectCommands, skillCommands, type SlashItem } from "@/features/chat/slash";
+import { filterItems, loadProjectCommands, skillCommands, type SlashItem } from "@/features/chat/slash";
 import { cleanScenario, scenarioPrompt } from "@/lib/scenario";
 import { useSkills } from "@/features/design/skills/store";
 import { useWorkspace } from "@/stores/workspace";
 import { joinPath } from "@/lib/fsUtils";
-import {
+import { History,
   ArrowUp,
   Brain,
   Check,
@@ -126,10 +129,14 @@ function UserMessage({ m, busy }: { m: ChatMessage; busy: boolean }) {
   const { lang } = useI18n();
   const ru = isRuLike(lang);
   const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState(m.content);
+  const command = parseCommand(m.content);
+  const shownText = displayText(m.content);
+  // A command message is edited by its user text only; the instructions stay.
+  const editable = command ? command.args : m.content;
+  const [draft, setDraft] = useState(editable);
   const [copied, setCopied] = useState(false);
   const copy = () => {
-    void navigator.clipboard.writeText(m.content).then(() => {
+    void navigator.clipboard.writeText(shownText).then(() => {
       setCopied(true);
       setTimeout(() => setCopied(false), 1200);
     });
@@ -138,12 +145,13 @@ function UserMessage({ m, busy }: { m: ChatMessage; busy: boolean }) {
     const text = draft.trim();
     if (!text) return;
     setEditing(false);
-    void useAi.getState().editAndResend(m.id, text);
+    void useAi.getState().editAndResend(m.id, command ? replaceArgs(m.content, text) : text);
   };
   const cancel = () => {
     setEditing(false);
-    setDraft(m.content);
+    setDraft(editable);
   };
+  const pill = command ? splitAtCommand(shownText, command.name) : null;
   return (
     <div className="aide-msg-user group flex justify-end">
       <div className="max-w-[85%]">
@@ -178,7 +186,17 @@ function UserMessage({ m, busy }: { m: ChatMessage; busy: boolean }) {
             </div>
           </div>
         ) : (
-          <div className="whitespace-pre-wrap rounded-[26px] bg-raised px-4 py-2.5 text-[14px] leading-6 text-ink-50">{m.content}</div>
+          <div className="whitespace-pre-wrap rounded-[26px] bg-raised px-4 py-2.5 text-[14px] leading-6 text-ink-50">
+            {pill ? (
+              <>
+                {pill[0]}
+                <span className="rounded-md bg-sky-500/20 px-1.5 py-0.5 font-mono text-[13px] text-sky-300">{pill[1]}</span>
+                {pill[2]}
+              </>
+            ) : (
+              shownText
+            )}
+          </div>
         )}
         {!editing && (
           <div className="mt-1 flex justify-end gap-0.5 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100">
@@ -188,18 +206,44 @@ function UserMessage({ m, busy }: { m: ChatMessage; busy: boolean }) {
             <MsgAction
               label={ru ? rt("Изменить и отправить заново") : "Edit and send again"}
               onClick={() => {
-                setDraft(m.content);
+                setDraft(editable);
                 setEditing(true);
               }}
               disabled={busy}
             >
               <Pencil size={13} />
             </MsgAction>
+            <RewindAction questionId={m.id} text={editable} ru={ru} busy={busy} />
             <DeleteAction label={ru ? rt("Удалить вопрос и ответы на него") : "Delete the question and its replies"} confirm={ru ? rt("Удалить?") : "Delete?"} onDelete={() => useAi.getState().removeMessage(m.id)} disabled={busy} />
           </div>
         )}
       </div>
     </div>
+  );
+}
+
+/** Back to the moment before this question: files are restored and the question returns to the input. */
+function RewindAction({ questionId, text, ru, busy }: { questionId: string; text: string; ru: boolean; busy: boolean }) {
+  const label = ru ? "Откатить сюда: чат и файлы" : "Rewind here: chat and files";
+  const run = () => {
+    const plan = planFor(questionId);
+    if (!plan) return;
+    const question = [
+      ru ? "Откатить чат и файлы к моменту до этого сообщения?" : "Rewind the chat and the files to before this message?",
+      ru ? `Ответов с правками файлов, которые вернутся: ${plan.undo.length}. Ваши более поздние правки этих файлов тоже пропадут.` : `Answers whose file changes are restored: ${plan.undo.length}. Your later edits of those files are lost too.`,
+      plan.lost > 0 ? (ru ? `Внимание: для ${plan.lost} ответов файлы вернуть нельзя (полностью или частично).` : `Warning: files of ${plan.lost} answers cannot be restored, fully or in part.`) : "",
+      ru ? "Изменения, сделанные командами терминала, не откатываются." : "Changes made by terminal commands are not undone.",
+    ];
+    if (!window.confirm(question.filter(Boolean).join("\n\n"))) return;
+    void rewindTo(questionId).then((error) => {
+      if (error) useAi.setState({ error });
+      else window.dispatchEvent(new CustomEvent("aide-restore-input", { detail: text }));
+    });
+  };
+  return (
+    <MsgAction label={label} onClick={run} disabled={busy}>
+      <History size={13} />
+    </MsgAction>
   );
 }
 
@@ -411,6 +455,16 @@ export function ChatPanel({ variant = "panel", computerTab = false, studioTab = 
   const [histDraft, setHistDraft] = useState("");
   const ru = isRuLike(lang);
 
+  // After a rewind the question comes back into the input, to be changed and sent again.
+  useEffect(() => {
+    const restore = (e: Event) => {
+      setInput(String((e as CustomEvent).detail ?? ""));
+      inputRef.current?.focus();
+    };
+    window.addEventListener("aide-restore-input", restore);
+    return () => window.removeEventListener("aide-restore-input", restore);
+  }, []);
+
   useEffect(() => {
     if (!attachNote) return;
     const id = window.setTimeout(() => setAttachNote(null), 9000);
@@ -557,7 +611,7 @@ export function ChatPanel({ variant = "panel", computerTab = false, studioTab = 
     return () => { live = false; };
   }, [slashActive, root]);
   const skills = useSkills((x) => x.skills);
-  const BUILTIN_NAMES = ["new", "clear", "chat", "plan", "agent", "compact", "scenario", "explain", "bugs", "tests", "review", "commit", "init", "goal"];
+  const BUILTIN_NAMES = ["new", "clear", "chat", "plan", "agent", "compact", "scenario", "explain", "bugs", "tests", "review", "commit", "init", "goal", "cost", "doctor"];
   const slashItems: SlashItem[] = [
     { name: "new", desc: ru ? rt("Новый чат") : "New chat", source: "builtin", action: "new" },
     { name: "clear", desc: ru ? rt("Очистить этот чат") : "Clear this chat", source: "builtin", action: "clear" },
@@ -578,12 +632,19 @@ export function ChatPanel({ variant = "panel", computerTab = false, studioTab = 
     { name: "commit", desc: ru ? "Коммит с сообщением — после вашего согласия" : "Commit, after you approve the message", source: "builtin", prompt: COMMIT_PROMPT, asAgent: true },
     { name: "init", desc: ru ? "Изучить проект и составить AGENTS.md" : "Study the project and write AGENTS.md", source: "builtin", prompt: INIT_PROMPT, asAgent: true },
     { name: "goal", desc: ru ? "Работать до цели: /goal что должно получиться" : "Work until a goal: /goal what must be true", source: "builtin", needsArgs: true },
+    { name: "cost", desc: ru ? "Расход токенов и денег по чатам" : "Tokens and cost by chat", source: "builtin" },
+    { name: "doctor", desc: ru ? "Проверить, всё ли настроено" : "Check the setup", source: "builtin" },
     ...projectCmds.filter((c) => !BUILTIN_NAMES.includes(c.name)),
   ];
   slashItems.push(...skillCommands(skills, new Set(slashItems.map((c) => c.name))));
   const slashQuery = /^\/([^\s/]*)$/.exec(input)?.[1];
   const slashRows = slashQuery !== undefined && slashOff !== input ? filterItems(slashItems, slashQuery) : [];
   const slashOpen = slashRows.length > 0;
+  const typedName = commandInside(input, slashItems.map((c) => c.name));
+  // Built-in commands work only at the start of a message; skills and project commands anywhere.
+  const typed = typedName ? splitAtCommand(input, typedName) : null;
+  const highlight = typed && (typed[0] === "" || slashItems.some((c) => c.name === typedName && c.source !== "builtin")) ? typed : null;
+  const mirrorRef = useRef<HTMLDivElement>(null);
   const runSlash = (item: SlashItem, args: string) => {
     if (item.action === "new") useChats.getState().newChat();
     else if (item.action === "clear") clear();
@@ -597,7 +658,7 @@ export function ChatPanel({ variant = "panel", computerTab = false, studioTab = 
         inputRef.current?.focus();
         return;
       }
-      const text = scenarioPrompt(scenario, mode);
+      const text = wrapCommand("scenario", args, scenarioPrompt(scenario, mode));
       if (streaming) queueText(text);
       else void send(text);
     } else if (item.name === "goal" && item.source === "builtin") {
@@ -616,6 +677,10 @@ export function ChatPanel({ variant = "panel", computerTab = false, studioTab = 
         );
         return;
       } else startGoal(goal.goal);
+    } else if (item.name === "cost" && item.source === "builtin") {
+      showCost(ru);
+    } else if (item.name === "doctor" && item.source === "builtin") {
+      void runDoctor(ru);
     } else if (item.prompt) {
       if (item.asAgent) {
         // The Computer and 3D tabs are locked to their own mode, which has no project terminal.
@@ -626,7 +691,7 @@ export function ChatPanel({ variant = "panel", computerTab = false, studioTab = 
         }
         setMode("agent");
       }
-      const text = fillPrompt(item.prompt, args).trim();
+      const text = wrapCommand(item.name, args, item.prompt);
       if (streaming) queueText(text);
       else void send(text);
     }
@@ -682,6 +747,18 @@ export function ChatPanel({ variant = "panel", computerTab = false, studioTab = 
     const cmd = m ? slashItems.find((c) => c.name === m[1]) : undefined;
     if (m && cmd) {
       runSlash(cmd, (m[2] ?? "").trim());
+      return;
+    }
+    // "…сделай это /brag": a skill or a project command written inside the message applies to the whole message.
+    const inside = commandInside(text, slashItems.filter((c) => c.source !== "builtin").map((c) => c.name));
+    const used = slashItems.find((c) => c.name === inside && c.source !== "builtin");
+    if (used?.prompt) {
+      setHist((h) => appendHist(h, text));
+      setInput("");
+      setHistIdx(null);
+      const wrapped = wrapCommand(used.name, text, used.prompt);
+      if (streaming) queueText(wrapped);
+      else void send(wrapped);
       return;
     }
     setInput("");
@@ -866,6 +943,7 @@ export function ChatPanel({ variant = "panel", computerTab = false, studioTab = 
       {/* Prompt input */}
       <div className={"relative shrink-0 pb-3 pt-1 " + composerColumn}>
         <SubsessionBar />
+        <ReportPanel ru={ru} />
         <GoalBar ru={ru} />
         {mentionOpen && <MentionMenu rows={mentionRows} index={Math.min(mentionIdx, mentionRows.length - 1)} onPick={pickMention} onHover={setMentionIdx} />}
         {slashOpen && <SlashMenu rows={slashRows} index={Math.min(slashIdx, slashRows.length - 1)} onPick={pickSlash} onHover={setSlashIdx} />}
@@ -948,6 +1026,15 @@ export function ChatPanel({ variant = "panel", computerTab = false, studioTab = 
               {attachments.map((a, i) => (
                 <AttachmentChip key={i} att={a} onRemove={() => removeAttachment(i)} />
               ))}
+            </div>
+          )}
+          <div className="relative">
+          {highlight && (
+            // The same text and metrics as the textarea, invisible except for the box behind the command.
+            <div ref={mirrorRef} aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden whitespace-pre-wrap break-words px-2.5 py-2.5 text-[14.5px] leading-6 text-transparent">
+              {highlight[0]}
+              <span className="rounded-md bg-sky-500/30 shadow-[0_0_0_2px_rgba(14,165,233,0.3)]">{highlight[1]}</span>
+              {highlight[2]}
             </div>
           )}
           <textarea
@@ -1061,8 +1148,12 @@ export function ChatPanel({ variant = "panel", computerTab = false, studioTab = 
                 submit();
               }
             }}
-            className="block max-h-56 min-h-11 w-full resize-none overflow-y-auto bg-transparent px-2.5 py-2.5 text-[14.5px] leading-6 text-ink-100 placeholder:text-ink-500 focus:outline-none"
+            className="relative block max-h-56 min-h-11 w-full resize-none overflow-y-auto bg-transparent px-2.5 py-2.5 text-[14.5px] leading-6 text-ink-100 placeholder:text-ink-500 focus:outline-none"
+            onScroll={(e) => {
+              if (mirrorRef.current) mirrorRef.current.scrollTop = e.currentTarget.scrollTop;
+            }}
           />
+          </div>
           <div className="flex items-center gap-1 px-0.5 pt-0.5">
             <button
               onClick={() => fileInputRef.current?.click()}

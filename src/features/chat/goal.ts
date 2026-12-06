@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { goalPrompt, MAX_GOAL_TURNS, verdictOf } from "@/lib/goal";
+import { wrapCommand } from "@/lib/commandMessage";
 import { useAi } from "@/stores/ai";
 
 interface GoalState {
@@ -23,7 +24,7 @@ function sendTurn(goal: string, turn: number): void {
   // Files the user is attaching to their next message stay with it, not with an automatic step.
   const held = turn > 1 ? useAi.getState().attachments : [];
   if (held.length > 0) useAi.setState({ attachments: [] });
-  void useAi.getState().send(goalPrompt(goal, turn));
+  void useAi.getState().send(wrapCommand("goal", goal, goalPrompt(goal, turn)));
   if (held.length > 0) useAi.setState({ attachments: held });
   // send() adds the request and the answer at once, or nothing when it cannot start (no model, no sign-in).
   queueMicrotask(() => {
