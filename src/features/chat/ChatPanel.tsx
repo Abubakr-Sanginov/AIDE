@@ -5,6 +5,7 @@ import { commandInside, displayText, parseCommand, replaceArgs, splitAtCommand, 
 import { clearGoal, startGoal } from "@/features/chat/goal";
 import { GoalBar } from "@/features/chat/GoalBar";
 import { planFor, rewindTo } from "@/features/chat/rewind";
+import { confirm as confirmDialog } from "@tauri-apps/plugin-dialog";
 import { ReportPanel, runDoctor, showCost } from "@/features/chat/ReportPanel";
 import { parseGoalArgs } from "@/lib/goal";
 import { listProject, MentionMenu } from "@/features/chat/MentionMenu";
@@ -225,7 +226,7 @@ function UserMessage({ m, busy }: { m: ChatMessage; busy: boolean }) {
 /** Back to the moment before this question: files are restored and the question returns to the input. */
 function RewindAction({ questionId, text, ru, busy }: { questionId: string; text: string; ru: boolean; busy: boolean }) {
   const label = ru ? "Откатить сюда: чат и файлы" : "Rewind here: chat and files";
-  const run = () => {
+  const run = async () => {
     const plan = planFor(questionId);
     if (!plan) return;
     const question = [
@@ -234,14 +235,15 @@ function RewindAction({ questionId, text, ru, busy }: { questionId: string; text
       plan.lost > 0 ? (ru ? `Внимание: для ${plan.lost} ответов файлы вернуть нельзя (полностью или частично).` : `Warning: files of ${plan.lost} answers cannot be restored, fully or in part.`) : "",
       ru ? "Изменения, сделанные командами терминала, не откатываются." : "Changes made by terminal commands are not undone.",
     ];
-    if (!window.confirm(question.filter(Boolean).join("\n\n"))) return;
+    // The native dialog: inside Tauri window.confirm does not block, so its answer cannot be trusted.
+    if (!(await confirmDialog(question.filter(Boolean).join("\n\n"), { title: "AIDE", kind: "warning" }))) return;
     void rewindTo(questionId).then((error) => {
       if (error) useAi.setState({ error });
       else window.dispatchEvent(new CustomEvent("aide-restore-input", { detail: text }));
     });
   };
   return (
-    <MsgAction label={label} onClick={run} disabled={busy}>
+    <MsgAction label={label} onClick={() => void run()} disabled={busy}>
       <History size={13} />
     </MsgAction>
   );
