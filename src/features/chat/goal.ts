@@ -1,5 +1,6 @@
 import { create } from "zustand";
-import { goalPrompt, MAX_GOAL_TURNS, verdictOf } from "@/lib/goal";
+import { goalPrompt, MAX_GOAL_TURNS, parseCheck, verdictOf, VERIFIER_SYSTEM, verifierPrompt } from "@/lib/goal";
+import { askModel } from "@/api/oneShot";
 import { wrapCommand } from "@/lib/commandMessage";
 import { useAi } from "@/stores/ai";
 
@@ -18,13 +19,15 @@ export function clearGoal(note: string | null = null): void {
   useGoal.setState({ goal: null, turn: 0, anchor: null, note });
 }
 
-function sendTurn(goal: string, turn: number): void {
+function sendTurn(goal: string, turn: number, remark = ""): void {
   const before = useAi.getState().messages.length;
   useGoal.setState({ goal, turn, note: null });
   // Files the user is attaching to their next message stay with it, not with an automatic step.
   const held = turn > 1 ? useAi.getState().attachments : [];
   if (held.length > 0) useAi.setState({ attachments: [] });
-  void useAi.getState().send(wrapCommand("goal", goal, goalPrompt(goal, turn)));
+  void useAi.getState().send(wrapCommand("goal", goal, goalPrompt(goal, turn) + (remark ? `
+
+Проверяющий не согласился, что цель достигнута: ${remark}` : "")));
   if (held.length > 0) useAi.setState({ attachments: held });
   // send() adds the request and the answer at once, or nothing when it cannot start (no model, no sign-in).
   queueMicrotask(() => {
@@ -53,18 +56,29 @@ export function watchGoal(): () => void {
     // Only a completed answer has its duration: Stop and errors end the goal.
     if (answer.error || answer.durationMs === undefined) return clearGoal("Цель остановлена: ответ прерван");
     const verdict = verdictOf(answer.content);
-    if (verdict === "met") return clearGoal("Цель достигнута");
     if (verdict === "blocked") return clearGoal("Цель остановлена: агенту нужен ваш ответ");
-    // A short pause lets a message the user queued go first.
-    window.clearTimeout(timer);
-    timer = window.setTimeout(() => {
+    const next = (remark: string) => {
+      // A short pause lets a message the user queued go first.
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
       const current = useGoal.getState();
       const ai = useAi.getState();
       if (!current.goal || ai.streaming) return;
       if (ai.mode !== "agent") return clearGoal("Цель остановлена: режим чата изменён");
       if (current.turn >= MAX_GOAL_TURNS) return clearGoal(`Цель не достигнута за ${MAX_GOAL_TURNS} шагов`);
-      sendTurn(current.goal, current.turn + 1);
-    }, 500);
+      sendTurn(current.goal, current.turn + 1, remark);
+      }, 500);
+    };
+    if (verdict !== "met") return next("");
+    // The agent says the goal is met: a separate request, with the tool results, has to agree.
+    const checked = useGoal.getState().turn;
+    void askModel(VERIFIER_SYSTEM, verifierPrompt(goal, answer.content, answer.tools ?? [])).then((reply) => {
+      const current = useGoal.getState();
+      if (current.goal !== goal || current.turn !== checked) return; // dropped or replaced meanwhile
+      const check = parseCheck(reply ?? "");
+      if (check.ok === false) next(check.reason);
+      else clearGoal(check.ok ? "Цель достигнута, проверка подтвердила" : "Агент сообщил, что цель достигнута; отдельная проверка не получилась");
+    });
   });
   return () => {
     window.clearTimeout(timer);

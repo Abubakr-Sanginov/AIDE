@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { insertMention, matchEntries, mentionAt } from "../src/lib/mentions.ts";
 import { COMMIT_PROMPT, INIT_PROMPT, REVIEW_PROMPT } from "../src/lib/agentCommands.ts";
-import { goalPrompt, MAX_GOAL_TURNS, parseGoalArgs, verdictOf } from "../src/lib/goal.ts";
+import { goalPrompt, MAX_GOAL_TURNS, parseCheck, parseGoalArgs, verdictOf, verifierPrompt } from "../src/lib/goal.ts";
 
 test("a mention is found at the caret, not inside a word", () => {
   assert.deepEqual(mentionAt("look at @sr", 11), { start: 8, query: "sr" });
@@ -35,4 +35,11 @@ test("goal arguments", () => {
   assert.deepEqual(parseGoalArgs("clear"), { kind: "clear" });
   assert.deepEqual(parseGoalArgs("все тесты зелёные"), { kind: "set", goal: "все тесты зелёные" });
   assert.ok(goalPrompt("x", 2).includes(`из ${MAX_GOAL_TURNS}`));
+});
+
+test("the goal checker's reply", () => {
+  assert.deepEqual(parseCheck("ДА"), { ok: true, reason: "" });
+  assert.deepEqual(parseCheck("«Нет: тесты не запускались»"), { ok: false, reason: "тесты не запускались" });
+  assert.equal(parseCheck("даже не знаю").ok, null);
+  assert.ok(verifierPrompt("g", "a", []).includes("не вызывались"));
 });
