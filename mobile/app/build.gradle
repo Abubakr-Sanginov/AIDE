@@ -14,12 +14,29 @@ android {
         versionName '0.7.0'
     }
 
+    // The release key lives outside the repository. Point AIDE_SIGNING_PROPS at a properties file with
+    // storeFile, storePassword, keyAlias and keyPassword; without it the build is signed with the debug key.
+    def signingProps = new Properties()
+    def signingFile = System.getenv('AIDE_SIGNING_PROPS') ? file(System.getenv('AIDE_SIGNING_PROPS')) : null
+    if (signingFile != null && signingFile.exists()) {
+        signingFile.withInputStream { signingProps.load(it) }
+    }
+
+    signingConfigs {
+        release {
+            if (signingProps.containsKey('storeFile')) {
+                storeFile file(signingProps['storeFile'])
+                storePassword signingProps['storePassword']
+                keyAlias signingProps['keyAlias']
+                keyPassword signingProps['keyPassword']
+            }
+        }
+    }
+
     buildTypes {
         release {
             minifyEnabled false
-            // Signed with the debug key of this computer: good for installing by hand. Before publishing the app,
-            // make an own key and sign every version with it, or installed copies cannot be updated.
-            signingConfig signingConfigs.debug
+            signingConfig signingProps.containsKey('storeFile') ? signingConfigs.release : signingConfigs.debug
         }
     }
 
