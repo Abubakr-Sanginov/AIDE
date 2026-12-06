@@ -30,6 +30,7 @@ mod lsp;
 mod dap;
 mod export;
 mod puter;
+mod background;
 mod local_models;
 mod code_index;
 
@@ -99,6 +100,7 @@ fn open_workspace(
     if changed {
         lsp::stop_all(&app);
         dap::stop(&app);
+        background::stop_all(&app);
     }
     Ok(())
 }
@@ -464,6 +466,7 @@ pub fn run() {
         .manage(checkpoints::Checkpoints::default())
         .manage(lsp::LspState::default())
         .manage(dap::DapState::default())
+        .manage(background::BackgroundTasks::default())
         .manage(code_index::CodeIndexState::default())
         .manage(ext_host::HostState::default())
         .manage(ext_host::WebviewHtml::default())
@@ -599,6 +602,8 @@ pub fn run() {
             puter::puter_login_cancel,
             puter::puter_logout,
             puter::puter_status,
+            background::background_list,
+            background::background_stop,
         ])
         .setup(|app| {
             mcp::autostart(app.handle());
@@ -612,6 +617,7 @@ pub fn run() {
             terminal::kill_on_exit(app_handle);
             lsp::stop_all(app_handle);
             dap::stop(app_handle);
+            background::stop_all(app_handle);
             mcp::kill_all(app_handle);
         }
     });

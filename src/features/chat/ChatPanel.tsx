@@ -4,6 +4,7 @@ import { VoiceButton } from "@/features/chat/VoiceButton";
 import { commandInside, displayText, parseCommand, replaceArgs, splitAtCommand, wrapCommand } from "@/lib/commandMessage";
 import { clearGoal, startGoal } from "@/features/chat/goal";
 import { GoalBar } from "@/features/chat/GoalBar";
+import { BackgroundBar } from "@/features/chat/BackgroundBar";
 import { planFor, rewindTo } from "@/features/chat/rewind";
 import { confirm as confirmDialog } from "@tauri-apps/plugin-dialog";
 import { ReportPanel, runDoctor, showCost } from "@/features/chat/ReportPanel";
@@ -946,6 +947,7 @@ export function ChatPanel({ variant = "panel", computerTab = false, studioTab = 
       <div className={"relative shrink-0 pb-3 pt-1 " + composerColumn}>
         <SubsessionBar />
         <ReportPanel ru={ru} />
+        <BackgroundBar ru={ru} />
         <GoalBar ru={ru} />
         {mentionOpen && <MentionMenu rows={mentionRows} index={Math.min(mentionIdx, mentionRows.length - 1)} onPick={pickMention} onHover={setMentionIdx} />}
         {slashOpen && <SlashMenu rows={slashRows} index={Math.min(slashIdx, slashRows.length - 1)} onPick={pickSlash} onHover={setSlashIdx} />}
