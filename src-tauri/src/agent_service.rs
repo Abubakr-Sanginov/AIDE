@@ -2165,7 +2165,7 @@ async fn run_agent(
                         // Файлы, поиск и особенно терминал блокируют поток: в async-рантайме это занимало бы рабочие потоки,
                         // и при нескольких задачах сразу всё приложение переставало отвечать.
                         let (app2, name, args, mode) = (app.clone(), call.name.clone(), call.arguments.clone(), request.mode.clone());
-                        match tauri::async_runtime::spawn_blocking(move || execute_tool(&app2, &name, &args, &mode)).await {
+                        match tauri::async_runtime::spawn_blocking(move || execute_with_hooks(&app2, &name, &args, &mode)).await {
                             Ok(r) => r.map(|t| (t, Vec::new())),
                             Err(e) => Err(format!("инструмент завершился аварийно: {e}")),
                         }
@@ -2459,6 +2459,23 @@ fn walk_tree(dir: &Path, depth: usize, max_lines: usize, lines: &mut Vec<String>
             lines.push(format!("{indent}{name}"));
         }
     }
+}
+
+/// Инструмент плюс хуки пользователя после удачной правки файла.
+fn execute_with_hooks(app: &AppHandle, name: &str, args: &Value, mode: &str) -> Result<String, String> {
+    let result = execute_tool(app, name, args, mode)?;
+    if !matches!(name, "write_file" | "create_file" | "apply_edit") {
+        return Ok(result);
+    }
+    let Some(path) = args.get("path").and_then(Value::as_str) else { return Ok(result) };
+    let Ok(root) = crate::fs_commands::workspace_root(&app.state::<WorkspaceRoot>()) else { return Ok(result) };
+    let Ok(file) = crate::fs_commands::resolve_existing(&root, path) else { return Ok(result) };
+    Ok(match crate::hooks::after_edit(app, &root, &file.to_string_lossy()) {
+        Some(report) => format!("{result}
+
+{report}"),
+        None => result,
+    })
 }
 
 fn execute_tool(app: &AppHandle, name: &str, args: &Value, mode: &str) -> Result<String, String> {

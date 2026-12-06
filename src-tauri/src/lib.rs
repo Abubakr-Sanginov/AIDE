@@ -31,6 +31,7 @@ mod dap;
 mod export;
 mod puter;
 mod background;
+mod hooks;
 mod local_models;
 mod code_index;
 

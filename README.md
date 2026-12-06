@@ -181,6 +181,11 @@ npm run tauri build    # установщик: NSIS и MSI в папке bundle
 Создайте `.aide/commands/имя.md` с текстом запроса. В чате команда появится как `/имя`, а вместо `$ARGUMENTS`
 подставится всё, что вы напишете после неё.
 
+### Хуки
+
+Свои команды после каждой правки агента: файл `%APPDATA%\dev.aide.app\hooks.json`, например
+`{ "afterEdit": ["npx prettier --write \"%AIDE_FILE%\""] }`. Из проекта хуки не читаются. Код: `src-tauri/src/hooks.rs`.
+
 ### Свои проверки
 
 ```json
