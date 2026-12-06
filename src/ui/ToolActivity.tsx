@@ -27,6 +27,7 @@ const VERBS: Record<string, { ru: Verbs; en: Verbs }> = {
   get_tree: { ru: { now: "Смотрю структуру", past: "Посмотрел структуру" }, en: { now: "Scanning", past: "Scanned" } },
   search_files: { ru: { now: "Ищу", past: "Искал" }, en: { now: "Searching", past: "Searched" } },
   run_terminal_command: { ru: { now: "Выполняю", past: "Выполнил" }, en: { now: "Running", past: "Ran" } },
+  web_search: { ru: { now: "Ищу в интернете", past: "Поискал в интернете" }, en: { now: "Searching the web", past: "Searched the web" } },
   run_background_command: { ru: { now: "Запускаю в фоне", past: "Запустил в фоне" }, en: { now: "Starting", past: "Started in background" } },
   read_background_output: { ru: { now: "Читаю вывод", past: "Прочитал вывод" }, en: { now: "Reading output", past: "Read output" } },
   stop_background_command: { ru: { now: "Останавливаю", past: "Остановил" }, en: { now: "Stopping", past: "Stopped" } },

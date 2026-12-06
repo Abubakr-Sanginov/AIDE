@@ -32,6 +32,7 @@ mod export;
 mod puter;
 mod background;
 mod hooks;
+mod websearch;
 mod local_models;
 mod code_index;
 
@@ -605,6 +606,9 @@ pub fn run() {
             puter::puter_status,
             background::background_list,
             background::background_stop,
+            websearch::search_key_save,
+            websearch::search_key_has,
+            websearch::search_key_clear,
         ])
         .setup(|app| {
             mcp::autostart(app.handle());

@@ -223,6 +223,46 @@ function CompletionSetting({ ru }: { ru: boolean }) {
   );
 }
 
+function WebSearchSetting({ ru }: { ru: boolean }) {
+  const [has, setHas] = useState(false);
+  const [key, setKey] = useState("");
+  const [msg, setMsg] = useState("");
+  const refresh = () => void invoke<boolean>("search_key_has").then(setHas).catch(() => setHas(false));
+  useEffect(refresh, []);
+  const run = (fn: () => Promise<unknown>) => {
+    setMsg("");
+    void fn().then(refresh).catch((e) => setMsg(String(e)));
+  };
+  return (
+    <Section title={ru ? "Поиск в интернете" : "Web search"}>
+      <Row
+        title="Brave Search"
+        hint={
+          ru
+            ? "Даёт агенту инструмент поиска (режимы «План» и «Агент»). Нужен ключ с brave.com/search/api (есть бесплатный тариф). Запрос уходит в Brave, поэтому каждый поиск подтверждается. Ключ хранится в хранилище Windows."
+            : "Gives the agent a search tool (Plan and Agent modes). Needs a key from brave.com/search/api (there is a free plan). The query goes to Brave, so every search is confirmed. The key is kept in the Windows credential store."
+        }
+      >
+        <div className="space-y-2">
+          <input type="password" value={key} autoComplete="off" spellCheck={false} placeholder={has ? (ru ? "Заменить ключ…" : "Replace key…") : "BSA…"} onChange={(e) => setKey(e.target.value)} className={inputClass} />
+          <div className="flex gap-2">
+            <Btn variant="primary" disabled={!key.trim()} onClick={() => run(async () => { await invoke("search_key_save", { key }); setKey(""); })}>
+              {ru ? "Сохранить" : "Save"}
+            </Btn>
+            {has && (
+              <Btn variant="danger" onClick={() => run(() => invoke("search_key_clear"))}>
+                {ru ? "Удалить" : "Remove"}
+              </Btn>
+            )}
+          </div>
+          {has && !msg && <p className="text-[12.5px] text-ink-300">{ru ? "Ключ сохранён." : "Key saved."}</p>}
+          {msg && <p role="alert" className="break-words text-[12.5px] text-red-400">{msg}</p>}
+        </div>
+      </Row>
+    </Section>
+  );
+}
+
 function VoiceSettings({ ru }: { ru: boolean }) {
   const [has, setHas] = useState(false);
   const [key, setKey] = useState("");
@@ -547,6 +587,7 @@ export function SettingsPage() {
           {page === "agent" && (
             <>
         <CompletionSetting ru={ru} />
+        <WebSearchSetting ru={ru} />
         <Section title={t("settings.provider")}>
           <Row title={t("settings.provider")} hint={selected ? (selected.kind === "qoder" ? "Qoder CLI (ACP)" : selected.kind === "puter" ? "Puter Drivers API · api.puter.com" : `${KIND_NAMES[selected.kind]} · ${selected.baseUrl}`) : undefined}>
             <div className="flex items-center gap-2">

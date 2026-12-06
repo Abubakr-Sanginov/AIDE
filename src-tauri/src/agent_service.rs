@@ -1306,6 +1306,9 @@ async fn call_provider(
     cancel: &AtomicBool,
 ) -> Result<ProviderResponse, String> {
     let mut tools = tool_defs(&request.mode);
+    if request.mode == "agent" || request.mode == "plan" {
+        tools.extend(crate::websearch::tool_defs());
+    }
     if request.is_compact() {
         tools.retain(|t| t["name"].as_str().is_some_and(|n| COMPACT_TOOLS.contains(&n)));
     } else if request.mode == "agent" || request.mode == "studio" {
@@ -2156,6 +2159,12 @@ async fn run_agent(
                         } else {
                             Err("Инструменты компьютера доступны только в режиме «Компьютер»".to_string())
                         }
+                    } else if crate::websearch::is_tool(&call.name) {
+                        if request.mode == "agent" || request.mode == "plan" {
+                            crate::websearch::search(&call.arguments).await.map(|t| (t, Vec::new()))
+                        } else {
+                            Err("Поиск в интернете доступен в режимах «План» и «Агент»".to_string())
+                        }
                     } else if crate::browser_view::is_browser_tool(&call.name) {
                         crate::browser_view::agent_tool(app, &call.name, &call.arguments).await
                     } else if crate::app_bridge::is_bridge_tool(&call.name) {
@@ -2388,6 +2397,8 @@ async fn request_permission(
             || matches!(
                 tool,
                 "browser_eval" | "write_file" | "create_file" | "delete_file" | "apply_edit" | "run_terminal_command" | "run_background_command"
+                    // Запрос уходит стороннему сервису.
+                    | "web_search"
             ),
     } };
     if !sensitive {
