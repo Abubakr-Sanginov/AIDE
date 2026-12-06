@@ -52,7 +52,7 @@ export function RemoteControlSection() {
         hint={
           ru
             ? "Откройте чат с телефона или другого компьютера: читать ответы, писать агенту, отвечать на запросы разрешений. Каждое новое устройство нужно подтвердить в окне на этом компьютере. Агент действует по правилам разрешений, выбранным здесь: при «Полном доступе» сообщения с удалённого устройства игнорируются, пока не включён терминал. Чтение файлов и терминал включаются отдельно ниже. Трафик идёт через туннель Cloudflare (нужен cloudflared), поэтому включайте только когда нужно."
-            : "Open the chat from a phone or another computer: read answers, write to the agent, answer permission requests. Every new device has to be confirmed in a window on this computer. The agent follows the permission mode chosen here: in "Full access" messages from the remote device are ignored unless the terminal is switched on. Reading files and the terminal are separate switches below. Traffic goes through a Cloudflare tunnel (needs cloudflared), so switch it on only when needed."
+            : "Open the chat from a phone or another computer: read answers, write to the agent, answer permission requests. Every new device has to be confirmed in a window on this computer. The agent follows the permission mode chosen here: in “Full access” messages from the remote device are ignored unless the terminal is switched on. Reading files and the terminal are separate switches below. Traffic goes through a Cloudflare tunnel (needs cloudflared), so switch it on only when needed."
         }
       >
         <div className="space-y-2 text-[12.5px] text-ink-300">
