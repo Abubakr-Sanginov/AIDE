@@ -140,11 +140,18 @@ fn pty_size(cols: u16, rows: u16) -> PtySize {
 /// Убивает шелл вместе с дочерними процессами (иначе `npm run dev` переживёт вкладку).
 fn kill_session(mut s: TerminalSession) {
     if let Some(pid) = s.child.process_id() {
-        let _ = std::process::Command::new("taskkill")
-            .args(["/PID", &pid.to_string(), "/T", "/F"])
+        let mut kill = std::process::Command::new("taskkill");
+        kill.args(["/PID", &pid.to_string(), "/T", "/F"])
             .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .status();
+            .stderr(Stdio::null());
+        // CREATE_NO_WINDOW: без него при закрытии проекта мелькает окно
+        // System32\taskkill.exe поверх приложения.
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            kill.creation_flags(0x0800_0000);
+        }
+        let _ = kill.status();
     }
     let _ = s.child.kill();
 }
@@ -371,9 +378,15 @@ pub(crate) fn run_shell_status(
     }
     if timed_out {
         #[cfg(windows)]
-        let _ = std::process::Command::new("taskkill")
-            .args(["/PID", &pid.to_string(), "/T", "/F"])
-            .spawn();
+        {
+            use std::os::windows::process::CommandExt;
+            let _ = std::process::Command::new("taskkill")
+                .args(["/PID", &pid.to_string(), "/T", "/F"])
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .creation_flags(0x0800_0000) // CREATE_NO_WINDOW: без окна консоли
+                .spawn();
+        }
         #[cfg(not(windows))]
         let _ = (pid, child.kill());
     }

@@ -139,10 +139,30 @@ pub fn cookie_value<'a>(header: &'a str, name: &str) -> Option<&'a str> {
     })
 }
 
-/// Допустимое имя хоста запроса. Запрос на чужой хост (подмена DNS) отклоняется.
+/// Допустимые имена хоста запроса. Запрос на чужой хост (подмена DNS) отклоняется.
+///
+/// Локальный адрес телефона формируется из фактического IP этого компьютера в локальной сети,
+/// поэтому сюда передаются только loopback и этот адрес (с портом и без).
 pub fn host_allowed(host: &str, port: u16, tunnel_host: Option<&str>) -> bool {
+    host_allowed_with_lan(host, port, tunnel_host, None)
+}
+
+pub fn host_allowed_with_lan(host: &str, port: u16, tunnel_host: Option<&str>, lan_host: Option<&str>) -> bool {
+    let host = host.trim();
     let local = [format!("127.0.0.1:{port}"), format!("localhost:{port}")];
-    local.iter().any(|h| h.eq_ignore_ascii_case(host)) || tunnel_host.is_some_and(|t| t.eq_ignore_ascii_case(host))
+    if local.iter().any(|h| h.eq_ignore_ascii_case(host)) {
+        return true;
+    }
+    if let Some(lan) = lan_host.filter(|v| !v.trim().is_empty()) {
+        let lan = lan.trim().trim_matches(|c| c == '[' || c == ']');
+        if host.eq_ignore_ascii_case(lan) || host.eq_ignore_ascii_case(&format!("{lan}:{port}")) {
+            return true;
+        }
+        if host.eq_ignore_ascii_case(&format!("[{lan}]:{port}")) {
+            return true;
+        }
+    }
+    tunnel_host.is_some_and(|t| t.eq_ignore_ascii_case(host))
 }
 
 #[cfg(test)]
@@ -238,5 +258,10 @@ mod tests {
         assert!(!host_allowed("evil.example", 5000, None) && !host_allowed("127.0.0.1:5001", 5000, None));
         assert!(host_allowed("abc.trycloudflare.com", 5000, Some("abc.trycloudflare.com")));
         assert!(!host_allowed("abc.trycloudflare.com", 5000, Some("other.trycloudflare.com")));
+        // Локальный адрес этого компьютера: телефон подключается по нему без туннеля.
+        assert!(host_allowed_with_lan("192.168.1.42:5000", 5000, None, Some("192.168.1.42")));
+        assert!(host_allowed_with_lan("192.168.1.42", 5000, None, Some("192.168.1.42")));
+        assert!(!host_allowed_with_lan("192.168.1.43:5000", 5000, None, Some("192.168.1.42")));
+        assert!(!host_allowed_with_lan("evil.example:5000", 5000, None, Some("192.168.1.42")));
     }
 }

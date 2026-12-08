@@ -68,8 +68,27 @@
       <p class="doc__lead" data-i18n="nav.12">Every new version of the editor shows up here.</p>
     </header>
 
+    <section class="release" id="v0-7-2" aria-labelledby="h-072">
+      <div class="release__meta mono"><span class="release__tag">v0.7.2</span><span data-i18n="v0-7-2.1">Current version</span></div>
+      <h2 id="h-072" data-i18n="h-072.1">Local network connection</h2>
+      <ul class="doc__list">
+        <li data-i18n="v0-7-2.2">The phone now connects to AIDE on your computer directly over the local network, with no cloud tunnel: the computer's network address appears in the QR code and link, and the server listens on the network, not just this machine.</li>
+        <li data-i18n="v0-7-2.3">Access is still protected: a connection goes through only after a one-time code and confirmation on the computer; other addresses on the network get no access.</li>
+      </ul>
+    </section>
+
+    <section class="release" id="v0-7-1" aria-labelledby="h-071">
+      <div class="release__meta mono"><span class="release__tag">v0.7.1</span></div>
+      <h2 id="h-071" data-i18n="h-071.1">QR code scanner and quiet processes</h2>
+      <ul class="doc__list">
+        <li data-i18n="v0-7-1.2">Android app: built-in QR code scanner for quick connection to AIDE on your computer — the code is recognised right on the phone, and the result is confirmed just like a typed address.</li>
+        <li data-i18n="v0-7-1.3">The address can be any domain or a local network one: over HTTPS any domain works, and over plain HTTP — localhost and addresses on your network (for example 192.168.*).</li>
+        <li data-i18n="v0-7-1.4">Closing a project no longer shows extra terminal windows: background processes now start hidden and do not flash on screen when finishing.</li>
+      </ul>
+    </section>
+
     <section class="release" id="v0-7-0" aria-labelledby="h-070">
-      <div class="release__meta mono"><span class="release__tag">v0.7.0</span><span data-i18n="v0-7-0.1">Current version</span></div>
+      <div class="release__meta mono"><span class="release__tag">v0.7.0</span></div>
       <h2 id="h-070" data-i18n="h-070.1">Remote control, new commands and helpers</h2>
       <ul class="doc__list">
         <li data-i18n="v0-7-0.2">Remote control: open the chat from a phone or another computer. Every device has to be confirmed in a window on the computer; files and the terminal are separate switches.</li>
@@ -283,7 +302,7 @@
 <footer class="foot foot--page">
   <div class="foot__row mono">
     <span data-i18n="foot.2">An AI studio in your editor</span>
-    <span>v0.7.0 · Windows</span>
+    <span>v0.7.1 · Windows</span>
     <a href="../docs/" data-i18n="foot.4">Docs</a>
     <a href="https://aide.victoryapp.online/en/terms/" data-page="terms" data-i18n="foot.6">Terms</a>
     <a href="https://aide.victoryapp.online/en/privacy/" data-page="privacy" data-i18n="foot.7">Privacy</a>

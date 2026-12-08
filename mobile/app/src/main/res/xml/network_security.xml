@@ -1,5 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <network-security-config>
-    <!-- Plain http is never used: the page is always served through an https tunnel. -->
-    <base-config cleartextTrafficPermitted="false" />
+    <!--
+      Public addresses are https-only (enforced in Link.java). Plain http stays allowed at the OS
+      level because a LAN address (192.168.x.x, any port) cannot be enumerated here; Link.java
+      accepts http only for local hosts (localhost, private IPs, .local names) and the WebView
+      never leaves the origin the person confirmed.
+    -->
+    <base-config cleartextTrafficPermitted="true" />
 </network-security-config>

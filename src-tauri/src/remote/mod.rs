@@ -1,7 +1,8 @@
 //! Удалённое управление: открыть чат AIDE с телефона или другого компьютера.
 //!
-//! Устройство подключается к небольшому серверу AIDE (только 127.0.0.1) через туннель Cloudflare. Подключение
-//! принимает человек у компьютера в системном окне; без этого сессию не получить (см. `auth`). Сервер не выполняет
+//! Устройство подключается к небольшому серверу AIDE: по локальной сети (адрес этого компьютера, plain http)
+//! или через туннель Cloudflare. Подключение принимает человек у компьютера в системном окне; без этого сессию
+//! не получить (см. `auth`). Сервер не выполняет
 //! действий сам: сообщения и остановка передаются окну AIDE, а запросы разрешений агента отвечают на тот же
 //! пути, что и кнопки в окне, поэтому режим разрешений остаётся таким, каким его выбрали на компьютере.
 //!
@@ -29,7 +30,7 @@ use serde_json::{json, Value};
 use tauri::{AppHandle, Emitter, Listener, Manager, State as TauriState};
 use tokio::sync::{broadcast, oneshot};
 
-use auth::{cookie_value, host_allowed, Auth, PairError};
+use auth::{cookie_value, host_allowed_with_lan, Auth, PairError};
 
 const COOKIE: &str = "aide_rc";
 const MAX_SNAPSHOT_BYTES: usize = 2 * 1024 * 1024;
@@ -45,6 +46,8 @@ struct Shared {
     app: AppHandle,
     auth: Arc<Mutex<Auth>>,
     port: u16,
+    /// Фактический адрес этого компьютера в локальной сети (для телефона без туннеля).
+    lan_host: Arc<Mutex<Option<String>>>,
     tunnel_host: Arc<Mutex<Option<String>>>,
     events: broadcast::Sender<String>,
     snapshot: Arc<Mutex<String>>,
@@ -96,10 +99,31 @@ fn qr_of(url: &str) -> Option<QrCodeData> {
     Some(QrCodeData { size, rows })
 }
 
+/// Адрес этого компьютера в локальной сети, на который телефон в той же сети сможет подключиться.
+/// UDP-сокет не отправляет пакетов наружу: connect к публичному адресу только выбирает исходящий интерфейс,
+/// а его локальный адрес и нужен. Внешние/виртуальные адреса отсекаются, чтобы в QR не попал VPN или адаптер туннеля.
+fn detect_lan_host() -> Option<String> {
+    use std::net::UdpSocket;
+    let socket = UdpSocket::bind("0.0.0.0:0").ok()?;
+    socket.connect("8.8.8.8:80").ok()?;
+    let ip = socket.local_addr().ok()?.ip();
+    let std::net::IpAddr::V4(v4) = ip else { return None };
+    let [a, b, ..] = v4.octets();
+    // В QR имеет смысл только адрес, достижимый из домашней/офисной сети.
+    if v4.is_private() || v4.is_loopback() {
+        return Some(v4.to_string());
+    }
+    if a == 100 && (64..=127).contains(&b) {
+        return None; // CGNAT: с телефона в той же квартире такой адрес не откроется.
+    }
+    None
+}
+
 fn status_of(running: &Running) -> RemoteStatus {
     let code = running.code.lock().unwrap().clone();
     let tunnel_url = running.tunnel.url();
-    let local_url = code.as_ref().map(|c| format!("http://127.0.0.1:{}/#{c}", running.shared.port));
+    let lan_host = running.shared.lan_host.lock().unwrap().clone().unwrap_or_else(|| "127.0.0.1".into());
+    let local_url = code.as_ref().map(|c| format!("http://{lan_host}:{}/#{c}", running.shared.port));
     let remote_url = tunnel_url.as_ref().zip(code.as_ref()).map(|(u, c)| format!("{u}/#{c}"));
     let auth = running.shared.auth.lock().unwrap();
     RemoteStatus {
@@ -140,8 +164,9 @@ async fn guard(State(s): State<Shared>, req: Request, next: Next) -> Response {
     let headers = req.headers();
     let host = headers.get(header::HOST).and_then(|v| v.to_str().ok()).unwrap_or("");
     let tunnel_host = s.tunnel_host.lock().unwrap().clone();
+    let lan_host = s.lan_host.lock().unwrap().clone();
     // Чужой хост: подмена DNS или прямое обращение по другому имени.
-    if !host_allowed(host, s.port, tunnel_host.as_deref()) {
+    if !host_allowed_with_lan(host, s.port, tunnel_host.as_deref(), lan_host.as_deref()) {
         return harden(forbidden("host"));
     }
     let path = req.uri().path().to_string();
@@ -229,7 +254,10 @@ async fn pair(State(s): State<Shared>, headers: HeaderMap, Json(body): Json<Pair
     let Ok(token) = s.auth.lock().unwrap().grant(&device.replace('\n', " · "), Instant::now()) else {
         return (StatusCode::INTERNAL_SERVER_ERROR, "token").into_response();
     };
-    let cookie = format!("{COOKIE}={token}; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age={}", auth::SESSION_MAX.as_secs());
+    // Туннель идёт по https — cookie защищена. Локальный адрес идёт по plain http,
+    // и браузер/приложение такой cookie не примет: для него Secure нельзя ставить.
+    let secure = if s.tunnel_host.lock().unwrap().is_some() { "; Secure" } else { "" };
+    let cookie = format!("{COOKIE}={token}; HttpOnly{secure}; SameSite=Strict; Path=/; Max-Age={}", auth::SESSION_MAX.as_secs());
     ([(header::SET_COOKIE, cookie)], "ok").into_response()
 }
 
@@ -394,7 +422,9 @@ async fn run_command(State(s): State<Shared>, Json(body): Json<RunBody>) -> Resp
 
 async fn logout(State(s): State<Shared>) -> Response {
     s.auth.lock().unwrap().revoke();
-    let clear = format!("{COOKIE}=; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=0");
+    // Сброс cookie должен совпадать с установкой: у туннеля с Secure, у локального адреса без.
+    let secure = if s.tunnel_host.lock().unwrap().is_some() { "; Secure" } else { "" };
+    let clear = format!("{COOKIE}=; HttpOnly{secure}; SameSite=Strict; Path=/; Max-Age=0");
     ([(header::SET_COOKIE, clear)], "bye").into_response()
 }
 
@@ -427,7 +457,7 @@ pub async fn remote_start(app: AppHandle, remote: TauriState<'_, Remote>) -> Res
     if let Some(running) = remote.0.lock().unwrap().as_ref() {
         return Ok(status_of(running));
     }
-    let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0)).await.map_err(|e| format!("Не удалось запустить сервер: {e}"))?;
+    let listener = tokio::net::TcpListener::bind(("0.0.0.0", 0)).await.map_err(|e| format!("Не удалось запустить сервер: {e}"))?;
     let port = listener.local_addr().map_err(|e| e.to_string())?.port();
     let (events, _) = broadcast::channel::<String>(256);
     let mut auth = Auth::new();
@@ -436,6 +466,7 @@ pub async fn remote_start(app: AppHandle, remote: TauriState<'_, Remote>) -> Res
         app: app.clone(),
         auth: Arc::new(Mutex::new(auth)),
         port,
+        lan_host: Arc::new(Mutex::new(detect_lan_host())),
         tunnel_host: Arc::new(Mutex::new(None)),
         events: events.clone(),
         snapshot: Arc::new(Mutex::new(String::new())),

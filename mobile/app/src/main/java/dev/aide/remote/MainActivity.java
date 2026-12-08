@@ -1,8 +1,10 @@
 package dev.aide.remote;
 
+import android.Manifest;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.content.SharedPreferences;
 import android.graphics.Color;
 import android.graphics.Typeface;
@@ -27,8 +29,8 @@ import android.widget.TextView;
 
 /**
  * AIDE on the phone: a thin shell around the remote page that AIDE serves from the computer. The app holds no
- * secrets of its own: the only things kept are the tunnel address and the WebView's cookie (the session the
- * computer approved). The page is shown only for an https address of a Cloudflare tunnel, and never leaves its host.
+ * secrets of its own: the only things kept are the server address and the WebView's cookie (the session the
+ * computer approved). The page is shown only for the confirmed AIDE address (any host; plain http only for local ones) and never leaves its origin.
  */
 public class MainActivity extends Activity {
     private static final String PREFS = "aide";
@@ -37,7 +39,9 @@ public class MainActivity extends Activity {
     private static final int PANEL = Color.parseColor("#1C1C1E");
     private static final int INK = Color.parseColor("#ECECEC");
     private static final int DIM = Color.parseColor("#8E8E93");
-    private static final int ACCENT = Color.parseColor("#5EEAD4");
+        private static final int ACCENT = Color.parseColor("#5EEAD4");
+    private static final int REQ_SCAN = 4101;
+    private static final int REQ_CAMERA = 4102;
 
     private LinearLayout root;
     private WebView web;
@@ -83,13 +87,13 @@ public class MainActivity extends Activity {
 
     private void confirmAndOpen(final Link link) {
         Link saved = Link.parse(getSharedPreferences(PREFS, MODE_PRIVATE).getString(KEY_BASE, ""));
-        if (saved != null && saved.host.equals(link.host)) {
+        if (saved != null && saved.base.equals(link.base)) {
             open(link);
             return;
         }
         new AlertDialog.Builder(this)
                 .setTitle("Подключиться к AIDE?")
-                .setMessage("Адрес компьютера:\n" + link.host + "\n\nОткрывайте только ссылки, которые показала ваша AIDE. На компьютере вы подтвердите подключение отдельно.")
+                .setMessage("Адрес компьютера:\n" + link.display + "\n\nОткрывайте только ссылки, которые показала ваша AIDE. На компьютере вы подтвердите подключение отдельно.")
                 .setPositiveButton("Подключиться", (d, w) -> open(link))
                 .setNegativeButton("Отмена", (d, w) -> {
                     if (current == null) showLauncher(null);
@@ -108,6 +112,41 @@ public class MainActivity extends Activity {
         return t;
     }
 
+    /* ───────────── Сканирование QR ───────────── */
+
+    /** Camera access is asked for only here, when the person taps the QR button. */
+    private void scanQr() {
+        if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+            startActivityForResult(new Intent(this, ScanActivity.class), REQ_SCAN);
+        } else if (shouldShowRequestPermissionRationale(Manifest.permission.CAMERA)) {
+            new AlertDialog.Builder(this)
+                    .setTitle("Камера для QR-кода")
+                    .setMessage("Камера нужна только чтобы отсканировать QR-код подключения со стартового экрана AIDE на компьютере. Код обрабатывается на этом телефоне; камера работает только пока открыт сканер.")
+                    .setPositiveButton("Разрешить", (d, w) -> requestPermissions(new String[]{Manifest.permission.CAMERA}, REQ_CAMERA))
+                    .setNegativeButton("Отмена", null)
+                    .show();
+        } else {
+            requestPermissions(new String[]{Manifest.permission.CAMERA}, REQ_CAMERA);
+        }
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int code, String[] perms, int[] grants) {
+        super.onRequestPermissionsResult(code, perms, grants);
+        if (code != REQ_CAMERA) return;
+        if (grants.length > 0 && grants[0] == PackageManager.PERMISSION_GRANTED) scanQr();
+        else showLauncher("Без доступа к камере QR-код не отсканировать. Вставьте ссылку вручную.");
+    }
+
+    @Override
+    protected void onActivityResult(int code, int result, Intent data) {
+        super.onActivityResult(code, result, data);
+        if (code != REQ_SCAN || result != RESULT_OK || data == null) return;
+        String text = data.getStringExtra(ScanActivity.EXTRA_TEXT);
+        Link link = Link.parse(text);
+        if (link == null) showLauncher("Это не ссылка AIDE: нужен адрес вида https://…/#… или http://192.168.1.5:5000/#…");
+        else confirmAndOpen(link);
+    }
     private void showLauncher(String problem) {
         releaseWeb();
         root.removeAllViews();
@@ -118,14 +157,24 @@ public class MainActivity extends Activity {
         hint.setPadding(0, 24, 0, 24);
         root.addView(hint);
         final EditText input = new EditText(this);
-        input.setHint("https://….trycloudflare.com/#…");
+        input.setHint("https://…/#… или http://192.168.1.5:5000/#…");
         input.setHintTextColor(DIM);
         input.setTextColor(INK);
         input.setBackgroundColor(PANEL);
         input.setPadding(32, 32, 32, 32);
         input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
         input.setSingleLine(true);
-        root.addView(input);
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.addView(input, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        Button scan = new Button(this);
+        scan.setText("QR");
+        scan.setContentDescription("Сканировать QR-код");
+        scan.setOnClickListener(v -> scanQr());
+        LinearLayout.LayoutParams scanLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        scanLp.leftMargin = 16;
+        row.addView(scan, scanLp);
+        root.addView(row);
         if (problem != null) {
             TextView error = text(problem, 14, Color.parseColor("#F87171"), false);
             error.setPadding(0, 16, 0, 0);
@@ -135,7 +184,7 @@ public class MainActivity extends Activity {
         go.setText("Подключиться");
         go.setOnClickListener(v -> {
             Link link = Link.parse(input.getText().toString().trim());
-            if (link == null) showLauncher("Нужна ссылка вида https://….trycloudflare.com/#… из AIDE.");
+            if (link == null) showLauncher("Нужна ссылка AIDE: https://…/#… или http://192.168.1.5:5000/#…");
             else confirmAndOpen(link);
         });
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -167,7 +216,7 @@ public class MainActivity extends Activity {
         bar.setGravity(Gravity.CENTER_VERTICAL);
         bar.setBackgroundColor(PANEL);
         bar.setPadding(24, 16, 16, 16);
-        TextView title = text(link.host, 12, DIM, false);
+        TextView title = text(link.display, 12, DIM, false);
         title.setSingleLine(true);
         bar.addView(title, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         Button change = new Button(this);

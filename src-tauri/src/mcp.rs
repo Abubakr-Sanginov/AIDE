@@ -151,11 +151,17 @@ fn resolve_command(cmd: &str) -> Option<PathBuf> {
 }
 
 fn kill_tree(child: &mut Child) {
-    let _ = Command::new("taskkill")
-        .args(["/PID", &child.id().to_string(), "/T", "/F"])
+    let mut kill = Command::new("taskkill");
+    kill.args(["/PID", &child.id().to_string(), "/T", "/F"])
         .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .status();
+        .stderr(Stdio::null());
+    // CREATE_NO_WINDOW: без него при остановке MCP-сервера мелькает окно консоли.
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        kill.creation_flags(0x0800_0000);
+    }
+    let _ = kill.status();
     let _ = child.kill();
     let _ = child.wait();
 }
