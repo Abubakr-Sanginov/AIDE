@@ -346,5 +346,10 @@
  "h-072.1": "Connessione sulla rete locale",
  "v0-7-2.1": "Versione attuale",
  "v0-7-2.2": "Il telefono ora si connette ad AIDE sul computer direttamente sulla rete locale, senza tunnel cloud: l'indirizzo di rete del computer compare nel codice QR e nel link, e il server è in ascolto sulla rete, non solo su questo computer.",
- "v0-7-2.3": "L'accesso resta protetto: la connessione passa solo dopo un codice monouso e la conferma sul computer; gli altri indirizzi della rete non ottengono accesso."
+ "v0-7-2.3": "L'accesso resta protetto: la connessione passa solo dopo un codice monouso e la conferma sul computer; gli altri indirizzi della rete non ottengono accesso.",
+ "v0-7-3.1": "Versione attuale",
+ "h-073.1": "Schermo del telefono: chat, progetti e sezioni",
+ "v0-7-3.2": "Lo schermo del telefono è stato rifatto: le chat di questo progetto (apri, crea, elimina), il passaggio tra i progetti recenti e le sezioni della finestra sul computer — IDE, Design, Vibe, pannelli destro e laterale, terminale.",
+ "v0-7-3.3": "La risposta dell'agente non si perde più sul telefono: il testo in streaming viene aggiunto allo stesso blocco dell'istantanea della chat inviata dal computer.",
+ "v0-7-3.4": "Il limite di dimensione degli allegati è stato rimosso: prima venivano rifiutati i file oltre 8 MB o oltre 20 MB in totale. Resta il limite di 20 file alla volta."
 }

@@ -43,13 +43,13 @@ import { isLastAnswer, questionOf, removeMessage as dropMessage, truncateBefore 
 
 export type AiMode = "chat" | AgentMode;
 
-export const MAX_ATTACH_SIZE = 8 * 1024 * 1024;
-export const MAX_ATTACH_TOTAL = 20 * 1024 * 1024;
+// Размер файлов не ограничиваем: лимит мог бы молча отбросить большой файл на входе.
+// Ограничиваем только число вложений (модель и провайдер всё равно имеют свои пределы).
 export const MAX_ATTACH_FILES = 20;
 
 export interface AttachResult {
   added: number;
-  skipped: { name: string; reason: "size" | "total" | "count" | "read" }[];
+  skipped: { name: string; reason: "count" | "read" }[];
 }
 
 export interface ToolEvent {
@@ -392,20 +392,11 @@ export const useAi = create<AiState>((set, get) => ({
   addFiles: async (files) => {
     const pending = [...get().attachments];
     const before = pending.length;
-    let total = pending.reduce((sum, a) => sum + (a.size ?? 0), 0);
     const skipped: AttachResult["skipped"] = [];
     for (const file of files.slice(0, MAX_ATTACH_FILES * 2)) {
       const name = (file.name || "file").slice(0, 200);
       if (pending.length >= MAX_ATTACH_FILES) {
         skipped.push({ name, reason: "count" });
-        continue;
-      }
-      if (file.size > MAX_ATTACH_SIZE) {
-        skipped.push({ name, reason: "size" });
-        continue;
-      }
-      if (total + file.size > MAX_ATTACH_TOTAL) {
-        skipped.push({ name, reason: "total" });
         continue;
       }
       let data: string;
@@ -428,7 +419,6 @@ export const useAi = create<AiState>((set, get) => ({
         data: comma >= 0 ? data.slice(comma + 1) : data,
         size: file.size,
       });
-      total += file.size;
     }
     set({ attachments: pending });
     return { added: pending.length - before, skipped };

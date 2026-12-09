@@ -346,5 +346,10 @@
  "h-072.1": "Connexion au réseau local",
  "v0-7-2.1": "Version actuelle",
  "v0-7-2.2": "Le téléphone se connecte désormais directement à AIDE sur votre ordinateur via le réseau local, sans tunnel cloud : l'adresse réseau de l'ordinateur apparaît dans le QR code et le lien, et le serveur écoute le réseau, pas seulement cette machine.",
- "v0-7-2.3": "L'accès reste protégé : la connexion passe uniquement après un code à usage unique et une confirmation sur l'ordinateur ; les autres adresses du réseau n'ont aucun accès."
+ "v0-7-2.3": "L'accès reste protégé : la connexion passe uniquement après un code à usage unique et une confirmation sur l'ordinateur ; les autres adresses du réseau n'ont aucun accès.",
+ "v0-7-3.1": "Version actuelle",
+ "h-073.1": "Écran du téléphone : discussions, projets et sections",
+ "v0-7-3.2": "L'écran du téléphone est repensé : les discussions de ce projet (ouvrir, créer, supprimer), le passage entre les projets récents et les sections de la fenêtre sur l'ordinateur — IDE, Design, Vibe, panneaux droit et latéral, terminal.",
+ "v0-7-3.3": "La réponse de l'agent ne se perd plus sur le téléphone : le texte diffusé s'ajoute au même bloc que l'instantané de la discussion envoyé par l'ordinateur.",
+ "v0-7-3.4": "La limite de taille des pièces jointes a disparu : un fichier de plus de 8 Mo, ou plus de 20 Mo au total, était refusé. La limite de 20 fichiers à la fois reste."
 }

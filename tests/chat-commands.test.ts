@@ -1,4 +1,4 @@
-import { MAX_CHARS, MAX_MESSAGES, remoteSnapshot } from "../src/lib/remoteSnapshot.ts";
+import { MAX_CHARS, MAX_CHATS, MAX_MESSAGES, MAX_PROJECTS, remoteSnapshot } from "../src/lib/remoteSnapshot.ts";
 import { parseAgentFile, roleInstruction } from "../src/lib/agentFiles.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -63,4 +63,30 @@ test("the remote screen gets plain text only", () => {
   assert.equal(snap.messages[1].pending, true);
   assert.ok(!JSON.stringify(snap).includes("SECRET INSTRUCTIONS"));
   assert.equal(JSON.parse(remoteSnapshot(Array.from({ length: 60 }, (_, i) => ({ id: String(i), role: "user" as const, content: "a" })), false, null)).messages.length, MAX_MESSAGES);
+});
+
+test("the remote screen gets the chats and projects of the window, kept short", () => {
+  const menu = {
+    chat: { id: "c1", title: "ч".repeat(200) },
+    chats: Array.from({ length: MAX_CHATS + 5 }, (_, i) => ({ id: "c" + i, title: "t" + i, updatedAt: i })),
+    projects: Array.from({ length: MAX_PROJECTS + 5 }, (_, i) => ({ root: "D:\\p" + i, name: "p" + i })),
+    project: "D:\\p0",
+    mode: "design",
+    panel: "git",
+    rightTab: "browser",
+    terminal: true,
+  };
+  const snap = JSON.parse(remoteSnapshot([], false, null, menu));
+  assert.equal(snap.chat.title.length, 80);
+  assert.equal(snap.chats.length, MAX_CHATS);
+  assert.equal(snap.projects.length, MAX_PROJECTS);
+  assert.equal(snap.project, "D:\\p0");
+  assert.equal(snap.mode, "design");
+  assert.equal(snap.panel, "git");
+  assert.equal(snap.rightTab, "browser");
+  assert.equal(snap.terminal, true);
+  // Без меню снимок остаётся прежним: устройство старой версии не получит неожиданных полей.
+  const plain = JSON.parse(remoteSnapshot([], false, null));
+  assert.equal(plain.chats, undefined);
+  assert.equal(plain.project, undefined);
 });

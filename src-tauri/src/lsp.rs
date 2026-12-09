@@ -123,6 +123,22 @@ fn search_dirs() -> Vec<PathBuf> {
     if let Some(appdata) = std::env::var_os("APPDATA") {
         dirs.push(PathBuf::from(appdata).join("npm"));
     }
+    // Стандартные места установки популярных программ: работающий процесс мог стартовать
+    // до обновления PATH (например, cloudflared поставили через winget уже после запуска AIDE),
+    // и одного PATH тогда мало. Это только фиксированные системные папки, не папка проекта.
+    if cfg!(windows) {
+        for dir in [
+            r"C:\Program Files\cloudflared",
+            r"C:\Program Files (x86)\cloudflared",
+            r"C:\Program Files\Cloudflare\Cloudflare WARP",
+        ] {
+            dirs.push(PathBuf::from(dir));
+        }
+        if let Some(local) = std::env::var_os("LOCALAPPDATA") {
+            dirs.push(PathBuf::from(local.clone()).join("Microsoft").join("WinGet").join("Links"));
+            dirs.push(PathBuf::from(local).join("Microsoft").join("WinGet").join("Packages"));
+        }
+    }
     dirs
 }
 

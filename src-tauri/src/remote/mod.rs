@@ -309,6 +309,91 @@ async fn stop(State(s): State<Shared>) -> Response {
     StatusCode::ACCEPTED.into_response()
 }
 
+/* ───────────── Чаты, проекты и разделы ───────────── */
+
+/// Разделы окна на компьютере. Устройство просит только из этих списков; окно проверяет ещё раз.
+const SECTION_MODES: [&str; 3] = ["ide", "design", "vibe"];
+const SECTION_PANELS: [&str; 5] = ["explorer", "search", "git", "snippets", "settings"];
+const SECTION_TABS: [&str; 4] = ["chat", "context", "kins", "browser"];
+const MAX_ROOT_CHARS: usize = 1024;
+
+#[derive(Deserialize)]
+struct ChatBody {
+    action: String,
+    #[serde(default)]
+    id: String,
+}
+
+async fn chat(State(s): State<Shared>, Json(body): Json<ChatBody>) -> Response {
+    let action = body.action.as_str();
+    if !matches!(action, "new" | "open" | "delete") {
+        return (StatusCode::BAD_REQUEST, "action").into_response();
+    }
+    // Открыть и удалить можно только чат с нормальным id; новый чат id не несёт.
+    if action != "new" && !valid_id(&body.id) {
+        return (StatusCode::BAD_REQUEST, "id").into_response();
+    }
+    let _ = s.app.emit("remote-chat", json!({ "action": action, "id": body.id }));
+    StatusCode::ACCEPTED.into_response()
+}
+
+#[derive(Deserialize)]
+struct ProjectBody {
+    root: String,
+}
+
+async fn project(State(s): State<Shared>, Json(body): Json<ProjectBody>) -> Response {
+    let root = body.root.trim();
+    // Сам по себе путь ничего не разрешает: окно откроет только папку из списка недавних.
+    if root.is_empty() || root.chars().count() > MAX_ROOT_CHARS || root.chars().any(char::is_control) {
+        return (StatusCode::BAD_REQUEST, "root").into_response();
+    }
+    let _ = s.app.emit("remote-project", json!({ "root": root }));
+    StatusCode::ACCEPTED.into_response()
+}
+
+#[derive(Deserialize)]
+struct SectionBody {
+    #[serde(default)]
+    mode: Option<String>,
+    #[serde(default)]
+    panel: Option<String>,
+    #[serde(default)]
+    right_tab: Option<String>,
+    #[serde(default)]
+    terminal: Option<bool>,
+}
+
+async fn section(State(s): State<Shared>, Json(body): Json<SectionBody>) -> Response {
+    let mut patch = serde_json::Map::new();
+    if let Some(mode) = body.mode {
+        if !SECTION_MODES.contains(&mode.as_str()) {
+            return (StatusCode::BAD_REQUEST, "mode").into_response();
+        }
+        patch.insert("mode".into(), json!(mode));
+    }
+    if let Some(panel) = body.panel {
+        if !SECTION_PANELS.contains(&panel.as_str()) {
+            return (StatusCode::BAD_REQUEST, "panel").into_response();
+        }
+        patch.insert("panel".into(), json!(panel));
+    }
+    if let Some(tab) = body.right_tab {
+        if !SECTION_TABS.contains(&tab.as_str()) {
+            return (StatusCode::BAD_REQUEST, "right_tab").into_response();
+        }
+        patch.insert("right_tab".into(), json!(tab));
+    }
+    if let Some(on) = body.terminal {
+        patch.insert("terminal".into(), json!(on));
+    }
+    if patch.is_empty() {
+        return (StatusCode::BAD_REQUEST, "empty").into_response();
+    }
+    let _ = s.app.emit("remote-section", Value::Object(patch));
+    StatusCode::ACCEPTED.into_response()
+}
+
 #[derive(Deserialize)]
 struct PermissionBody {
     request_id: String,
@@ -438,6 +523,9 @@ fn router(shared: Shared) -> Router {
         .route("/api/events", get(events))
         .route("/api/send", post(send))
         .route("/api/stop", post(stop))
+        .route("/api/chat", post(chat))
+        .route("/api/project", post(project))
+        .route("/api/section", post(section))
         .route("/api/permission", post(permission))
         .route("/api/answer", post(answer))
         .route("/api/logout", post(logout))
@@ -454,8 +542,20 @@ fn router(shared: Shared) -> Router {
 
 #[tauri::command]
 pub async fn remote_start(app: AppHandle, remote: TauriState<'_, Remote>) -> Result<RemoteStatus, String> {
-    if let Some(running) = remote.0.lock().unwrap().as_ref() {
-        return Ok(status_of(running));
+    {
+        let mut guard = remote.0.lock().unwrap();
+        if let Some(running) = guard.as_mut() {
+            // Сервер уже включён, но туннель в прошлый раз не поднялся (cloudflared не нашёлся
+            // или ещё не успел получить адрес): повторяем попытку, а не показываем старый статус.
+            // Программу могли установить уже при работающем AIDE — новый запуск её найдёт.
+            if running.tunnel.needs_retry() {
+                let port = running.shared.port;
+                let host = running.shared.tunnel_host.clone();
+                running.tunnel.stop();
+                running.tunnel = tunnel::Tunnel::start(port, host);
+            }
+            return Ok(status_of(running));
+        }
     }
     let listener = tokio::net::TcpListener::bind(("0.0.0.0", 0)).await.map_err(|e| format!("Не удалось запустить сервер: {e}"))?;
     let port = listener.local_addr().map_err(|e| e.to_string())?.port();

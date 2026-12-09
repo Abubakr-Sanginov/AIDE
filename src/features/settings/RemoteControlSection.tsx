@@ -64,10 +64,13 @@ export function RemoteControlSection() {
           ) : (
             <>
               {status.tunnel === "missing" && (
-                <p className="text-amber-200">
-                  {ru ? "cloudflared не найден, доступно только на этом компьютере. Установите и включите заново:" : "cloudflared was not found, so it works on this computer only. Install it and switch on again:"}
-                  <code className="mt-1 block select-all rounded-lg bg-ink-950/60 px-2.5 py-1.5 font-mono text-[12px]">{INSTALL}</code>
-                </p>
+                <div className="flex flex-wrap items-center gap-2">
+                  <p className="text-amber-200">
+                    {ru ? "cloudflared не найден, доступно только на этом компьютере и локальной сети. Установите и попробуйте ещё раз:" : "cloudflared was not found, so it works on this computer and the local network only. Install it and try again:"}
+                    <code className="mt-1 block select-all rounded-lg bg-ink-950/60 px-2.5 py-1.5 font-mono text-[12px]">{INSTALL}</code>
+                  </p>
+                  <Btn disabled={busy} onClick={() => run("remote_start")}>{ru ? "Попробовать ещё раз" : "Try again"}</Btn>
+                </div>
               )}
               {status.tunnel === "starting" && <p>{ru ? "Туннель запускается…" : "The tunnel is starting…"}</p>}
               {status.device ? (

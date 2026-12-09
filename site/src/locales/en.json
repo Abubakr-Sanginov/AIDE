@@ -555,5 +555,10 @@
  "h-072.1": "Local network connection",
  "v0-7-2.1": "Current version",
  "v0-7-2.2": "The phone now connects to AIDE on your computer directly over the local network, with no cloud tunnel: the computer's network address appears in the QR code and link, and the server listens on the network, not just this machine.",
- "v0-7-2.3": "Access is still protected: a connection goes through only after a one-time code and confirmation on the computer; other addresses on the network get no access."
+ "v0-7-2.3": "Access is still protected: a connection goes through only after a one-time code and confirmation on the computer; other addresses on the network get no access.",
+ "v0-7-3.1": "Current version",
+ "h-073.1": "Phone screen: chats, projects and sections",
+ "v0-7-3.2": "The phone screen is redesigned: the chats of this project (open, create, delete), switching between recent projects, and the sections of the window on the computer — IDE, Design, Vibe, the right and side panels, the terminal.",
+ "v0-7-3.3": "The agent's answer no longer gets lost on the phone: streamed text is appended to the same block as the chat snapshot from the computer.",
+ "v0-7-3.4": "The attachment size limit is gone from the chat — a file over 8 MB, or over 20 MB in total, used to be rejected. The limit of 20 files at once stays."
 }

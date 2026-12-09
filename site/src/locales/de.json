@@ -346,5 +346,10 @@
  "h-072.1": "Verbindung über das lokale Netzwerk",
  "v0-7-2.1": "Aktuelle Version",
  "v0-7-2.2": "Das Telefon verbindet sich jetzt direkt über das lokale Netzwerk mit AIDE auf Ihrem Computer, ohne Cloud-Tunnel: Die Netzwerkadresse des Computers erscheint im QR-Code und im Link, und der Server lauscht im Netzwerk, nicht nur auf diesem Computer.",
- "v0-7-2.3": "Der Zugriff bleibt geschützt: Eine Verbindung kommt nur nach einem Einmalcode und der Bestätigung auf dem Computer zustande; fremde Adressen im Netzwerk erhalten keinen Zugriff."
+ "v0-7-2.3": "Der Zugriff bleibt geschützt: Eine Verbindung kommt nur nach einem Einmalcode und der Bestätigung auf dem Computer zustande; fremde Adressen im Netzwerk erhalten keinen Zugriff.",
+ "v0-7-3.1": "Aktuelle Version",
+ "h-073.1": "Telefonansicht: Chats, Projekte und Bereiche",
+ "v0-7-3.2": "Die Ansicht auf dem Telefon ist neu gestaltet: die Chats dieses Projekts (öffnen, anlegen, löschen), der Wechsel zwischen letzten Projekten und die Bereiche des Fensters am Computer — IDE, Design, Vibe, rechte und seitliche Leiste, Terminal.",
+ "v0-7-3.3": "Die Antwort des Agenten geht auf dem Telefon nicht mehr verloren: der laufende Text wird in denselben Block geschrieben wie der Chat-Schnappschuss vom Computer.",
+ "v0-7-3.4": "Die Größenbegrenzung für Anhänge im Chat ist entfernt — Dateien über 8 MB oder über 20 MB insgesamt wurden abgelehnt. Die Begrenzung auf 20 Dateien gleichzeitig bleibt."
 }

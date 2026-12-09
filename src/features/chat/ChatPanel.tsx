@@ -498,13 +498,9 @@ export function ChatPanel({ variant = "panel", computerTab = false, studioTab = 
       return;
     }
     const why = (r: string) =>
-      r === "size"
-        ? ru ? rt("больше 8 МБ") : "larger than 8 MB"
-        : r === "total"
-          ? ru ? rt("вместе с другими больше 20 МБ") : "over 20 MB together with the others"
-          : r === "count"
-            ? ru ? rt("не больше 20 файлов за раз") : "20 files at most"
-            : ru ? rt("не читается (папку прикрепить нельзя)") : "cannot be read (folders are not supported)";
+      r === "count"
+        ? ru ? rt("не больше 20 файлов за раз") : "20 files at most"
+        : ru ? rt("не читается (папку прикрепить нельзя)") : "cannot be read (folders are not supported)";
     const list = skipped.slice(0, 4).map((x) => `${x.name} — ${why(x.reason)}`).join("; ");
     setAttachNote((ru ? rt("Не прикреплено: ") : "Not attached: ") + list + (skipped.length > 4 ? ` (+${skipped.length - 4})` : ""));
   };
@@ -1342,7 +1338,7 @@ export function ChatPanel({ variant = "panel", computerTab = false, studioTab = 
             <Paperclip size={22} />
           </div>
           <div className="text-[14px] font-medium text-ink-50">{ru ? rt("Отпустите, чтобы прикрепить") : "Drop to attach"}</div>
-          <div className="text-[12px] text-ink-400">{ru ? rt("Файлы с компьютера или из дерева проекта · до 8 МБ каждый") : "Files from your computer or the project tree · up to 8 MB each"}</div>
+          <div className="text-[12px] text-ink-400">{ru ? rt("Файлы с компьютера или из дерева проекта") : "Files from your computer or the project tree"}</div>
         </div>
       )}
     </div>

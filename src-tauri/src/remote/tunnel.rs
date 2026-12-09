@@ -10,6 +10,9 @@ pub struct Tunnel {
     child: Option<Child>,
     url: Arc<Mutex<Option<String>>>,
     missing: bool,
+    /// Был ли уже запуск: если cloudflared тогда не нашёлся, следующий `remote_start`
+    /// обязан попробовать ещё раз (программу могли установить при работающем AIDE).
+    attempted: bool,
 }
 
 /// Адрес быстрого туннеля в строке вывода `cloudflared`.
@@ -28,7 +31,7 @@ impl Tunnel {
         let url = Arc::new(Mutex::new(None));
         // Только из установленных программ (PATH и обычные папки), никогда из папки проекта.
         let Some(exe) = crate::lsp::find_program("cloudflared") else {
-            return Self { child: None, url, missing: true };
+            return Self { child: None, url, missing: true, attempted: true };
         };
         let mut cmd = Command::new(exe);
         cmd.args(["tunnel", "--no-autoupdate", "--url", &format!("http://127.0.0.1:{port}")]).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::piped());
@@ -37,7 +40,7 @@ impl Tunnel {
             use std::os::windows::process::CommandExt;
             cmd.creation_flags(0x0800_0000);
         }
-        let Ok(mut child) = cmd.spawn() else { return Self { child: None, url, missing: true } };
+        let Ok(mut child) = cmd.spawn() else { return Self { child: None, url, missing: true, attempted: true } };
         if let Some(stderr) = child.stderr.take() {
             let (url2, host2) = (url.clone(), host);
             std::thread::spawn(move || {
@@ -51,7 +54,7 @@ impl Tunnel {
                 // Дальше вывод только читается, чтобы канал не переполнился.
             });
         }
-        Self { child: Some(child), url, missing: false }
+        Self { child: Some(child), url, missing: false, attempted: true }
     }
 
     pub fn url(&self) -> Option<String> {
@@ -66,6 +69,12 @@ impl Tunnel {
         } else {
             "starting"
         }
+    }
+
+    /// Нужна повторная попытка запуска: туннель ещё не пытались поднять с этим состоянием
+    /// или прошлая попытка не нашла программу (её могли установить при работающем AIDE).
+    pub fn needs_retry(&self) -> bool {
+        self.missing && self.attempted
     }
 
     pub fn stop(&mut self) {
