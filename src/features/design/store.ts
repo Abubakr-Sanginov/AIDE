@@ -12,6 +12,7 @@ import { joinPath } from "@/lib/fsUtils";
 import { adoptLegacy, currentRoot, keyFor, sameRoot } from "@/lib/workspaceKey";
 import { currentDesignText } from "@/features/design/strings";
 import { splitReply } from "@/features/design/reply";
+import { applyTokenReplace, type TokenKind } from "@/features/design/designTools";
 import type { SiteBrief } from "@/features/design/site";
 import { baseName, detectIntent, screenNameFor, type Intent } from "@/features/design/intent";
 import { buildSkillsPrompt } from "@/features/design/skills/store";
@@ -21,6 +22,7 @@ import {
   cleanHtml,
   elementOuterHtml,
   extractHtml,
+  guessTitle,
   isAid,
   parentId,
   parseFrameBlocks,
@@ -58,6 +60,18 @@ export const DEVICES: Record<Device, { w: number; h: number }> = {
   mobile: { w: 390, h: 844 },
 };
 
+export const MIN_FRAME_WIDTH = 240;
+export const MAX_FRAME_WIDTH = 2560;
+
+export function clampFrameWidth(w: number): number {
+  return Math.min(MAX_FRAME_WIDTH, Math.max(MIN_FRAME_WIDTH, Math.round(w)));
+}
+
+/** Effective width of a screen: its custom width when set, otherwise the device preset. */
+export function frameWidthOf(f: Pick<Frame, "device" | "width">): number {
+  return f.width && Number.isFinite(f.width) ? clampFrameWidth(f.width) : DEVICES[f.device].w;
+}
+
 export interface DesignMsg {
   id: string;
   role: "user" | "assistant";
@@ -74,8 +88,39 @@ export interface Frame {
   name: string;
   device: Device;
   html: string;
+  /** Optional custom width overriding the device preset (adaptive preview). */
+  width?: number;
   /** Bumped when the iframe must reload (structural change). Direct edits never bump it. */
   rev: number;
+}
+
+/** A user-saved reusable fragment ("component"), insertable into any screen. */
+export interface SavedComponent {
+  id: string;
+  name: string;
+  html: string;
+}
+
+/** A named full-design snapshot restorable from the History tab. */
+export interface VersionSnap {
+  id: string;
+  label: string;
+  at: number;
+  frames: Frame[];
+  activeFrameId: string;
+}
+
+/** An AI result waiting for review (diff accept/reject) before it touches the canvas. */
+export interface PendingReview {
+  kind: "frames" | "single" | "element";
+  frames?: Frame[];
+  activateId?: string;
+  createdId?: string | null;
+  frameId?: string;
+  html?: string;
+  selectId?: string | null;
+  text?: string;
+  thinking?: string;
 }
 
 export interface DesignChat {
@@ -110,7 +155,19 @@ interface DesignState {
   pan: { x: number; y: number };
   tool: "select" | "hand";
   view: "canvas" | "code";
-  leftTab: "ai" | "layers" | "props";
+  leftTab: "ai" | "layers" | "props" | "history" | "theme";
+  /** Canvas overlays. */
+  showGrid: boolean;
+  showRulers: boolean;
+  showCols: boolean;
+  /** Presentation mode: single active screen, editor chrome hidden. */
+  presenting: boolean;
+  canvasView: "strip" | "grid";
+  /** When on, AI edits wait in `pendingReview` until accepted. */
+  reviewEdits: boolean;
+  pendingReview: PendingReview | null;
+  components: SavedComponent[];
+  versions: VersionSnap[];
   reloadKey: number;
   docRev: number;
   styleRev: number;
@@ -133,7 +190,7 @@ interface DesignState {
 
   setDevice: (d: Device) => void;
   setView: (v: "canvas" | "code") => void;
-  setLeftTab: (t: "ai" | "layers" | "props") => void;
+  setLeftTab: (t: "ai" | "layers" | "props" | "history" | "theme") => void;
   bumpDoc: () => void;
   setEditing: (id: string | null) => void;
   updateStyles: (aid: string, styles: Record<string, string>, key?: string) => void;
@@ -170,6 +227,26 @@ interface DesignState {
   undo: () => void;
   redo: () => void;
   deleteSelected: () => void;
+
+  setShowGrid: (v: boolean) => void;
+  setShowRulers: (v: boolean) => void;
+  setShowCols: (v: boolean) => void;
+  setPresenting: (v: boolean) => void;
+  setCanvasView: (v: "strip" | "grid") => void;
+  setReviewEdits: (v: boolean) => void;
+  acceptPending: () => void;
+  rejectPending: () => void;
+  setFrameWidth: (id: string, width: number | null) => void;
+  moveFrameTo: (id: string, index: number) => void;
+  setFrameHtmlFromCode: (id: string, rawHtml: string) => boolean;
+  importHtmlAsFrame: (rawHtml: string, name?: string) => void;
+  applyToken: (kind: TokenKind, from: string, to: string) => void;
+  saveComponent: (name: string) => void;
+  insertComponent: (id: string) => void;
+  deleteComponent: (id: string) => void;
+  saveVersion: (label?: string) => void;
+  restoreVersion: (id: string) => void;
+  deleteVersion: (id: string) => void;
 
   // Screens
   addFrame: (opts?: { name?: string; device?: Device; html?: string }) => void;
@@ -252,6 +329,7 @@ function loadChats(root: string | null): { chats: DesignChat[]; active: DesignCh
                 name: typeof f.name === "string" && f.name ? f.name.slice(0, 60) : frameLabel(i + 1),
                 device: asDevice(f.device),
                 html: typeof f.html === "string" && f.html ? cleanHtml(f.html) : "",
+                width: typeof f.width === "number" && Number.isFinite(f.width) ? clampFrameWidth(f.width) : undefined,
                 rev: 0,
               }));
           } else if (typeof c.html === "string") {
@@ -292,6 +370,88 @@ function loadChats(root: string | null): { chats: DesignChat[]; active: DesignCh
   }
   const active = chats.find((c) => c.id === activeId) ?? chats[0];
   return { chats, active };
+}
+
+/* ── Components, versions & review preference (per project) ── */
+
+const COMPONENTS_KEY = "aide.design.components";
+const VERSIONS_KEY = "aide.design.versions";
+const REVIEW_KEY = "aide.design.reviewEdits";
+const MAX_COMPONENTS = 40;
+const MAX_VERSIONS = 16;
+
+function loadSavedComponents(root: string | null): SavedComponent[] {
+  try {
+    const raw = JSON.parse(localStorage.getItem(adoptLegacy(COMPONENTS_KEY, root)) ?? "[]");
+    if (!Array.isArray(raw)) return [];
+    return raw
+      .filter((c) => c && typeof c.id === "string" && typeof c.html === "string" && c.html)
+      .slice(0, MAX_COMPONENTS)
+      .map((c) => ({ id: String(c.id), name: String(c.name ?? "").slice(0, 60), html: cleanHtml(c.html).slice(0, 200_000) }));
+  } catch {
+    return [];
+  }
+}
+
+function loadVersions(root: string | null): VersionSnap[] {
+  try {
+    const raw = JSON.parse(localStorage.getItem(adoptLegacy(VERSIONS_KEY, root)) ?? "[]");
+    if (!Array.isArray(raw)) return [];
+    return raw
+      .filter((v) => v && typeof v.id === "string" && Array.isArray(v.frames))
+      .slice(0, MAX_VERSIONS)
+      .map((v, vi) => {
+        const frames: Frame[] = v.frames
+          .filter((f: Frame) => f && typeof f.id === "string")
+          .slice(0, MAX_FRAMES)
+          .map((f: Frame, i: number) => ({
+            id: String(f.id),
+            name: typeof f.name === "string" && f.name ? f.name.slice(0, 60) : frameLabel(i + 1),
+            device: asDevice(f.device),
+            html: typeof f.html === "string" && f.html ? cleanHtml(f.html) : "",
+            width: typeof f.width === "number" && Number.isFinite(f.width) ? clampFrameWidth(f.width) : undefined,
+            rev: 0,
+          }));
+        if (frames.length === 0) frames.push(makeFrame({ name: frameLabel(1) }));
+        return {
+          id: String(v.id),
+          label: String(v.label ?? "").slice(0, 80),
+          at: Number(v.at) || Date.now() - vi,
+          frames,
+          activeFrameId: frames.some((f) => f.id === v.activeFrameId) ? String(v.activeFrameId) : frames[0].id,
+        };
+      });
+  } catch {
+    return [];
+  }
+}
+
+function persistComponents(list: SavedComponent[]) {
+  try {
+    localStorage.setItem(keyFor(COMPONENTS_KEY, designRoot), JSON.stringify(list.slice(0, MAX_COMPONENTS)));
+  } catch {
+    /* storage full */
+  }
+}
+
+function persistVersions(list: VersionSnap[]) {
+  try {
+    localStorage.setItem(keyFor(VERSIONS_KEY, designRoot), JSON.stringify(list.slice(0, MAX_VERSIONS)));
+  } catch {
+    try {
+      localStorage.setItem(keyFor(VERSIONS_KEY, designRoot), JSON.stringify(list.slice(0, 4)));
+    } catch {
+      /* storage full */
+    }
+  }
+}
+
+function loadReviewEdits(): boolean {
+  try {
+    return localStorage.getItem(REVIEW_KEY) !== "0";
+  } catch {
+    return true;
+  }
 }
 
 // Design chats belong to the project that is open: own storage keys per project.
@@ -392,6 +552,8 @@ function resetFor(s: DesignState, chat: DesignChat): Partial<DesignState> {
     target: null,
     lastInstruction: "",
     editingId: null,
+    presenting: false,
+    pendingReview: null,
   };
 }
 
@@ -544,6 +706,15 @@ export const useDesign = create<DesignState>((set, get) => ({
   editingId: null,
   focusReq: null,
   lastEdit: null,
+  showGrid: false,
+  showRulers: false,
+  showCols: false,
+  presenting: false,
+  canvasView: "strip",
+  reviewEdits: loadReviewEdits(),
+  pendingReview: null,
+  components: loadSavedComponents(designRoot),
+  versions: loadVersions(designRoot),
   panelWidth: 400,
   messages: initial.active.messages,
   status: "idle",
@@ -786,6 +957,204 @@ export const useDesign = create<DesignState>((set, get) => ({
   },
 
   deleteSelected: () => runOp((h, ids) => deleteElements(h, ids)),
+
+  /* ── Canvas overlays, review, tokens, components, versions ── */
+
+  setShowGrid: (showGrid) => set({ showGrid }),
+  setShowRulers: (showRulers) => set({ showRulers }),
+  setShowCols: (showCols) => set({ showCols }),
+  setPresenting: (presenting) => {
+    if (presenting) set({ presenting, selectedId: null, multi: [], hoverId: null });
+    else set({ presenting });
+  },
+  setCanvasView: (canvasView) => set({ canvasView }),
+  setReviewEdits: (reviewEdits) => {
+    try {
+      localStorage.setItem(REVIEW_KEY, reviewEdits ? "1" : "0");
+    } catch {
+      /* ignore */
+    }
+    set({ reviewEdits });
+  },
+
+  acceptPending: () => {
+    const s = get();
+    const p = s.pendingReview;
+    if (!p) return;
+    // Snapshot the pre-edit design so a bad accept is one click from undo.
+    get().saveVersion(s.lastInstruction ? `AI: ${s.lastInstruction.slice(0, 40)}` : "AI edit");
+    const doneMsg = () => pushMsg(set, { role: "assistant", text: p.text || currentDesignText().done, thinking: p.thinking });
+    if (p.kind === "frames" && p.frames) {
+      const active = p.frames.find((f) => f.id === p.activateId) ?? p.frames[0];
+      persist();
+      set({
+        ...pushHistory(s),
+        frames: p.frames,
+        activeFrameId: active.id,
+        html: active.html,
+        selectedId: null,
+        multi: [],
+        hoverId: null,
+        editingId: null,
+        pendingReview: null,
+        reloadKey: s.reloadKey + 1,
+        ...(p.createdId ? { focusReq: { id: p.createdId, n: (s.focusReq?.n ?? 0) + 1 } } : {}),
+      });
+    } else if (p.kind === "single" && p.html && p.frameId) {
+      set({ pendingReview: null });
+      if (get().activeFrameId !== p.frameId) get().activateFrame(p.frameId);
+      get().commit(p.html, null);
+    } else if (p.kind === "element" && p.html) {
+      set({ pendingReview: null });
+      get().commit(p.html, p.selectId ?? null);
+    } else {
+      set({ pendingReview: null });
+      return;
+    }
+    doneMsg();
+  },
+
+  rejectPending: () => {
+    const p = get().pendingReview;
+    if (!p) return;
+    set({ pendingReview: null });
+    pushMsg(set, { role: "assistant", text: currentDesignText().reviewRejected, thinking: p.thinking });
+  },
+
+  setFrameWidth: (id, width) => {
+    const s = get();
+    const target = s.frames.find((f) => f.id === id);
+    if (!target) return;
+    const next = width === null ? undefined : clampFrameWidth(width);
+    if ((target.width ?? undefined) === next) return;
+    persist();
+    set({
+      ...pushHistory(s),
+      frames: s.frames.map((f) => (f.id === id ? { ...f, width: next } : f)),
+    });
+  },
+
+  moveFrameTo: (id, index) => {
+    const s = get();
+    const from = s.frames.findIndex((f) => f.id === id);
+    if (from < 0) return;
+    const to = Math.min(s.frames.length - 1, Math.max(0, index));
+    if (to === from) return;
+    const frames = [...s.frames];
+    const [moved] = frames.splice(from, 1);
+    frames.splice(to, 0, moved);
+    persist();
+    set({ ...pushHistory(s), frames });
+  },
+
+  setFrameHtmlFromCode: (id, rawHtml) => {
+    const s = get();
+    const target = s.frames.find((f) => f.id === id);
+    if (!target) return false;
+    const clean = cleanHtml(rawHtml);
+    if (clean === target.html) return false;
+    persist();
+    const frames = s.frames.map((f) => (f.id === id ? { ...f, html: clean, rev: f.rev + 1 } : f));
+    set({
+      ...pushHistory(s),
+      frames,
+      ...(s.activeFrameId === id ? { html: clean, reloadKey: s.reloadKey + 1, selectedId: null, multi: [] } : {}),
+    });
+    return true;
+  },
+
+  importHtmlAsFrame: (rawHtml, name) => {
+    const clean = cleanHtml(rawHtml);
+    if (!clean.trim()) return;
+    get().addFrame({ name: (name ?? "Figma").slice(0, 60), device: "desktop", html: clean });
+  },
+
+  applyToken: (kind, from, to) => {
+    const s = get();
+    if (!from || !to || from === to) return;
+    let changed = false;
+    const frames = s.frames.map((f) => {
+      if (!f.html) return f;
+      const html = applyTokenReplace(f.html, kind, from, to);
+      if (html === f.html) return f;
+      changed = true;
+      return { ...f, html, rev: f.rev + 1 };
+    });
+    if (!changed) return;
+    persist();
+    const active = frames.find((f) => f.id === s.activeFrameId) ?? frames[0];
+    set({
+      ...pushHistory(s),
+      frames,
+      html: active.html,
+      selectedId: null,
+      multi: [],
+      reloadKey: s.reloadKey + 1,
+    });
+  },
+
+  saveComponent: (name) => {
+    const s = get();
+    const frag = copyElements(s.html, selectionOf(s));
+    if (!frag) return;
+    const label = name.trim().slice(0, 60) || guessTitle(s.html) || currentDesignText().components;
+    const list = [{ id: crypto.randomUUID(), name: label, html: frag.slice(0, 200_000) }, ...s.components].slice(0, MAX_COMPONENTS);
+    set({ components: list });
+    persistComponents(list);
+  },
+
+  insertComponent: (id) => {
+    const comp = get().components.find((c) => c.id === id);
+    if (!comp) return;
+    runOp((h) => insertFragment(h, comp.html, insertTarget(h, get().selectedId)));
+  },
+
+  deleteComponent: (id) => {
+    const list = get().components.filter((c) => c.id !== id);
+    set({ components: list });
+    persistComponents(list);
+  },
+
+  saveVersion: (label) => {
+    const s = get();
+    const version: VersionSnap = {
+      id: crypto.randomUUID(),
+      label: (label ?? "").trim().slice(0, 80) || new Date().toLocaleString(),
+      at: Date.now(),
+      frames: s.frames,
+      activeFrameId: s.activeFrameId,
+    };
+    const list = [version, ...s.versions].slice(0, MAX_VERSIONS);
+    set({ versions: list });
+    persistVersions(list);
+  },
+
+  restoreVersion: (id) => {
+    const s = get();
+    const v = s.versions.find((x) => x.id === id);
+    if (!v) return;
+    const frames = v.frames.map((f) => ({ ...f, rev: (s.frames.find((x) => x.id === f.id)?.rev ?? 0) + 1 }));
+    const active = frames.find((f) => f.id === v.activeFrameId) ?? frames[0];
+    persist();
+    set({
+      ...pushHistory(s),
+      frames,
+      activeFrameId: active.id,
+      html: active.html,
+      selectedId: null,
+      multi: [],
+      hoverId: null,
+      editingId: null,
+      reloadKey: s.reloadKey + 1,
+      focusReq: { id: active.id, n: (s.focusReq?.n ?? 0) + 1 },
+    });
+  },
+
+  deleteVersion: (id) => {
+    const list = get().versions.filter((v) => v.id !== id);
+    set({ versions: list });
+    persistVersions(list);
+  },
 
   /* ── Screens ── */
 
@@ -1538,6 +1907,60 @@ function failRequest(requestId: string, message: string) {
   });
 }
 
+interface ProposedFrames {
+  frames: Frame[];
+  activateId: string | null;
+  createdId: string | null;
+  touched: number;
+}
+
+/** Computes the frames `applyFrameBlocks` would produce, without touching state (for review). */
+function computeApplyBlocks(blocks: ReturnType<typeof parseFrameBlocks>): ProposedFrames {
+  const s = useDesign.getState();
+  let frames = s.frames.map((f) => ({ ...f }));
+  let activate: string | null = null;
+  let created: string | null = null;
+  let touched = 0;
+  for (const b of blocks) {
+    const html = cleanHtml(b.html);
+    if (!html.trim()) continue;
+    const name = b.name || frameLabel(frames.length + 1);
+    let idx = frames.findIndex((f) => f.name.toLowerCase() === name.toLowerCase());
+    if (idx < 0) idx = frames.findIndex((f) => !f.html.trim());
+    if (idx >= 0) {
+      const f = frames[idx];
+      frames[idx] = { ...f, name, html, device: b.device ?? f.device, rev: f.rev + 1 };
+      activate ??= f.id;
+      if (!f.html.trim()) created ??= f.id;
+    } else if (frames.length < MAX_FRAMES) {
+      const nf = makeFrame({ name, html, device: b.device ?? activeFrame(s).device });
+      frames = [...frames, nf];
+      activate ??= nf.id;
+      created ??= nf.id;
+    } else continue;
+    touched++;
+  }
+  return { frames, activateId: activate, createdId: created, touched };
+}
+
+/** Computes the frames `upsertGeneratedFrame` would produce, without touching state (for review). */
+function computeUpsertFrame(name: string, device: Device, html: string, afterId: string | null): ProposedFrames {
+  const s = useDesign.getState();
+  const existing = s.frames.find((f) => f.name.toLowerCase() === name.toLowerCase());
+  let frames: Frame[];
+  let id: string;
+  if (existing) {
+    id = existing.id;
+    frames = s.frames.map((f) => (f.id === id ? { ...f, name, html, device, rev: f.rev + 1 } : f));
+  } else {
+    const nf = makeFrame({ name, device, html });
+    id = nf.id;
+    const i = s.frames.findIndex((f) => f.id === (afterId ?? s.activeFrameId));
+    frames = [...s.frames.slice(0, i + 1), nf, ...s.frames.slice(i + 1)];
+  }
+  return { frames, activateId: id, createdId: id, touched: 1 };
+}
+
 /** Merges screens from a reply: same name replaces, new names are added (a blank screen is reused first). */
 function applyFrameBlocks(blocks: ReturnType<typeof parseFrameBlocks>): number {
   const s = useDesign.getState();
@@ -1623,12 +2046,37 @@ function finishRequestInner(requestId: string) {
       say(T.emptyReply, true);
       return;
     }
+    if (useDesign.getState().reviewEdits && res.html !== s.html) {
+      useDesign.setState({
+        pendingReview: { kind: "element", html: res.html, selectId: res.newId, frameId: s.activeFrameId, text: reply.text || T.done, thinking },
+      });
+      return;
+    }
     useDesign.getState().commit(res.html, res.newId);
     say(reply.text || T.done);
     return;
   }
   const blocks = parseFrameBlocks(fragment);
   if (blocks.length > 0) {
+    if (useDesign.getState().reviewEdits) {
+      const proposed = computeApplyBlocks(blocks);
+      useDesign.setState({ target: null });
+      if (proposed.touched === 0) {
+        say(T.emptyReply, true);
+        return;
+      }
+      useDesign.setState({
+        pendingReview: {
+          kind: "frames",
+          frames: proposed.frames,
+          activateId: proposed.activateId ?? undefined,
+          createdId: proposed.createdId,
+          text: reply.text || (proposed.touched === 1 ? T.done : T.doneScreens.replace("{n}", String(proposed.touched))),
+          thinking,
+        },
+      });
+      return;
+    }
     const n = applyFrameBlocks(blocks);
     useDesign.setState({ target: null });
     if (n === 0) say(T.emptyReply, true);
@@ -1640,13 +2088,30 @@ function finishRequestInner(requestId: string) {
   const current = activeFrame(s);
   if (wasForceNew && current.html.trim()) {
     const name = screenNameFor(s.lastInstruction, isRuLike(currentLang())) || frameLabel(s.frames.length + 1);
-    upsertGeneratedFrame(name, current.device, cleanHtml(fragment), s.activeFrameId);
+    const clean = cleanHtml(fragment);
+    if (useDesign.getState().reviewEdits) {
+      const proposed = computeUpsertFrame(name, current.device, clean, s.activeFrameId);
+      useDesign.setState({ target: null });
+      useDesign.setState({
+        pendingReview: { kind: "frames", frames: proposed.frames, activateId: proposed.activateId ?? undefined, createdId: proposed.createdId, text: reply.text || T.done, thinking },
+      });
+      return;
+    }
+    upsertGeneratedFrame(name, current.device, clean, s.activeFrameId);
     useDesign.setState({ target: null });
     say(reply.text || T.done);
     return;
   }
   // A single, unwrapped screen replaces the active one.
-  useDesign.getState().commit(cleanHtml(fragment), null);
+  const cleanSingle = cleanHtml(fragment);
+  if (useDesign.getState().reviewEdits && cleanSingle !== current.html) {
+    useDesign.setState({ target: null });
+    useDesign.setState({
+      pendingReview: { kind: "single", frameId: current.id, html: cleanSingle, text: reply.text || T.done, thinking },
+    });
+    return;
+  }
+  useDesign.getState().commit(cleanSingle, null);
   useDesign.setState({ target: null });
   say(reply.text || T.done);
 }
@@ -1696,7 +2161,15 @@ function switchDesignProject(root: string | null) {
   saveChatsNow(); // still writes under the old designRoot
   designRoot = root;
   const next = loadChats(root);
-  useDesign.setState((s) => ({ ...resetFor(s, next.active), chats: next.chats, chatId: next.active.id, status: "idle", requestId: null }));
+  useDesign.setState((s) => ({
+    ...resetFor(s, next.active),
+    chats: next.chats,
+    chatId: next.active.id,
+    status: "idle",
+    requestId: null,
+    components: loadSavedComponents(root),
+    versions: loadVersions(root),
+  }));
 }
 
 // The workspace store writes the new root to storage before it announces it, so loadChats sees the right keys.

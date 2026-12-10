@@ -15,7 +15,7 @@
   --bad-bg: #2b1f1d;
   --ok: #7dd3a8;
   --busy: #e8c476;
-  --radius: 26px;
+  --radius: 30px;
 }
 * { box-sizing: border-box; }
 html, body { height: 100%; }
@@ -102,7 +102,7 @@ main[hidden], section[hidden] { display: none; }
 .msg-user { align-items: flex-end; }
 .msg-user .bubble {
   background: var(--user-bg); color: var(--ink);
-  border-radius: 26px;
+  border-radius: 30px;
   padding: 10px 16px;
   max-width: 82%;
   white-space: pre-wrap; overflow-wrap: anywhere;
@@ -122,7 +122,7 @@ main[hidden], section[hidden] { display: none; }
 }
 .msg-error .bubble {
   background: var(--bad-bg); color: var(--bad);
-  border-radius: 26px; padding: 10px 16px;
+  border-radius: 30px; padding: 10px 16px;
   white-space: pre-wrap; overflow-wrap: anywhere;
 }
 .msg-actions {
@@ -130,7 +130,7 @@ main[hidden], section[hidden] { display: none; }
   margin: 2px 0 4px; padding: 0;
 }
 .msg-actions button {
-  width: 40px; height: 40px; border-radius: 12px; padding: 0;
+  width: 40px; height: 40px; border-radius: 16px; padding: 0;
   border: 0; background: transparent; color: var(--dim-2);
   display: inline-flex; align-items: center; justify-content: center;
 }
@@ -140,7 +140,7 @@ main[hidden], section[hidden] { display: none; }
 .tool {
   width: 100%; max-width: 768px; margin: 0 auto 22px;
   background: var(--panel); color: var(--dim);
-  border: 1px solid var(--line); border-radius: 16px;
+  border: 1px solid var(--line); border-radius: 20px;
   padding: 10px 14px; font-size: 13.5px;
   white-space: pre-wrap; overflow-wrap: anywhere;
 }
@@ -224,20 +224,20 @@ main[hidden], section[hidden] { display: none; }
 #list button {
   text-align: left; min-height: 48px; padding: 10px 14px;
   background: transparent; color: var(--ink);
-  border: 0; border-radius: 12px; font-size: 15px;
+  border: 0; border-radius: 16px; font-size: 15px;
   overflow-wrap: anywhere;
 }
 #list button:active { background: var(--panel); }
 #view {
   flex: 1; min-height: 0; overflow: auto; margin: 0;
-  background: var(--panel); border: 1px solid var(--line); border-radius: 16px;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 20px;
   padding: 14px; font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere;
 }
 
 /* ---------- Терминал ---------- */
 #out {
   flex: 1; min-height: 0; overflow: auto; margin: 0 0 10px;
-  background: var(--panel); border: 1px solid var(--line); border-radius: 16px;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 20px;
   padding: 14px; font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere;
 }
 .term-form { display: flex; gap: 8px; flex: none; padding-bottom: calc(4px + env(safe-area-inset-bottom, 0px)); }
@@ -274,7 +274,7 @@ section#files, section#term {
 .drawer-head { display: flex; align-items: center; justify-content: space-between; padding: 10px 12px 8px 16px; }
 .drawer-title { font-size: 17px; font-weight: 600; }
 .icon-btn.small { width: 36px; height: 36px; }
-.drawer-scroll { overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; padding: 0 12px 24px; }
+.drawer-scroll { overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; padding: 0 12px 24px; scrollbar-width: thin; scrollbar-color: var(--panel-2) transparent; }
 
 nav.seg { display: flex; flex-wrap: wrap; gap: 4px; padding: 0 0 6px; }
 nav.seg button {
@@ -294,12 +294,12 @@ nav.seg button:focus-visible { outline: 2px solid var(--ink); outline-offset: 1p
 
 .list { display: flex; flex-direction: column; gap: 2px; margin-top: 4px; }
 .list .muted { margin: 4px 2px; color: var(--dim-2); font-size: 13px; }
-.item { display: flex; align-items: center; gap: 2px; border-radius: 12px; }
+.item { display: flex; align-items: center; gap: 2px; border-radius: 18px; }
 .item.on { background: var(--panel-2); }
 .item-main {
   flex: 1; min-width: 0; min-height: 44px; padding: 8px 10px;
   display: flex; flex-direction: column; gap: 2px; text-align: left;
-  background: transparent; border: 0; border-radius: 12px; color: var(--ink);
+  background: transparent; border: 0; border-radius: 18px; color: var(--ink);
 }
 .item-main:hover { background: var(--panel-hover); }
 .item-main:focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; }
@@ -309,7 +309,7 @@ nav.seg button:focus-visible { outline: 2px solid var(--ink); outline-offset: 1p
 .item-x {
   flex: none; width: 40px; height: 44px; padding: 0;
   display: inline-flex; align-items: center; justify-content: center;
-  background: transparent; border: 0; border-radius: 12px; color: var(--dim-2);
+  background: transparent; border: 0; border-radius: 18px; color: var(--dim-2);
 }
 .item-x:hover { background: var(--panel-hover); color: var(--bad); }
 .item-x:focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; }
@@ -322,7 +322,7 @@ nav.seg button:focus-visible { outline: 2px solid var(--ink); outline-offset: 1p
 .chip.on:hover { color: #000; }
 .chip:focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; }
 
-.row-btn { width: 100%; min-height: 44px; margin-top: 10px; padding: 0 14px; text-align: left; border-radius: 12px; border: 1px solid var(--line); background: transparent; color: var(--ink); font-size: 14px; }
+.row-btn { width: 100%; min-height: 44px; margin-top: 10px; padding: 0 14px; text-align: left; border-radius: 18px; border: 1px solid var(--line); background: transparent; color: var(--ink); font-size: 14px; }
 .row-btn:hover { background: var(--panel-2); }
 .row-btn.danger { color: var(--bad); border-color: var(--bad-bg); }
 body.locked { overflow: hidden; }

@@ -105,6 +105,17 @@ export interface AgentRequest {
   compact?: boolean;
   /** A helper's own working copy (git worktree made by worktree_create); its tools work there only. */
   workDir?: string;
+  /** Backup models tried in order when the primary provider is rate-limited/overloaded. Keys stay server-side. */
+  fallbacks?: FallbackCandidate[];
+  /** Token budget for this run (input+output). 0/undefined = no limit. */
+  maxTokenBudget?: number;
+}
+
+export interface FallbackCandidate {
+  providerId: string;
+  kind: ProviderKind;
+  baseUrl: string;
+  model: string;
 }
 
 export interface AiToolEvent {
@@ -120,6 +131,8 @@ export interface AiPermissionEvent {
   request_id: string;
   tool: string;
   args: string;
+  /** Unified-diff preview of the change being approved, when the backend computed one. */
+  preview?: string | null;
 }
 
 export interface QuestionOption {

@@ -183,6 +183,12 @@ pub fn background_list(state: State<BackgroundTasks>) -> Vec<TaskInfo> {
     state.list()
 }
 
+/// Вывод команды для вотчера в интерфейсе (тот же текст, что читает агент).
+#[tauri::command]
+pub fn background_read(state: State<BackgroundTasks>, id: u32) -> Result<String, String> {
+    state.read(id)
+}
+
 #[tauri::command(async)]
 pub fn background_stop(app: AppHandle, id: u32) -> Result<(), String> {
     app.state::<BackgroundTasks>().stop(id)?;

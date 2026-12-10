@@ -1,12 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Markdown } from "@/ui/Markdown";
-import { ArrowUp, Brain, ChevronDown, CircleAlert, Globe, Layers, Moon, Plus, RefreshCw, SlidersHorizontal, Smartphone, Square, Trash2, Wand2, X, type LucideIcon } from "lucide-react";
+import { ArrowUp, Brain, ChevronDown, CircleAlert, Globe, History, Layers, Moon, Palette, Plus, RefreshCw, SlidersHorizontal, Smartphone, Square, Trash2, Wand2, X, type LucideIcon } from "lucide-react";
 import { Select } from "@/ui/Select";
 import { ChatSessionButtons, type ChatItem } from "@/ui/ChatHistory";
 import { useAi } from "@/stores/ai";
 import { buildLayers, guessTitle } from "@/features/design/dom";
+import { HistoryTab } from "@/features/design/HistoryTab";
 import { LayersTab } from "@/features/design/LayersTab";
 import { PropertiesTab } from "@/features/design/PropertiesTab";
+import { ThemeTab } from "@/features/design/ThemeTab";
 import { splitReply } from "@/features/design/reply";
 import { useDesign } from "@/features/design/store";
 import { useDesignText } from "@/features/design/strings";
@@ -32,7 +34,7 @@ export function DesignPanel() {
   );
 
   // Secondary views are compact icon tabs so the title row never wraps.
-  const iconTab = (id: "layers" | "props", label: string, Icon: LucideIcon) => (
+  const iconTab = (id: "layers" | "props" | "history" | "theme", label: string, Icon: LucideIcon) => (
     <button
       role="tab"
       aria-selected={leftTab === id}
@@ -54,12 +56,24 @@ export function DesignPanel() {
         {textTab("ai", T.refineWithAi)}
         {iconTab("layers", T.layers, Layers)}
         {iconTab("props", T.properties, SlidersHorizontal)}
+        {iconTab("theme", T.themeTab, Palette)}
+        {iconTab("history", T.historyTab, History)}
         <div className="ml-auto flex shrink-0 items-center">
           <SessionButtons />
         </div>
       </div>
       <div className="min-h-0 flex-1">
-        {leftTab === "ai" ? <AiTab /> : leftTab === "layers" ? <LayersTab /> : <PropertiesTab />}
+        {leftTab === "ai" ? (
+          <AiTab />
+        ) : leftTab === "layers" ? (
+          <LayersTab />
+        ) : leftTab === "theme" ? (
+          <ThemeTab />
+        ) : leftTab === "history" ? (
+          <HistoryTab />
+        ) : (
+          <PropertiesTab />
+        )}
       </div>
     </aside>
   );

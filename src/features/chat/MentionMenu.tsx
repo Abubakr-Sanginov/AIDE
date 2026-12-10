@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { FileText, Folder } from "lucide-react";
+import { Braces, FileText, Folder } from "lucide-react";
 import { fs } from "@/api/fs";
 import { SKIPPED_DIRS, type ProjectEntry } from "@/lib/mentions";
 import { joinPath } from "@/lib/fsUtils";
@@ -46,7 +46,7 @@ export function MentionMenu({ rows, index, onPick, onHover }: { rows: ProjectEnt
           onMouseEnter={() => onHover(i)}
           className={"flex w-full items-center gap-2 rounded-xl px-3 py-1.5 text-left text-[13px] " + (i === index ? "bg-white/[0.09] text-ink-50" : "text-ink-200")}
         >
-          {row.isDir ? <Folder size={13} className="shrink-0" /> : <FileText size={13} className="shrink-0" />}
+          {row.symbol ? <Braces size={13} className="shrink-0 text-brand-300" /> : row.isDir ? <Folder size={13} className="shrink-0" /> : <FileText size={13} className="shrink-0" />}
           <span className="min-w-0 truncate font-mono">{row.path}</span>
         </button>
       ))}

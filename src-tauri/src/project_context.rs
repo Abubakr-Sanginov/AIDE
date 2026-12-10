@@ -32,6 +32,55 @@ pub fn memory_set(app: AppHandle, text: String) -> Result<(), String> {
     fs::write(memory_path(&app)?, text).map_err(|e| e.to_string())
 }
 
+/// Проектная память агента: `.aide/memory.md` в корне открытой папки.
+pub(crate) const PROJECT_MEMORY_REL: &str = ".aide/memory.md";
+
+/// Дописывает новые строки (дословные дубли отбрасываются), старые при переполнении сбрасываются с начала.
+fn append_lines(existing: &str, text: &str, cap: usize) -> String {
+    let mut lines: Vec<String> = existing.lines().map(|l| l.to_string()).collect();
+    let seen: std::collections::HashSet<String> = lines.iter().map(|l| l.trim().to_string()).collect();
+    let mut fresh: Vec<String> = Vec::new();
+    for line in text.lines() {
+        let t = line.trim();
+        if t.is_empty() || seen.contains(t) {
+            continue;
+        }
+        fresh.push(line.trim_end().to_string());
+    }
+    lines.extend(fresh);
+    let mut joined = lines.join("\n");
+    while joined.chars().count() > cap && !lines.is_empty() {
+        lines.remove(0);
+        joined = lines.join("\n");
+    }
+    if !joined.is_empty() {
+        joined.push('\n');
+    }
+    joined
+}
+
+/// Дописывает факт в личную память пользователя (данные приложения). Возвращает итоговый текст.
+pub(crate) fn memory_append(app: &AppHandle, text: &str) -> Result<String, String> {
+    let path = memory_path(app)?;
+    let existing = memory_get(app.clone());
+    let merged = append_lines(&existing, text, MAX_MEMORY_CHARS);
+    fs::write(&path, &merged).map_err(|e| e.to_string())?;
+    Ok(merged)
+}
+
+/// Дописывает факт в проектную память (`.aide/memory.md` внутри рабочей области). Возвращает итоговый текст.
+pub(crate) fn project_memory_append(root: &std::path::Path, text: &str) -> Result<String, String> {
+    let path = crate::fs_commands::resolve_new(root, PROJECT_MEMORY_REL)
+        .or_else(|_| Ok::<std::path::PathBuf, String>(root.join(PROJECT_MEMORY_REL)))?;
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    }
+    let existing = fs::read_to_string(&path).unwrap_or_default();
+    let merged = append_lines(&existing, text, MAX_MEMORY_CHARS);
+    fs::write(&path, &merged).map_err(|e| e.to_string())?;
+    Ok(merged)
+}
+
 /// Обрезает текст до лимита по границе строки и говорит, что он сокращён.
 pub(crate) fn cut_with_note(text: &str, limit: usize, what: &str) -> String {
     if text.chars().count() <= limit {
@@ -77,6 +126,13 @@ fn extra_prompt_limited(app: &AppHandle, memory_limit: usize, rules_limit: usize
                 rules.push((name, text));
             }
         }
+        if let Ok(p) = crate::fs_commands::resolve_existing(&root, PROJECT_MEMORY_REL) {
+            if let Ok(text) = fs::read_to_string(&p) {
+                if !text.trim().is_empty() {
+                    rules.push((".aide/memory.md (память проекта)", text));
+                }
+            }
+        }
     }
     build_extra(&memory, &rules, memory_limit, rules_limit)
 }
@@ -100,6 +156,13 @@ pub fn sent_parts(app: &AppHandle, compact: bool) -> Vec<(String, String)> {
             let Ok(text) = fs::read_to_string(&p) else { continue };
             if !text.trim().is_empty() {
                 out.push((name.to_string(), cut_with_note(&text, rules_limit, "правила")));
+            }
+        }
+        if let Ok(p) = crate::fs_commands::resolve_existing(&root, PROJECT_MEMORY_REL) {
+            if let Ok(text) = fs::read_to_string(&p) {
+                if !text.trim().is_empty() {
+                    out.push((".aide/memory.md (память проекта)".to_string(), cut_with_note(&text, rules_limit, "правила")));
+                }
             }
         }
     }

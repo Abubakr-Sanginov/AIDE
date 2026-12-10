@@ -31,6 +31,7 @@ import {
   type ProviderConfig,
   type Attachment,
   type TokenUsage,
+  type FallbackCandidate,
 } from "@/api/ai";
 import { useTabs } from "@/stores/tabs";
 import { currentRoot, keyFor, projectScope, sameRoot } from "@/lib/workspaceKey";
@@ -158,10 +159,22 @@ export interface ChatMessage {
   summary?: boolean;
   /** How many messages this summary replaced. */
   compactOf?: number;
+  /** Appended by the opt-in auto-critic after an agent task (not a model chat answer). */
+  critic?: boolean;
 }
 
 /** Cap for the transcript sent to the model when compacting: the summary must not cost more than it saves. */
 const MAX_COMPACT_CHARS = 60_000;
+
+/** Auto-compact before sending when the visible history grows past this many characters (~45k tokens). */
+const AUTO_COMPACT_CHARS = 180_000;
+
+/** Tool names whose execution counts as "the agent changed files" for the opt-in critic pass. */
+const CRITIC_WRITE_TOOLS = new Set([
+  "write_file", "create_file", "delete_file", "apply_edit", "apply_patch", "apply_edits", "create_dir",
+  "move_file", "lsp_format", "lsp_rename", "git_commit",
+]);
+const criticReviewed = new Set<string>();
 
 // The model only sees the messages from the last compaction summary on (see historyFor).
 export { historyFor };
@@ -180,6 +193,12 @@ interface AiState {
   /** Self-check after the agent's edits (typecheck, lint, tests). */
   autoCheck: boolean;
   setAutoCheck: (on: boolean) => void;
+  /** Per-run token budget for agent tasks (0 = off). Set with /budget. */
+  tokenBudget: number;
+  setTokenBudget: (n: number) => void;
+  /** After an agent task that changed files, ask the model to review its own diff (one extra short call). */
+  autoCritic: boolean;
+  setAutoCritic: (on: boolean) => void;
   /** Local models: shorter instructions and fewer tools for the agent, so small models cope. Default on. */
   localCompact: boolean;
   setLocalCompact: (on: boolean) => void;
@@ -232,6 +251,23 @@ interface AiState {
   done: (requestId: string, iterations?: number, usage?: TokenUsage) => void;
   fail: (requestId: string, message: string) => void;
   toolEvent: (requestId: string, event: ToolEvent) => void;
+}
+
+/** Backup candidates for the agent loop: another model of the same provider, then providers with a known model list. */
+function buildFallbacks(
+  s: Pick<AiState, "providers" | "models" | "model" | "mode">,
+  cfg: ProviderConfig,
+): FallbackCandidate[] | undefined {
+  if (s.mode !== "agent" && s.mode !== "plan") return undefined;
+  const out: FallbackCandidate[] = [];
+  const alt = s.models.find((m) => m !== s.model);
+  if (alt) out.push({ providerId: cfg.id, kind: cfg.kind, baseUrl: cfg.baseUrl, model: alt });
+  for (const p of s.providers) {
+    if (out.length >= 3) break;
+    if (p.id === cfg.id || p.kind === "qoder" || !p.models?.length) continue;
+    out.push({ providerId: p.id, kind: p.kind, baseUrl: p.baseUrl, model: p.models[0] });
+  }
+  return out.length > 0 ? out : undefined;
 }
 
 /** Why a message cannot be sent right now (an error text for the chat), or null when it can. */
@@ -313,6 +349,8 @@ export const useAi = create<AiState>((set, get) => ({
   permissionMode:
     (localStorage.getItem("aide.permissionMode") as PermissionMode) || "auto",
   autoCheck: localStorage.getItem("aide.autoCheck") !== "0",
+  tokenBudget: Math.max(0, Number(localStorage.getItem("aide.tokenBudget") ?? 0) || 0),
+  autoCritic: localStorage.getItem("aide.autoCritic") === "1",
   localCompact: localStorage.getItem("aide.localCompact") !== "0",
   messages: loadMessages(),
   attachments: [],
@@ -383,6 +421,15 @@ export const useAi = create<AiState>((set, get) => ({
   setAutoCheck: (autoCheck) => {
     localStorage.setItem("aide.autoCheck", autoCheck ? "1" : "0");
     set({ autoCheck });
+  },
+  setTokenBudget: (tokenBudget) => {
+    const n = Math.max(0, Math.floor(tokenBudget) || 0);
+    localStorage.setItem("aide.tokenBudget", String(n));
+    set({ tokenBudget: n });
+  },
+  setAutoCritic: (autoCritic) => {
+    localStorage.setItem("aide.autoCritic", autoCritic ? "1" : "0");
+    set({ autoCritic });
   },
   setPermissionMode: (permissionMode) => {
     localStorage.setItem("aide.permissionMode", permissionMode);
@@ -599,13 +646,26 @@ export const useAi = create<AiState>((set, get) => ({
   },
 
   send: async (text) => {
-    const s = get();
+    let s = get();
     const trimmed = text.trim();
     if (!trimmed || s.streaming) return;
     const blocker = sendBlocker(s);
     if (blocker) {
       set({ error: blocker });
       return;
+    }
+    // Auto-compact: fold a long history before it overflows the model window.
+    if (!s.compacting && s.messages.length >= 6) {
+      const chars = historyFor(s.messages).reduce((n, m) => n + (m.content?.length ?? 0) + (m.thinking?.length ?? 0), 0);
+      if (chars > AUTO_COMPACT_CHARS) {
+        await get().compact();
+        const deadline = Date.now() + 120_000;
+        while (get().compacting && Date.now() < deadline) {
+          await new Promise((r) => setTimeout(r, 250));
+        }
+        s = get();
+        if (s.streaming) return;
+      }
     }
     const cfg = s.provider();
     const requestId = crypto.randomUUID();
@@ -665,6 +725,8 @@ export const useAi = create<AiState>((set, get) => ({
           history,
           permissionMode: s.permissionMode,
           autoCheck: s.autoCheck,
+          maxTokenBudget: s.tokenBudget > 0 ? s.tokenBudget : undefined,
+          fallbacks: buildFallbacks(s, cfg),
           compact: isLocalProvider(cfg.id) ? s.localCompact : undefined,
           attachments: atts,
           context,
@@ -855,6 +917,38 @@ export const useAi = create<AiState>((set, get) => ({
     if (wasCompacting) {
       agentNotice("done", t("chat.compacted", { n: String(last?.compactOf ?? 0) }));
       return;
+    }
+    // Opt-in critic: one short review call after an agent task that changed files.
+    if (get().autoCritic && get().mode === "agent" && last && !last.error && !criticReviewed.has(requestId)) {
+      const written = (last.tools ?? []).filter((tool) => CRITIC_WRITE_TOOLS.has(tool.tool) && tool.status === "ok");
+      if (written.length > 0 && (last.content ?? "").trim()) {
+        criticReviewed.add(requestId);
+        const instruction = [...get().messages].reverse().find((m) => m.role === "user")?.content ?? "";
+        const toolsText = written.map((tool) => `- ${tool.tool}: ${tool.args.slice(0, 300)}`).join("\n").slice(0, 4000);
+        const answerText = last.content ?? "";
+        void (async () => {
+          try {
+            const { askModel } = await import("@/api/oneShot");
+            const reply = await askModel(
+              "You are a strict code reviewer. You are given a task, the list of editing tools the agent ran, and its final answer. Reply in the user's language, briefly: either that everything matches the task, or a short list of concrete problems (what is missing, wrong or risky). Do not invent file contents you were not given.",
+              `Task: ${instruction.slice(0, 2000)}\n\nEditing tools:\n${toolsText}\n\nFinal answer:\n${answerText.slice(0, 6000)}`,
+            );
+            if (reply && reply.trim()) {
+              const ruLang = (localStorage.getItem("aide.lang") ?? "").startsWith("ru");
+              const msg: ChatMessage = {
+                id: crypto.randomUUID(),
+                role: "assistant",
+                content: `${ruLang ? "**Автопроверка-ревью:**" : "**Auto-review:**"} ${reply.trim().slice(0, 3000)}`,
+                critic: true,
+              };
+              set((s2) => ({ messages: [...s2.messages, msg] }));
+              persistMessages(get().messages);
+            }
+          } catch {
+            /* critic is best-effort */
+          }
+        })();
+      }
     }
     const snippet = (last?.content ?? "").replace(/\s+/g, " ").trim().slice(0, 140);
     agentNotice(

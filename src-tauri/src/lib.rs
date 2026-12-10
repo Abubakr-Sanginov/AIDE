@@ -37,6 +37,8 @@ mod websearch;
 mod worktree;
 mod local_models;
 mod code_index;
+mod secret_guard;
+mod patch;
 
 use std::{fs, path::PathBuf, sync::Mutex};
 
@@ -615,6 +617,7 @@ pub fn run() {
             remote::remote_set_access,
             remote::remote_push_state,
             background::background_list,
+            background::background_read,
             background::background_stop,
             worktree::worktree_create,
             websearch::search_key_save,

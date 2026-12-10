@@ -29,6 +29,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { Select } from "@/ui/Select";
+import { contrastRatio, extractColors, normalizeColor } from "@/features/design/designTools";
 import { isLeafElement } from "@/features/design/dom";
 import { liveEl, readTranslate } from "@/features/design/live";
 import { useDesign } from "@/features/design/store";
@@ -152,8 +153,32 @@ function readInfo(id: string | null): Info | null {
 
 /* ── Tab ───────────────────────────────────────────────────── */
 
+const RECENT_COLORS_KEY = "aide.design.recentColors";
+
+function readRecentColors(): string[] {
+  try {
+    const raw = JSON.parse(localStorage.getItem(RECENT_COLORS_KEY) ?? "[]");
+    return Array.isArray(raw) ? raw.filter((c) => typeof c === "string").slice(0, 12) : [];
+  } catch {
+    return [];
+  }
+}
+
+function pushRecentColor(hex: string) {
+  const norm = normalizeColor(hex);
+  if (!norm) return;
+  try {
+    const list = [norm, ...readRecentColors().filter((c) => c !== norm)].slice(0, 12);
+    localStorage.setItem(RECENT_COLORS_KEY, JSON.stringify(list));
+  } catch {
+    /* ignore */
+  }
+}
+
 export function PropertiesTab() {
   const T = useDesignText();
+  const htmlNow = useDesign((s) => s.html);
+  const docColors = useMemo(() => extractColors(htmlNow).slice(0, 10).map((c) => c.value), [htmlNow]);
   const selectedId = useDesign((s) => s.selectedId);
   const multi = useDesign((s) => s.multi);
   const styleRev = useDesign((s) => s.styleRev);
@@ -261,7 +286,7 @@ export function PropertiesTab() {
           <Toggle icon={Underline} label={T.underline} on={info.underline} onClick={() => set({ "text-decoration": info.underline ? "none" : "underline" })} />
         </div>
         <Field label={T.textColor}>
-          <ColorField value={info.color} onChange={(v) => set({ color: v })} />
+          <ColorField value={info.color} onChange={(v) => set({ color: v })} swatches={docColors} contrastWith={info.bg ?? "#ffffff"} />
         </Field>
       </Section>
 
@@ -281,10 +306,10 @@ export function PropertiesTab() {
           <>
             <Grid>
               <Field label={T.gradientFrom}>
-                <ColorField value={info.gradient.from} onChange={(v) => set({ "background-image": `linear-gradient(${info.gradient && info.gradient !== "custom" ? info.gradient.angle : 135}deg, ${v}, ${info.gradient && info.gradient !== "custom" ? info.gradient.to : "#8b5cf6"})` })} />
+                <ColorField value={info.gradient.from} swatches={docColors} onChange={(v) => set({ "background-image": `linear-gradient(${info.gradient && info.gradient !== "custom" ? info.gradient.angle : 135}deg, ${v}, ${info.gradient && info.gradient !== "custom" ? info.gradient.to : "#8b5cf6"})` })} />
               </Field>
               <Field label={T.gradientTo}>
-                <ColorField value={info.gradient.to} onChange={(v) => set({ "background-image": `linear-gradient(${info.gradient && info.gradient !== "custom" ? info.gradient.angle : 135}deg, ${info.gradient && info.gradient !== "custom" ? info.gradient.from : "#6366f1"}, ${v})` })} />
+                <ColorField value={info.gradient.to} swatches={docColors} onChange={(v) => set({ "background-image": `linear-gradient(${info.gradient && info.gradient !== "custom" ? info.gradient.angle : 135}deg, ${info.gradient && info.gradient !== "custom" ? info.gradient.from : "#6366f1"}, ${v})` })} />
               </Field>
             </Grid>
             <Field label={T.gradientAngle}>
@@ -305,6 +330,8 @@ export function PropertiesTab() {
                 onChange={(v) => set({ "background-color": v })}
                 onClear={() => set({ "background-color": "transparent" })}
                 clearLabel={T.clear}
+                swatches={docColors}
+                contrastWith={info.color}
               />
             </Field>
           )
@@ -322,7 +349,7 @@ export function PropertiesTab() {
             />
           </Field>
           <Field label={T.borderColor}>
-            <ColorField value={info.borderColor} onChange={(v) => set({ "border-color": v, "border-style": "solid", "border-width": info.borderWidth > 0 ? `${info.borderWidth}px` : "1px" })} />
+            <ColorField value={info.borderColor} swatches={docColors} onChange={(v) => set({ "border-color": v, "border-style": "solid", "border-width": info.borderWidth > 0 ? `${info.borderWidth}px` : "1px" })} />
           </Field>
           <Field label={T.radius}>
             <NumberField value={info.radius} min={0} max={999} onChange={(v) => set({ "border-radius": `${v}px` })} />
@@ -591,25 +618,67 @@ function ColorField({
   onChange,
   onClear,
   clearLabel,
+  swatches,
+  contrastWith,
 }: {
   value: string | null;
   onChange: (hex: string) => void;
   onClear?: () => void;
   clearLabel?: string;
+  /** Document colors offered as one-click swatches. */
+  swatches?: string[];
+  /** Color this one is compared against for the WCAG contrast badge. */
+  contrastWith?: string | null;
 }) {
+  const T = useDesignText();
+  const [recent, setRecent] = useState<string[]>(() => readRecentColors());
+  const pick = (hex: string) => {
+    normalizeColor(hex) && pushRecentColor(hex);
+    setRecent(readRecentColors());
+    onChange(hex);
+  };
+  const ratio = value && contrastWith ? contrastRatio(value, contrastWith) : null;
+  const allSwatches = [...new Set([...recent, ...(swatches ?? [])])].filter((c) => c !== value).slice(0, 12);
   return (
-    <div className="flex h-9 items-center gap-2 rounded-lg border border-line-strong bg-canvas pl-1.5 pr-2">
-      <label
-        className="relative size-6 shrink-0 cursor-pointer overflow-hidden rounded-md border border-line-strong"
-        style={{ background: value ?? "repeating-conic-gradient(#3d3c39 0% 25%, #1b1a18 0% 50%) 50% / 8px 8px" }}
-      >
-        <input type="color" value={value ?? "#ffffff"} onChange={(e) => onChange(e.target.value)} className="absolute inset-0 size-full cursor-pointer opacity-0" />
-      </label>
-      <span className="min-w-0 flex-1 truncate font-mono text-[12px] text-ink-300">{value ?? "—"}</span>
-      {onClear && value && (
-        <button onClick={onClear} title={clearLabel} aria-label={clearLabel} className="rounded p-0.5 text-ink-500 hover:text-ink-50">
-          <X size={12} />
-        </button>
+    <div>
+      <div className="flex h-9 items-center gap-2 rounded-lg border border-line-strong bg-canvas pl-1.5 pr-2">
+        <label
+          className="relative size-6 shrink-0 cursor-pointer overflow-hidden rounded-md border border-line-strong"
+          style={{ background: value ?? "repeating-conic-gradient(#3d3c39 0% 25%, #1b1a18 0% 50%) 50% / 8px 8px" }}
+        >
+          <input type="color" value={value ?? "#ffffff"} onChange={(e) => pick(e.target.value)} className="absolute inset-0 size-full cursor-pointer opacity-0" />
+        </label>
+        <span className="min-w-0 flex-1 truncate font-mono text-[12px] text-ink-300">{value ?? "—"}</span>
+        {ratio !== null && (
+          <span
+            title={`${T.contrastWith}: ${ratio}:1`}
+            className={
+              "shrink-0 rounded px-1 py-0.5 font-mono text-[10px] leading-none " +
+              (ratio >= 4.5 ? "bg-emerald-400/15 text-emerald-300" : ratio >= 3 ? "bg-amber-400/15 text-amber-300" : "bg-red-400/15 text-red-300")
+            }
+          >
+            {ratio}:1
+          </span>
+        )}
+        {onClear && value && (
+          <button onClick={onClear} title={clearLabel} aria-label={clearLabel} className="rounded p-0.5 text-ink-500 hover:text-ink-50">
+            <X size={12} />
+          </button>
+        )}
+      </div>
+      {allSwatches.length > 0 && (
+        <div className="mt-1.5 flex flex-wrap items-center gap-1">
+          {allSwatches.map((c) => (
+            <button
+              key={c}
+              title={c}
+              aria-label={c}
+              onClick={() => pick(c)}
+              className="size-[18px] shrink-0 rounded border border-line-strong transition-transform hover:scale-110"
+              style={{ background: c }}
+            />
+          ))}
+        </div>
       )}
     </div>
   );

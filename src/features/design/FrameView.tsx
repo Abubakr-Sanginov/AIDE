@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { buildDocument, isLeafElement } from "@/features/design/dom";
 import { liveEl, readTranslate, setLiveDoc } from "@/features/design/live";
-import { DEVICES, useDesign, type Frame } from "@/features/design/store";
+import { clampFrameWidth, DEVICES, frameWidthOf, useDesign, type Frame } from "@/features/design/store";
+import { useDesignText } from "@/features/design/strings";
 
 interface Box {
   x: number;
@@ -69,8 +70,14 @@ export function FrameView({ frame, x, zoom, tool, api }: Props) {
   const [frameH, setFrameH] = useState(DEVICES[frame.device].h);
   const [boxes, setBoxes] = useState<{ sel: Box[]; hov: Box | null }>({ sel: [], hov: null });
   const [renaming, setRenaming] = useState(false);
+  const [guides, setGuides] = useState<{ x: number[]; y: number[] }>({ x: [], y: [] });
+  const [dragW, setDragW] = useState<number | null>(null);
+  const showGrid = useDesign((s) => s.showGrid);
+  const showCols = useDesign((s) => s.showCols);
+  const T = useDesignText();
 
   const dev = DEVICES[frame.device];
+  const effW = dragW ?? frameWidthOf(frame);
   // Reload only for structural changes (frame.rev). Direct edits go to the live document.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const srcDoc = useMemo(() => buildDocument(frame.html, { canvas: true }), [frame.id, frame.rev]);
@@ -91,7 +98,7 @@ export function FrameView({ frame, x, zoom, tool, api }: Props) {
 
   useLayoutEffect(() => {
     remeasure();
-  }, [remeasure, active, selectedId, multi, hoverId, frame.html, frameH, frame.device, styleRev, editingId, docRev]);
+  }, [remeasure, active, selectedId, multi, hoverId, frame.html, frameH, frame.device, frame.width, styleRev, editingId, docRev]);
 
   useEffect(
     () => () => {
@@ -122,7 +129,7 @@ export function FrameView({ frame, x, zoom, tool, api }: Props) {
       if (!isActive()) useDesign.getState().activateFrame(frame.id);
     };
 
-    let drag: { items: { id: string; bx: number; by: number }[]; sx: number; sy: number; moved: boolean } | null = null;
+    let drag: { items: { id: string; bx: number; by: number }[]; sx: number; sy: number; moved: boolean; lastOffX?: number; lastOffY?: number; lastMx?: number } | null = null;
     let editing: { id: string; el: HTMLElement; original: string } | null = null;
 
     const finishEdit = (save: boolean) => {
@@ -173,12 +180,82 @@ export function FrameView({ frame, x, zoom, tool, api }: Props) {
       if (!drag.moved && Math.hypot(dx, dy) < 4) return;
       drag.moved = true;
       const z = useDesign.getState().zoom;
+      let mx = dx / z;
+      let my = dy / z;
+      const guideX: number[] = [];
+      const guideY: number[] = [];
+      if (!e.altKey && drag.items.length > 0) {
+        // Smart guides: snap the primary element's edges/center to every other
+        // element's edges/center (and the frame borders). Alt disables snapping.
+        const SNAP = 6;
+        const rootRect = doc.documentElement.getBoundingClientRect();
+        const dragIds = new Set(drag.items.map((i) => i.id));
+        const candX: number[] = [0, frameWidthOf(useDesign.getState().frames.find((f) => f.id === frame.id) ?? frame)];
+        const candY: number[] = [0];
+        for (const el of Array.from(doc.querySelectorAll("[data-aid]"))) {
+          const aid = el.getAttribute("data-aid");
+          if (!aid || dragIds.has(aid)) continue;
+          const r = el.getBoundingClientRect();
+          if (r.width === 0 || r.height === 0) continue;
+          candX.push(r.left - rootRect.left, r.left + r.width / 2 - rootRect.left, r.right - rootRect.left);
+          candY.push(r.top - rootRect.top, r.top + r.height / 2 - rootRect.top, r.bottom - rootRect.top);
+        }
+        const primary = drag.items[drag.items.length - 1];
+        const primEl = liveEl(primary.id);
+        if (primEl) {
+          const pr = primEl.getBoundingClientRect();
+          // Rects already include the live translate from previous moves;
+          // subtract it to get the pre-drag position, then apply this move.
+          const startL = pr.left - rootRect.left - (drag.lastOffX ?? 0);
+          const startT = pr.top - rootRect.top - (drag.lastOffY ?? 0);
+          let bestX = SNAP;
+          let corrX = 0;
+          for (const c of candX) {
+            for (const edge of [startL + mx, startL + pr.width / 2 + mx, startL + pr.width + mx]) {
+              const d = Math.abs(c - edge);
+              if (d < bestX) {
+                bestX = d;
+                corrX = c - edge;
+                guideX.length = 0;
+                guideX.push(c);
+              }
+            }
+          }
+          let bestY = SNAP;
+          let corrY = 0;
+          for (const c of candY) {
+            for (const edge of [startT + my, startT + pr.height / 2 + my, startT + pr.height + my]) {
+              const d = Math.abs(c - edge);
+              if (d < bestY) {
+                bestY = d;
+                corrY = c - edge;
+                guideY.length = 0;
+                guideY.push(c);
+              }
+            }
+          }
+          if (guideX.length) mx += corrX;
+          if (guideY.length) my += corrY;
+          if (!guideX.length && useDesign.getState().showGrid) {
+            mx = Math.round((primary.bx + mx) / 8) * 8 - primary.bx;
+          }
+          if (!guideY.length && useDesign.getState().showGrid) {
+            my = Math.round((primary.by + my) / 8) * 8 - primary.by;
+          }
+          drag.lastOffX = mx;
+          drag.lastOffY = my;
+        }
+      }
+      setGuides({ x: guideX, y: guideY });
+      drag.lastOffX = mx;
+      drag.lastOffY = my;
       for (const it of drag.items) {
-        liveEl(it.id)?.style.setProperty("translate", `${it.bx + dx / z}px ${it.by + dy / z}px`);
+        liveEl(it.id)?.style.setProperty("translate", `${it.bx + mx}px ${it.by + my}px`);
       }
       remeasure();
     };
     const onUp = () => {
+      setGuides({ x: [], y: [] });
       window.removeEventListener("mousemove", onMove);
       window.removeEventListener("mouseup", onUp);
       doc.removeEventListener("mousemove", onMove);
@@ -334,11 +411,36 @@ export function FrameView({ frame, x, zoom, tool, api }: Props) {
     target.addEventListener("pointercancel", up);
   };
 
+  // Right-edge drag: live preview width, one history step on release.
+  const startWidthResize = (e: React.PointerEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const target = e.currentTarget as HTMLElement;
+    target.setPointerCapture(e.pointerId);
+    const startX = e.screenX;
+    const startW = frameWidthOf(frame);
+    let lastW = startW;
+    const move = (ev: PointerEvent) => {
+      lastW = clampFrameWidth(startW + (ev.screenX - startX) / zoom);
+      setDragW(lastW);
+    };
+    const up = () => {
+      target.removeEventListener("pointermove", move);
+      target.removeEventListener("pointerup", up);
+      target.removeEventListener("pointercancel", up);
+      setDragW(null);
+      useDesign.getState().setFrameWidth(frame.id, lastW);
+    };
+    target.addEventListener("pointermove", move);
+    target.addEventListener("pointerup", up);
+    target.addEventListener("pointercancel", up);
+  };
+
   const bw = 1.5 / zoom;
   const hs = 9 / zoom;
 
   return (
-    <div className="absolute top-0" style={{ left: x, width: dev.w }}>
+    <div className="absolute top-0" style={{ left: x, width: effW }}>
       {/* Label */}
       <div
         className="absolute left-0 flex items-center gap-2 whitespace-nowrap text-[12px]"
@@ -363,8 +465,9 @@ export function FrameView({ frame, x, zoom, tool, api }: Props) {
             {frame.name}
           </button>
         )}
-        <span className="text-ink-500">
-          {dev.w} × {dev.h}
+        <span className="text-ink-500" title={T.frameWidth}>
+          {effW} × {dev.h}
+          {frame.width ? " * " : ""}
         </span>
       </div>
 
@@ -375,7 +478,7 @@ export function FrameView({ frame, x, zoom, tool, api }: Props) {
             ? "shadow-[0_0_0_1px_rgba(110,168,255,0.55),0_24px_60px_rgba(0,0,0,0.5)]"
             : "shadow-[0_0_0_1px_rgba(255,255,255,0.1),0_24px_60px_rgba(0,0,0,0.5)]")
         }
-        style={{ width: dev.w, height: frameH }}
+        style={{ width: effW, height: frameH }}
       >
         <iframe
           ref={iframeRef}
@@ -385,8 +488,33 @@ export function FrameView({ frame, x, zoom, tool, api }: Props) {
           onLoad={onLoad}
           scrolling="no"
           className="block border-0 bg-white"
-          style={{ width: dev.w, height: frameH, pointerEvents: tool === "hand" ? "none" : "auto" }}
+          style={{ width: effW, height: frameH, pointerEvents: tool === "hand" ? "none" : "auto" }}
         />
+        {active && showCols && (
+          <div className="pointer-events-none absolute inset-0 flex gap-4 px-6">
+            {Array.from({ length: 12 }, (_, i) => (
+              <div key={i} className="flex-1 border-x border-[#6ea8ff]/25 bg-[#6ea8ff]/10" />
+            ))}
+          </div>
+        )}
+        {active && showGrid && (
+          <div
+            className="pointer-events-none absolute inset-0"
+            style={{
+              backgroundImage:
+                "linear-gradient(to right, rgba(110,168,255,0.20) 1px, transparent 1px), linear-gradient(to bottom, rgba(110,168,255,0.20) 1px, transparent 1px)",
+              backgroundSize: "8px 8px",
+            }}
+          />
+        )}
+        {active &&
+          guides.x.map((gx) => (
+            <div key={`gx${gx}`} className="pointer-events-none absolute inset-y-0" style={{ left: gx, width: 1.5 / zoom, background: "#ff2fb3" }} />
+          ))}
+        {active &&
+          guides.y.map((gy) => (
+            <div key={`gy${gy}`} className="pointer-events-none absolute inset-x-0" style={{ top: gy, height: 1.5 / zoom, background: "#ff2fb3" }} />
+          ))}
         {active && boxes.hov && !editingId && (
           <div
             className="pointer-events-none absolute"
@@ -440,6 +568,19 @@ export function FrameView({ frame, x, zoom, tool, api }: Props) {
               </div>
             );
           })}
+        {active && tool === "select" && !editingId && (
+          <span
+            title={T.frameWidth}
+            onPointerDown={startWidthResize}
+            className="absolute top-0 z-20 h-full cursor-ew-resize"
+            style={{ right: -7 / zoom, width: 14 / zoom }}
+          >
+            <span
+              className="absolute top-1/2 -translate-y-1/2 rounded-full"
+              style={{ left: 6 / zoom, width: 3 / zoom, height: 44 / zoom, background: SELECT_COLOR }}
+            />
+          </span>
+        )}
       </div>
     </div>
   );

@@ -1,12 +1,15 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Frame as FrameIcon, Globe, Hand, Loader2, Maximize, Minus, MousePointer2, Plus, Redo2, Square, SquarePlus, Undo2, Sparkles } from "lucide-react";
+import { Columns3, Frame as FrameIcon, Globe, Grid3x3, Hand, LayoutGrid, Loader2, Maximize, Minus, MousePointer2, Plus, Presentation, Redo2, Rows3, Ruler, Square, SquarePlus, Undo2, Sparkles, X } from "lucide-react";
 import { isLeafElement } from "@/features/design/dom";
 import { shortcutKey } from "@/lib/keys";
 import { liveEl, readTranslate } from "@/features/design/live";
 import { ContextMenu, InsertMenu } from "@/features/design/Menus";
 import { FrameView, type CanvasApi } from "@/features/design/FrameView";
 import type { PresetId } from "@/features/design/ops";
-import { DEVICES, useDesign } from "@/features/design/store";
+import { buildDocument } from "@/features/design/dom";
+import { baseName } from "@/features/design/intent";
+import { ReviewPanel } from "@/features/design/ReviewPanel";
+import { DEVICES, frameWidthOf, useDesign } from "@/features/design/store";
 import { useDesignText } from "@/features/design/strings";
 
 const FRAME_GAP = 160;
@@ -19,10 +22,17 @@ export function Canvas() {
   const tool = useDesign((s) => s.tool);
   const status = useDesign((s) => s.status);
   const focusReq = useDesign((s) => s.focusReq);
+  const showGrid = useDesign((s) => s.showGrid);
+  const showCols = useDesign((s) => s.showCols);
+  const showRulers = useDesign((s) => s.showRulers);
+  const presenting = useDesign((s) => s.presenting);
+  const canvasView = useDesign((s) => s.canvasView);
+  const pendingReview = useDesign((s) => s.pendingReview);
   const canUndo = useDesign((s) => s.past.length > 0);
   const canRedo = useDesign((s) => s.future.length > 0);
 
   const viewportRef = useRef<HTMLDivElement>(null);
+  const [vpSize, setVpSize] = useState({ w: 0, h: 0 });
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
   const [insertOpen, setInsertOpen] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -32,24 +42,47 @@ export function Canvas() {
   const layout = useMemo(() => {
     let x = 0;
     return frames.map((frame) => {
-      const w = DEVICES[frame.device].w;
+      const w = frameWidthOf(frame);
       const item = { frame, x, w };
       x += w + FRAME_GAP;
       return item;
     });
   }, [frames]);
   const total = layout.length ? layout[layout.length - 1].x + layout[layout.length - 1].w : 0;
-  const layoutKey = frames.map((f) => f.id + f.device).join("|");
+  const layoutKey = frames.map((f) => f.id + f.device + (f.width ?? "")).join("|");
 
   const fit = useCallback(() => {
     const vp = viewportRef.current;
     if (!vp) return;
     const st = useDesign.getState();
+    if (st.presenting) {
+      const active = st.frames.find((f) => f.id === st.activeFrameId);
+      const w = active ? frameWidthOf(active) : Math.max(1, total);
+      const z = Math.min(1, Math.max(0.1, (vp.clientWidth - 96) / w));
+      st.setZoom(z);
+      st.setPan({ x: Math.round(Math.max(48, (vp.clientWidth - w * z) / 2)), y: 64 });
+      return;
+    }
     const w = Math.max(1, total);
     const z = Math.min(1, Math.max(0.1, (vp.clientWidth - 96) / w));
     st.setZoom(z);
     st.setPan({ x: Math.round(Math.max(48, (vp.clientWidth - w * z) / 2)), y: 56 });
   }, [total]);
+
+  // Entering presentation fits the active screen; device/width changes re-fit it.
+  useEffect(() => {
+    if (presenting) fit();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [presenting, layoutKey]);
+
+  useEffect(() => {
+    const vp = viewportRef.current;
+    if (!vp) return;
+    const ro = new ResizeObserver(() => setVpSize({ w: vp.clientWidth, h: vp.clientHeight }));
+    ro.observe(vp);
+    setVpSize({ w: vp.clientWidth, h: vp.clientHeight });
+    return () => ro.disconnect();
+  }, []);
 
   // Fit when screens are added / removed or their device changes.
   useLayoutEffect(() => {
@@ -164,7 +197,8 @@ export function Canvas() {
       e.preventDefault();
       st.selectAll();
     } else if (e.key === "Escape") {
-      st.select(null);
+      if (st.presenting) st.setPresenting(false);
+      else st.select(null);
     } else if ((e.key === "Delete" || e.key === "Backspace") && st.selectedId) {
       e.preventDefault();
       st.deleteSelected();
@@ -300,15 +334,19 @@ export function Canvas() {
           setMenu({ x: e.clientX, y: e.clientY });
         }}
       >
-        {!empty && (
-          <div
-            className="absolute left-0 top-0"
-            style={{ transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`, transformOrigin: "0 0", width: total }}
-          >
-            {layout.map((l) => (
-              <FrameView key={l.frame.id} frame={l.frame} x={l.x} zoom={zoom} tool={tool} api={api} />
-            ))}
-          </div>
+        {!empty && canvasView === "grid" && !presenting ? (
+          <FramesGrid />
+        ) : (
+          !empty && (
+            <div
+              className="absolute left-0 top-0"
+              style={{ transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`, transformOrigin: "0 0", width: total }}
+            >
+              {layout.map((l) => (
+                <FrameView key={l.frame.id} frame={l.frame} x={l.x} zoom={zoom} tool={tool} api={api} />
+              ))}
+            </div>
+          )
         )}
 
         {empty && <EmptyState />}
@@ -318,6 +356,19 @@ export function Canvas() {
           </div>
         )}
       </div>
+
+      {showRulers && !empty && canvasView !== "grid" && <Rulers pan={pan} zoom={zoom} w={vpSize.w} h={vpSize.h} />}
+
+      {presenting && (
+        <button
+          onClick={() => useDesign.getState().setPresenting(false)}
+          className="absolute right-4 top-4 z-30 flex h-8 items-center gap-1.5 rounded-lg border border-line-strong bg-overlay/95 px-3 text-[12.5px] text-ink-100 shadow-xl transition-colors hover:bg-white/[0.08]"
+        >
+          <X size={13} />
+          {T.exitPresent}
+          <span className="text-ink-500">· {T.presentHint}</span>
+        </button>
+      )}
 
       <input
         ref={fileRef}
@@ -337,10 +388,15 @@ export function Canvas() {
       />
       {menu && <ContextMenu x={menu.x} y={menu.y} onClose={() => setMenu(null)} />}
 
-      <div className="absolute bottom-4 left-1/2 flex -translate-x-1/2 items-center gap-1 rounded-2xl border border-line-strong bg-overlay/95 p-1.5 shadow-2xl shadow-black/50">
+      {!presenting && (
+      <div className="absolute bottom-4 left-1/2 flex max-w-[96%] -translate-x-1/2 flex-wrap items-center justify-center gap-1 rounded-2xl border border-line-strong bg-overlay/95 p-1.5 shadow-2xl shadow-black/50">
         {insertOpen && (
           <InsertMenu
             onClose={() => setInsertOpen(false)}
+            onPickComponent={(cid) => {
+              setInsertOpen(false);
+              useDesign.getState().insertComponent(cid);
+            }}
             onPick={(id: PresetId) => {
               setInsertOpen(false);
               if (id === "image") fileRef.current?.click();
@@ -361,6 +417,26 @@ export function Canvas() {
           <FrameIcon size={16} />
         </ToolBtn>
         <Sep />
+        <ToolBtn label={T.showGrid} active={showGrid} onClick={() => useDesign.getState().setShowGrid(!showGrid)}>
+          <Grid3x3 size={16} />
+        </ToolBtn>
+        <ToolBtn label={T.showRulers} active={showRulers} onClick={() => useDesign.getState().setShowRulers(!showRulers)}>
+          <Ruler size={16} />
+        </ToolBtn>
+        <ToolBtn label={T.showCols} active={showCols} onClick={() => useDesign.getState().setShowCols(!showCols)}>
+          <Columns3 size={16} />
+        </ToolBtn>
+        <ToolBtn
+          label={canvasView === "grid" ? T.stripView : T.gridView}
+          active={canvasView === "grid"}
+          onClick={() => useDesign.getState().setCanvasView(canvasView === "grid" ? "strip" : "grid")}
+        >
+          {canvasView === "grid" ? <Rows3 size={16} /> : <LayoutGrid size={16} />}
+        </ToolBtn>
+        <ToolBtn label={T.present} disabled={empty} onClick={() => useDesign.getState().setPresenting(true)}>
+          <Presentation size={16} />
+        </ToolBtn>
+        <Sep />
         <ToolBtn label={T.undo} disabled={!canUndo} onClick={() => useDesign.getState().undo()}>
           <Undo2 size={16} />
         </ToolBtn>
@@ -379,6 +455,9 @@ export function Canvas() {
           <Maximize size={16} />
         </ToolBtn>
       </div>
+      )}
+
+      {pendingReview && <ReviewPanel />}
     </div>
   );
 }
@@ -471,6 +550,141 @@ function EmptyState() {
           </button>
         </div>
       </div>
+    </div>
+  );
+}
+
+/* ── Rulers ────────────────────────────────────────────────── */
+
+function Rulers({ pan, zoom, w, h }: { pan: { x: number; y: number }; zoom: number; w: number; h: number }) {
+  const topLabels: number[] = [];
+  if (w > 0 && zoom > 0) {
+    const start = Math.floor(-pan.x / zoom / 100) * 100;
+    for (let x = start; pan.x + x * zoom < w; x += 100) topLabels.push(x);
+  }
+  const leftLabels: number[] = [];
+  if (h > 0 && zoom > 0) {
+    const start = Math.floor(-pan.y / zoom / 100) * 100;
+    for (let y = start; pan.y + y * zoom < h; y += 100) leftLabels.push(y);
+  }
+  const minorX = Math.max(2, 50 * zoom);
+  const minorY = Math.max(2, 50 * zoom);
+  return (
+    <>
+      <div className="pointer-events-none absolute left-5 right-0 top-0 z-10 h-5 border-b border-line-strong bg-canvas/90">
+        <div
+          className="absolute inset-0"
+          style={{
+            backgroundImage: "linear-gradient(to right, rgba(255,255,255,0.28) 1px, transparent 1px)",
+            backgroundSize: `${minorX}px 100%`,
+            backgroundPosition: `${pan.x}px 0`,
+          }}
+        />
+        {topLabels.map((x) => (
+          <span key={x} className="absolute top-0.5 font-mono text-[9px] leading-none text-ink-400" style={{ left: pan.x + x * zoom + 2 }}>
+            {x}
+          </span>
+        ))}
+      </div>
+      <div className="pointer-events-none absolute bottom-0 left-0 top-5 z-10 w-5 border-r border-line-strong bg-canvas/90">
+        <div
+          className="absolute inset-0"
+          style={{
+            backgroundImage: "linear-gradient(to bottom, rgba(255,255,255,0.28) 1px, transparent 1px)",
+            backgroundSize: `100% ${minorY}px`,
+            backgroundPosition: `0 ${pan.y}px`,
+          }}
+        />
+        {leftLabels.map((y) => (
+          <span key={y} className="absolute left-0.5 origin-top-left font-mono text-[9px] leading-none text-ink-400" style={{ top: pan.y + y * zoom + 2, writingMode: "vertical-rl" }}>
+            {y}
+          </span>
+        ))}
+      </div>
+      <div className="pointer-events-none absolute left-0 top-0 z-10 size-5 border-b border-r border-line-strong bg-canvas/90" />
+    </>
+  );
+}
+
+/* ── Screen grid overview ──────────────────────────────────── */
+
+const GRID_CARD_W = 320;
+
+function FramesGrid() {
+  const frames = useDesign((s) => s.frames);
+  const activeFrameId = useDesign((s) => s.activeFrameId);
+  const [dragId, setDragId] = useState<string | null>(null);
+  // Group screens by their base name (Desktop/Tablet/Mobile variants together).
+  const groups = useMemo(() => {
+    const out: { key: string; items: (typeof frames)[number][] }[] = [];
+    for (const f of frames) {
+      const key = baseName(f.name);
+      const g = out.find((x) => x.key === key);
+      if (g) g.items.push(f);
+      else out.push({ key, items: [f] });
+    }
+    return out;
+  }, [frames]);
+
+  return (
+    <div className="aide-scroll absolute inset-0 overflow-y-auto px-6 py-6" onDragEnd={() => setDragId(null)}>
+      {groups.map((g) => (
+        <div key={g.key} className="mb-8">
+          {groups.length > 1 && <div className="mb-3 text-[12px] font-medium uppercase tracking-wide text-ink-400">{g.key}</div>}
+          <div className="flex flex-wrap gap-5">
+            {g.items.map((f) => {
+              const fw = frameWidthOf(f);
+              const fh = DEVICES[f.device].h;
+              const scale = GRID_CARD_W / fw;
+              const thumbH = Math.min(300, Math.round(fh * scale));
+              const isActive = f.id === activeFrameId;
+              return (
+                <div
+                  key={f.id}
+                  draggable
+                  onDragStart={(e) => {
+                    setDragId(f.id);
+                    e.dataTransfer.effectAllowed = "move";
+                    e.dataTransfer.setData("text/plain", f.id);
+                  }}
+                  onDragOver={(e) => e.preventDefault()}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    if (dragId && dragId !== f.id) useDesign.getState().moveFrameTo(dragId, frames.findIndex((x) => x.id === f.id));
+                    setDragId(null);
+                  }}
+                  onClick={() => {
+                    const st = useDesign.getState();
+                    st.activateFrame(f.id);
+                    st.setCanvasView("strip");
+                    st.focusFrame(f.id);
+                  }}
+                  className={
+                    "w-[320px] cursor-pointer overflow-hidden rounded-xl border text-left transition-colors " +
+                    (isActive ? "border-[#6ea8ff] bg-white/[0.06]" : "border-line-strong bg-white/[0.03] hover:border-white/25")
+                  }
+                >
+                  <div className="flex items-center gap-2 px-3 py-2">
+                    <span className="min-w-0 flex-1 truncate text-[13px] text-ink-100">{f.name}</span>
+                    <span className="shrink-0 font-mono text-[11px] text-ink-500">
+                      {fw}×{fh}
+                    </span>
+                  </div>
+                  <div className="relative overflow-hidden bg-white" style={{ height: thumbH }}>
+                    {f.html.trim() ? (
+                      <div className="absolute left-0 top-0 origin-top-left" style={{ width: fw, height: fh, transform: `scale(${scale})` }}>
+                        <iframe title={f.name} sandbox="allow-same-origin" srcDoc={buildDocument(f.html, { canvas: true })} scrolling="no" className="pointer-events-none block border-0" style={{ width: fw, height: fh }} />
+                      </div>
+                    ) : (
+                      <div className="flex h-full items-center justify-center text-[12px] text-ink-500">—</div>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      ))}
     </div>
   );
 }

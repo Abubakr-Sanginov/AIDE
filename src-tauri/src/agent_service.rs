@@ -53,6 +53,27 @@ pub struct AgentRequest {
     /// Рабочая копия изолированной подсессии (git worktree в папке AIDE): инструменты работают в ней, а не в открытом проекте.
     #[serde(default)]
     pub work_dir: Option<String>,
+    /// Запасные модель/провайдер: при 429/перегрузке основного агент переключается на следующую кандидатуру.
+    #[serde(default)]
+    pub fallbacks: Vec<FallbackCandidate>,
+    /// Бюджет токенов на один запуск (0 или отсутствие — без лимита). По исчерпании агент останавливается.
+    #[serde(default)]
+    pub max_token_budget: Option<u64>,
+}
+
+/// Одна запасная модель для fallback-цепочки (ключи клиент не присылает в открытом виде дольше, чем нужно запросу:
+/// auth здесь — тот же идентификатор режима ключа, что и у основного провайдера, резолвится в keyring на месте).
+#[derive(Deserialize, Serialize, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct FallbackCandidate {
+    pub provider_id: String,
+    pub kind: String,
+    pub base_url: String,
+    pub model: String,
+    #[serde(default)]
+    pub auth: Option<String>,
+    #[serde(default)]
+    pub user_agent: Option<String>,
 }
 
 impl AgentRequest {
@@ -63,17 +84,20 @@ impl AgentRequest {
 
 /// Инструменты, которые остаются в компактном режиме: файлы, поиск, терминал, ошибки анализатора, вопросы и навыки.
 /// Браузер, управление приложением, дизайн и серверы MCP — большие описания, которые небольшой модели только мешают.
-const COMPACT_TOOLS: [&str; 17] = [
+const COMPACT_TOOLS: [&str; 35] = [
     "read_file", "list_dir", "get_tree", "search_files", "search_code", "find_symbol", "project_map", "write_file",
-    "create_file", "delete_file", "apply_edit", "run_terminal_command", "get_diagnostics", "ask_user", "list_skills", "read_skill",
-    "update_plan",
+    "create_file", "delete_file", "apply_edit", "apply_patch", "apply_edits", "create_dir", "move_file",
+    "run_terminal_command", "run_tests", "get_diagnostics", "ask_user", "list_skills", "read_skill",
+    "update_plan", "git_status", "git_diff", "git_commit", "lsp_definition", "lsp_references", "lsp_hover",
+    "lsp_document_symbols", "debug_launch", "debug_request", "debug_stop", "remember_note", "todo_read", "todo_write",
 ];
 /// Сколько символов результата инструмента попадает в контекст модели в компактном режиме.
 const COMPACT_RESULT_CHARS: usize = 6_000;
 /// Инструменты изолированной подсессии: только файлы, поиск по файлам и терминал в её рабочей копии.
-const ISOLATED_TOOLS: [&str; 12] = [
+const ISOLATED_TOOLS: [&str; 23] = [
     "read_file", "list_dir", "get_tree", "search_files", "write_file", "create_file", "delete_file", "apply_edit",
-    "run_terminal_command", "ask_user", "update_plan", "list_skills",
+    "apply_patch", "apply_edits", "create_dir", "move_file", "run_terminal_command", "ask_user", "update_plan", "list_skills",
+    "git_status", "git_diff", "git_commit", "run_tests", "remember_note", "todo_read", "todo_write",
 ];
 
 fn agent_system_prompt_compact() -> String {
@@ -760,6 +784,212 @@ fn tool_parameters(
             }),
             vec!["steps"],
         )),
+        "apply_patch" if mode == "agent" || mode == "studio" => Some((
+            "apply_patch".into(),
+            "Применить unified diff (несколько файлов и ханков) атомарно: сначала проверяется по текущему содержимому, потом пишется всё сразу. \
+Патч на новый файл: --- /dev/null; на удаление: +++ /dev/null. Если контекст не совпал — перечитай файл и поправь патч, не повторяй вслепую. \
+Предпочитай для мелких одиночных правок apply_edit, для многострочных/мультифайловых — этот инструмент.",
+            json!({ "diff": str_prop("Unified diff целиком (--- a/path, +++ b/path, @@ -a,b +c,d @@)") }),
+            vec!["diff"],
+        )),
+        "apply_edits" if mode == "agent" || mode == "studio" => Some((
+            "apply_edits".into(),
+            "Несколько точных замен по разным файлам одним вызовом (всё или ничего): каждая замена — единственное вхождение old_text в файле. \
+Удобно, когда одна правка трогает много файлов и нужен один откат.",
+            json!({
+                "edits": json!({
+                    "type": "array",
+                    "description": "Список замен",
+                    "items": json!({
+                        "type": "object",
+                        "properties": {
+                            "path": json!({ "type": "string", "description": "Файл относительно корня" }),
+                            "old_text": json!({ "type": "string", "description": "Точный исходный фрагмент (одно вхождение)" }),
+                            "new_text": json!({ "type": "string", "description": "Чем заменить" }),
+                        },
+                        "required": ["path", "old_text", "new_text"],
+                    }),
+                }),
+            }),
+            vec!["edits"],
+        )),
+        "create_dir" if mode == "agent" || mode == "studio" => Some((
+            "create_dir".into(),
+            "Создать папку (и отсутствующие родительские) внутри проекта. create_file папку сам не создаёт.",
+            json!({ "path": str_prop("Путь папки относительно корня") }),
+            vec!["path"],
+        )),
+        "move_file" if mode == "agent" || mode == "studio" => Some((
+            "move_file".into(),
+            "Переместить или переименовать файл/папку внутри проекта (родительская папка назначения создастся). Место назначения должно отсутствовать.",
+            json!({
+                "from": str_prop("Текущий путь относительно корня"),
+                "to": str_prop("Новый путь относительно корня"),
+            }),
+            vec!["from", "to"],
+        )),
+        "git_status" => Some((
+            "git_status".into(),
+            "Состояние репозитория: ветка и изменённые файлы (как `git status --porcelain`). Только чтение.",
+            json!({}),
+            vec![],
+        )),
+        "git_diff" => Some((
+            "git_diff".into(),
+            "Diff рабочей области (или --staged с staged=true), опционально по одному пути. Только чтение; вывод обрежется, для одного файла можно сузить path.",
+            json!({
+                "staged": json!({ "type": "boolean", "description": "Показать проиндексированные изменения" }),
+                "path": str_prop("Файл или папка относительно корня. Необязательно"),
+            }),
+            vec![],
+        )),
+        "git_log" => Some((
+            "git_log".into(),
+            "Последние коммиты одной строкой (`git log --oneline`). Только чтение.",
+            json!({ "limit": json!({ "type": "integer", "description": "Сколько коммитов (по умолчанию 10, максимум 50)" }) }),
+            vec![],
+        )),
+        "git_commit" if mode == "agent" || mode == "studio" => Some((
+            "git_commit".into(),
+            "Закоммитить ВСЕ текущие изменения (git add -A + commit) с сообщением message. Требует подтверждения пользователя. Сначала покажи git_status/git_diff, если не смотрел сам.",
+            json!({ "message": str_prop("Сообщение коммита (первая строка — суть)") }),
+            vec!["message"],
+        )),
+        "run_tests" if mode == "agent" || mode == "computer" => Some((
+            "run_tests".into(),
+            "Запустить тесты проекта и вернуть структурированную сводку: сколько прошло/упало и последние строки падения. \
+Команда выбирается по типу проекта (npm test, cargo test, pytest, go test), свой вариант можно дать аргументом command. Требует подтверждения, как терминал.",
+            json!({
+                "command": str_prop("Своя команда тестов. Необязательно"),
+                "timeout_seconds": json!({ "type": "integer", "description": "Тайм-аут, по умолчанию 300, максимум 600" }),
+            }),
+            vec![],
+        )),
+        "lsp_definition" => Some((
+            "lsp_definition".into(),
+            "Перейти к определению символа через языковой сервер: файл:строка и фрагмент. Укажи path и либо symbol (первое вхождение в файле), либо line/character (1-based).",
+            json!({
+                "path": str_prop("Файл относительно корня"),
+                "symbol": str_prop("Имя символа в файле"),
+                "line": json!({ "type": "integer", "description": "Строка 1-based (без symbol)" }),
+                "character": json!({ "type": "integer", "description": "Колонка 1-based (без symbol)" }),
+            }),
+            vec!["path"],
+        )),
+        "lsp_references" => Some((
+            "lsp_references".into(),
+            "Найти все ссылки на символ через языковой сервер: список файл:строка. Аргументы как у lsp_definition.",
+            json!({
+                "path": str_prop("Файл относительно корня"),
+                "symbol": str_prop("Имя символа в файле"),
+                "line": json!({ "type": "integer", "description": "Строка 1-based (без symbol)" }),
+                "character": json!({ "type": "integer", "description": "Колонка 1-based (без symbol)" }),
+            }),
+            vec!["path"],
+        )),
+        "lsp_hover" => Some((
+            "lsp_hover".into(),
+            "Подсказка языкового сервера по символу: тип, сигнатура, документация. Аргументы как у lsp_definition.",
+            json!({
+                "path": str_prop("Файл относительно корня"),
+                "symbol": str_prop("Имя символа в файле"),
+                "line": json!({ "type": "integer", "description": "Строка 1-based (без symbol)" }),
+                "character": json!({ "type": "integer", "description": "Колонка 1-based (без symbol)" }),
+            }),
+            vec!["path"],
+        )),
+        "lsp_document_symbols" => Some((
+            "lsp_document_symbols".into(),
+            "Все символы одного файла (функции, классы, методы) с номерами строк — карта файла от языкового сервера.",
+            json!({ "path": str_prop("Файл относительно корня") }),
+            vec!["path"],
+        )),
+        "lsp_format" if mode == "agent" || mode == "studio" => Some((
+            "lsp_format".into(),
+            "Отформатировать файл языковым сервером проекта и записать результат. Требует подтверждения.",
+            json!({ "path": str_prop("Файл относительно корня") }),
+            vec!["path"],
+        )),
+        "lsp_rename" if mode == "agent" || mode == "studio" => Some((
+            "lsp_rename".into(),
+            "Переименовать символ во всём проекте средствами языкового сервера (definition+references правятся автоматически). Требует подтверждения; перед этим покажи пользователю, что переименовываешь.",
+            json!({
+                "path": str_prop("Файл, где символ определён/используется"),
+                "symbol": str_prop("Текущее имя символа"),
+                "new_name": str_prop("Новое имя"),
+            }),
+            vec!["path", "symbol", "new_name"],
+        )),
+        "remember_note" => Some((
+            "remember_note".into(),
+            "Запомнить важный факт для будущих сессий: scope=project пишет в .aide/memory.md проекта (виден в git, по умолчанию), scope=personal — в личную память пользователя в данных AIDE. \
+Пиши сюда принятые пользователем решения, особенности проекта и грабли, а не очевидное из кода. Дубли дословно не добавляются. Требует подтверждения.",
+            json!({
+                "text": str_prop("Факт одной или несколькими строками"),
+                "scope": str_prop("project (по умолчанию) или personal"),
+            }),
+            vec!["text"],
+        )),
+        "todo_write" if mode == "agent" || mode == "studio" || mode == "computer" => Some((
+            "todo_write".into(),
+            "Заменить постоянный список дел проекта (.aide/todos.json) переданным целиком — сохраняется между сессиями и перезапусками. \
+Статусы: pending | in_progress | done. Требует подтверждения.",
+            json!({
+                "items": json!({
+                    "type": "array",
+                    "description": "Весь список дел целиком",
+                    "items": json!({
+                        "type": "object",
+                        "properties": {
+                            "text": json!({ "type": "string", "description": "Дело, до 200 символов" }),
+                            "status": json!({ "type": "string", "description": "pending | in_progress | done" }),
+                        },
+                        "required": ["text"],
+                    }),
+                }),
+            }),
+            vec!["items"],
+        )),
+        "todo_read" => Some((
+            "todo_read".into(),
+            "Прочитать постоянный список дел проекта (.aide/todos.json). Только чтение.",
+            json!({}),
+            vec![],
+        )),
+        "debug_launch" if mode == "agent" => Some((
+            "debug_launch".into(),
+            "Запустить Node.js программу под отладчиком с точками останова (строки lines в этом же файле, 1-based). \
+stop_on_entry=true остановит на первой строке. Требует подтверждения: программа выполнится. Дальше — debug_request. Остановить — debug_stop.",
+            json!({
+                "path": str_prop("JS/MJS/CJS файл относительно корня"),
+                "lines": json!({ "type": "array", "items": { "type": "integer" }, "description": "Номера строк точек останова, 1-based. Необязательно" }),
+                "stop_on_entry": json!({ "type": "boolean", "description": "Остановиться на первой строке" }),
+            }),
+            vec!["path"],
+        )),
+        "debug_request" if mode == "agent" => Some((
+            "debug_request".into(),
+            "Одна команда текущей сессии отладки: continue, next, stepIn, stepOut, pause, threads, stackTrace, scopes, variables, evaluate. \
+Для scopes/variables нужен variablesReference из предыдущего ответа; для evaluate — {expression, context: \"hover\"|\"watch\"|\"repl\", frameId}. Требует подтверждения на каждый вызов в режиме «Авто».",
+            json!({
+                "command": str_prop("continue | next | stepIn | stepOut | pause | threads | stackTrace | scopes | variables | evaluate"),
+                "arguments": json!({ "type": "object", "description": "Аргументы команды DAP (можно пустой объект)" }),
+            }),
+            vec!["command"],
+        )),
+        "debug_stop" if mode == "agent" => Some((
+            "debug_stop".into(),
+            "Остановить текущую сессию отладки.",
+            json!({}),
+            vec![],
+        )),
+        "browser_audit" if mode == "agent" => Some((
+            "browser_audit".into(),
+            "Аудит открытой страницы во встроенном браузере одним вызовом: ошибки консоли, загрузка (тайминги навигации,	long tasks, число ресурсов), \
+доступность DOM (картинки без alt, пустые ссылки/кнопки, заголовки по порядку, мелкие цели). Возвращает сводку; детали смотри browser_console/browser_eval.",
+            json!({}),
+            vec![],
+        )),
         "ask_user" => Some((
             "ask_user".into(),
             "Задать пользователю уточняющие вопросы и дождаться ответов. Вызывай ПЕРЕД работой, когда задачу можно понять по-разному: «Я хочу сайт» — спроси, о чём сайт, для кого, какие страницы, стиль, язык, есть ли готовые материалы. Не делай за пользователя и не пиши наугад: сначала опрос, потом работа. От 1 до 4 вопросов; у каждого — строка questions[].question и список options[].label с кратким description (можно несколько, тогда multiple=true), allow_custom=true добавляет поле «свой ответ». Ответы вернутся как результат инструмента.",
@@ -1026,16 +1256,22 @@ fn tool_defs(mode: &str) -> Vec<Value> {
     } else if mode == "agent" {
         vec![
             "read_file", "list_dir", "get_tree", "search_files", "browse_page", "write_file",
-            "create_file", "delete_file", "apply_edit", "run_terminal_command",
+            "create_file", "delete_file", "apply_edit", "apply_patch", "apply_edits", "create_dir", "move_file",
+            "run_tests", "git_status", "git_diff", "git_log", "git_commit", "debug_launch", "debug_request", "debug_stop",
+            "lsp_definition", "lsp_references", "lsp_hover", "lsp_document_symbols", "lsp_format", "lsp_rename",
+            "remember_note", "todo_write", "todo_read",
+            "run_terminal_command",
             "run_background_command", "read_background_output", "stop_background_command",
             "browser_open", "browser_console", "browser_eval", "browser_screenshot", "browser_tabs", "browser_viewport",
-            "browser_responsive_check", "ask_user", "app_state", "app_navigate", "sessions", "design_control", "list_skills", "read_skill", "get_diagnostics",
+            "browser_responsive_check", "browser_audit", "ask_user", "app_state", "app_navigate", "sessions", "design_control", "list_skills", "read_skill", "get_diagnostics",
             "search_code", "find_symbol", "project_map", "update_plan",
         ]
     } else {
         vec![
             "read_file", "list_dir", "get_tree", "search_files", "browse_page", "ask_user", "list_skills", "read_skill",
             "get_diagnostics", "search_code", "find_symbol", "project_map",
+            "git_status", "git_diff", "git_log", "lsp_definition", "lsp_references", "lsp_hover", "lsp_document_symbols",
+            "remember_note", "todo_read",
         ]
     };
     names
@@ -1888,6 +2124,10 @@ async fn run_agent(
 Если они не пройдут, ты получишь вывод ошибок — исправь их по существу, не отключая проверки.",
         );
     }
+    // Эффективный запрос провайдера: fallback-цепочка может подменить модель/ключ на лету (429 и т.п.).
+    let mut eff_request = request.clone();
+    let mut cur_key = key.to_string();
+    let mut fb_index = 0usize;
     // Лимита шагов нет: агент работает, пока не закончит задачу или пользователь не нажмёт «Стоп».
     for iteration in 0..usize::MAX {
         if cancel.load(Ordering::Relaxed) {
@@ -1902,7 +2142,7 @@ async fn run_agent(
             // Retry only generation. Completed tool results stay in `turns`; tools are
             // executed below, never inside this loop. Incomplete tool fragments are discarded.
             let (result, draft) = ai_service::capture_draft(
-                call_provider(app, key, request, &system, &turns, cancel)
+                call_provider(app, &cur_key, &eff_request, &system, &turns, cancel)
             ).await;
             match result {
                 Ok(response) => break response,
@@ -1916,6 +2156,31 @@ async fn run_agent(
                                 &request.request_id,
                                 "(Эта модель не принимает изображения: дальше работаю без них, по текстовому описанию.)\n\n",
                             );
+                            continue;
+                        }
+                    }
+                    // Основной провайдер перегружен/уперся в лимит — переключаемся на запасную модель, если она задана.
+                    if is_retryable_provider_error(&error) {
+                        if let Some(fb) = request.fallbacks.get(fb_index).cloned() {
+                            fb_index += 1;
+                            let old_model = eff_request.model.clone();
+                            // Ключ запасного провайдера резолвится здесь же из keyring (как основной в agent_chat).
+                            cur_key = if fb.kind == crate::puter::KIND {
+                                crate::puter::token().unwrap_or_default()
+                            } else {
+                                ai_service::api_key(&fb.provider_id, &fb.base_url).unwrap_or_default()
+                            };
+                            eff_request.provider_id = fb.provider_id.clone();
+                            eff_request.kind = fb.kind.clone();
+                            eff_request.base_url = fb.base_url.clone();
+                            eff_request.model = fb.model.clone();
+                            eff_request.user_agent = fb.user_agent.clone();
+                            ai_service::emit_chunk(
+                                app,
+                                &request.request_id,
+                                &format!("\n\n[Модель {old_model} недоступна ({}), переключаюсь на {}…]\n\n", ai_service::truncate(&error, 160), fb.model),
+                            );
+                            retries = 0;
                             continue;
                         }
                     }
@@ -1936,6 +2201,17 @@ async fn run_agent(
             }
         };
         total.add(response.usage);
+        if let Some(budget) = request.max_token_budget.filter(|b| *b > 0) {
+            let used = total.input + total.output;
+            if used >= budget {
+                ai_service::emit_chunk(
+                    app,
+                    &request.request_id,
+                    &format!("\n\n[Бюджет токенов исчерпан: использовано {used} из {budget}. Останавливаюсь — что успел, видно в инструментах выше.]\n"),
+                );
+                return Ok((iteration as u32, total));
+            }
+        }
         if response.tool_calls.is_empty() {
             // Модель остановилась, а работа не закончена: план не доделан или она только пообещала действие
             // («Проверю файл и соберу таймлайн.») и не вызвала инструмент. Слабые модели так делают часто.
@@ -1997,6 +2273,40 @@ async fn run_agent(
         // Агент может прислать несколько действий на компьютере разом. Если одно не вышло, остальные не выполняются:
         // иначе текст или клавиши ушли бы не туда.
         let mut computer_failed = false;
+        // Независимые read-only вызовы одной пачки выполняем параллельно (spawn_blocking),
+        // результат подхватывается в обычном порядке ниже; права и отказы при этом не меняются.
+        let mut precomputed: std::collections::HashMap<usize, Result<String, String>> = std::collections::HashMap::new();
+        if response.tool_calls.len() > 1 {
+            let work_root = match request.work_dir.as_deref().map(|d| crate::worktree::resolve_dir(app, d)) {
+                Some(Ok(dir)) => Some(dir),
+                _ => None,
+            };
+            let can_pre = request.work_dir.is_none() || work_root.is_some();
+            if can_pre {
+                let mut handles = Vec::new();
+                for (index, call) in response.tool_calls.iter().enumerate() {
+                    if !is_parallel_readonly(&call.name) {
+                        continue;
+                    }
+                    if work_root.is_some() && !ISOLATED_TOOLS.contains(&call.name.as_str()) {
+                        continue;
+                    }
+                    let (app2, name2, args2, mode2) = (app.clone(), call.name.clone(), call.arguments.clone(), request.mode.clone());
+                    let work2 = work_root.clone();
+                    handles.push((index, tauri::async_runtime::spawn_blocking(move || execute_with_hooks(&app2, &name2, &args2, &mode2, work2.as_deref()))));
+                }
+                for (index, handle) in handles {
+                    match handle.await {
+                        Ok(r) => {
+                            precomputed.insert(index, r);
+                        }
+                        Err(e) => {
+                            precomputed.insert(index, Err(format!("инструмент завершился аварийно: {e}")));
+                        }
+                    }
+                }
+            }
+        }
         for (index, call) in response.tool_calls.iter().enumerate() {
             if cancel.load(Ordering::Relaxed) {
                 return Err("canceled".into());
@@ -2083,7 +2393,7 @@ async fn run_agent(
                 // Пользователь должен видеть точную команду целиком.
                 ai_service::truncate(&crate::mcp::describe_add(&call.arguments), 1500)
             } else {
-                let limit = if matches!(call.name.as_str(), "run_terminal_command" | "run_background_command") { 8_500 } else { 400 };
+                let limit = if matches!(call.name.as_str(), "run_terminal_command" | "run_background_command" | "run_tests" | "git_commit") { 8_500 } else { 400 };
                 ai_service::truncate(&serde_json::to_string_pretty(&call.arguments).unwrap_or_default(), limit)
             };
             let allowed =
@@ -2113,7 +2423,9 @@ async fn run_agent(
             let sig = format!("{}\u{0}{}", call.name, call.arguments);
             let is_mutation = matches!(
                 call.name.as_str(),
-                "write_file" | "create_file" | "delete_file" | "apply_edit" | "run_terminal_command" | "run_background_command" | "stop_background_command"
+                "write_file" | "create_file" | "delete_file" | "apply_edit" | "apply_patch" | "apply_edits" | "create_dir" | "move_file"
+                    | "git_commit" | "run_tests" | "lsp_format" | "lsp_rename" | "debug_launch" | "debug_request" | "remember_note" | "todo_write"
+                    | "run_terminal_command" | "run_background_command" | "stop_background_command"
                 // Вывод фоновой команды меняется со временем: повторное чтение это не зацикливание.
                 | "read_background_output"
             ) || crate::mcp::is_mcp_tool(&call.name)
@@ -2201,6 +2513,8 @@ async fn run_agent(
                         crate::app_bridge::call(app, &call.name, &call.arguments).await.map(|t| (t, Vec::new()))
                     } else if crate::mcp::is_mcp_tool(&call.name) {
                         crate::mcp::call_tool(app, &call.name, &call.arguments).await
+                    } else if let Some(pre) = precomputed.remove(&index) {
+                        pre.map(|t| (t, Vec::new()))
                     } else {
                         // Файлы, поиск и особенно терминал блокируют поток: в async-рантайме это занимало бы рабочие потоки,
                         // и при нескольких задачах сразу всё приложение переставало отвечать.
@@ -2228,6 +2542,13 @@ async fn run_agent(
                         (format!("{result}\n{NO_IMAGE_NOTE}"), Vec::new())
                     } else {
                         (result, images)
+                    };
+                    // Секреты не должны уходить провайдеру в результатах инструментов (см. secret_guard).
+                    let (result, redacted) = crate::secret_guard::redact_secrets(&result);
+                    let result = if redacted > 0 {
+                        format!("{result}\n[secret_guard: замаскировано значений секретов: {redacted}]")
+                    } else {
+                        result
                     };
                     crate::verify::track(&mut changed, &call.name, &call.arguments);
                     let entry = seen_calls.entry(sig).or_insert((String::new(), 0));
@@ -2399,6 +2720,57 @@ fn str_arg(args: &Value, name: &str) -> Result<String, String> {
         .ok_or_else(|| format!("инструмент: не хватает аргумента «{name}»"))
 }
 
+/// Diff-превью для окна разрешения: что именно изменится, до того как пользователь согласится.
+fn permission_preview(app: &AppHandle, request: &AgentRequest, tool: &str, args: &Value) -> Option<String> {
+    let trunc = |s: String| -> String { s.chars().take(12_000).collect() };
+    match tool {
+        "apply_patch" => args.get("diff").and_then(Value::as_str).map(|d| trunc(d.to_string())),
+        "apply_edits" => {
+            let edits = args.get("edits").and_then(Value::as_array)?;
+            let mut out = String::new();
+            for e in edits {
+                let path = e.get("path").and_then(Value::as_str).unwrap_or("?");
+                let old = e.get("old_text").and_then(Value::as_str).unwrap_or("");
+                let new_t = e.get("new_text").and_then(Value::as_str).unwrap_or("");
+                out.push_str(&crate::patch::unified_diff(old, new_t, path));
+            }
+            Some(trunc(out))
+        }
+        "move_file" => {
+            let from = args.get("from").and_then(Value::as_str).unwrap_or("?");
+            let to = args.get("to").and_then(Value::as_str).unwrap_or("?");
+            Some(format!("{from} → {to}"))
+        }
+        "create_dir" => Some(format!("mkdir {}", args.get("path").and_then(Value::as_str).unwrap_or("?"))),
+        "lsp_rename" => Some(format!(
+            "переименовать {} → {} (файл {})",
+            args.get("symbol").and_then(Value::as_str).unwrap_or("?"),
+            args.get("new_name").and_then(Value::as_str).unwrap_or("?"),
+            args.get("path").and_then(Value::as_str).unwrap_or("?"),
+        )),
+        "lsp_format" => Some(format!("отформатировать {}", args.get("path").and_then(Value::as_str).unwrap_or("?"))),
+        "write_file" | "create_file" | "delete_file" | "apply_edit" => {
+            if request.work_dir.is_some() {
+                return None; // содержимое рабочей копии здесь не показываем, чтобы не соврать
+            }
+            let root = crate::fs_commands::workspace_root(&app.state::<WorkspaceRoot>()).ok()?;
+            let path = args.get("path").and_then(Value::as_str)?;
+            let old = crate::fs_commands::resolve_existing(&root, path).ok().and_then(|p| fs::read_to_string(p).ok()).unwrap_or_default();
+            let new_content: String = match tool {
+                "delete_file" => String::new(),
+                "apply_edit" => {
+                    let old_t = args.get("old_text").and_then(Value::as_str).unwrap_or("");
+                    let new_t = args.get("new_text").and_then(Value::as_str).unwrap_or("");
+                    replace_unique(&old, old_t, new_t).ok()?
+                }
+                _ => args.get("content").and_then(Value::as_str).unwrap_or("").to_string(),
+            };
+            Some(trunc(crate::patch::unified_diff(&old, &new_content, path)))
+        }
+        _ => None,
+    }
+}
+
 /// Гейт разрешений: режим "full" пропускает обычные инструменты, "ask" спрашивает на каждое
 /// действие, "auto" — только на опасные (запись/удаление/терминал).
 async fn request_permission(
@@ -2432,7 +2804,9 @@ async fn request_permission(
             || crate::app_bridge::needs_confirmation(tool, args)
             || matches!(
                 tool,
-                "browser_eval" | "write_file" | "create_file" | "delete_file" | "apply_edit" | "run_terminal_command" | "run_background_command"
+                "browser_eval" | "write_file" | "create_file" | "delete_file" | "apply_edit" | "apply_patch" | "apply_edits"
+                    | "create_dir" | "move_file" | "git_commit" | "run_tests" | "lsp_format" | "lsp_rename" | "debug_launch" | "debug_request"
+                    | "remember_note" | "todo_write" | "run_terminal_command" | "run_background_command"
                     // Запрос уходит стороннему сервису.
                     | "web_search"
             ),
@@ -2446,12 +2820,14 @@ async fn request_permission(
         .lock()
         .unwrap()
         .insert(request.request_id.clone(), tx);
+    let preview = permission_preview(app, request, tool, args);
     let _ = app.emit(
         "ai-permission",
         json!({
             "request_id": request.request_id,
             "tool": tool,
             "args": args_pretty,
+            "preview": preview,
         }),
     );
     loop {
@@ -2512,7 +2888,7 @@ fn walk_tree(dir: &Path, depth: usize, max_lines: usize, lines: &mut Vec<String>
 /// Инструмент плюс хуки пользователя после удачной правки файла.
 fn execute_with_hooks(app: &AppHandle, name: &str, args: &Value, mode: &str, work_dir: Option<&Path>) -> Result<String, String> {
     let result = execute_tool(app, name, args, mode, work_dir)?;
-    if !matches!(name, "write_file" | "create_file" | "apply_edit") {
+    if !matches!(name, "write_file" | "create_file" | "apply_edit" | "lsp_format") {
         return Ok(result);
     }
     let Some(path) = args.get("path").and_then(Value::as_str) else { return Ok(result) };
@@ -2532,6 +2908,173 @@ fn tool_root(app: &AppHandle, work_dir: Option<&Path>) -> Result<std::path::Path
         Some(dir) => Ok(dir.to_path_buf()),
         None => crate::fs_commands::workspace_root(&app.state::<WorkspaceRoot>()),
     }
+}
+
+/// Единственная точная замена фрагмента (как apply_edit), переиспользуется пакетными правками.
+fn replace_unique(content: &str, old_text: &str, new_text: &str) -> Result<String, String> {
+    if old_text.is_empty() {
+        return Err("old_text пустой".into());
+    }
+    let count = content.matches(old_text).count();
+    if count == 0 {
+        return Err("old_text не найден в файле".into());
+    }
+    if count > 1 {
+        return Err(format!("old_text встречается {count} раз — уточните фрагмент"));
+    }
+    Ok(content.replacen(old_text, new_text, 1))
+}
+
+/// git с аргументами-массивом (без шелла) в корне проекта.
+fn git_run(root: &Path, args: &[&str]) -> Result<String, String> {
+    let out = std::process::Command::new("git")
+        .arg("-C")
+        .arg(root)
+        .args(args)
+        .output()
+        .map_err(|e| format!("git не запустился: {e}"))?;
+    let stdout = String::from_utf8_lossy(&out.stdout).to_string();
+    if out.status.success() {
+        Ok(stdout)
+    } else {
+        let err = String::from_utf8_lossy(&out.stderr).trim().to_string();
+        Err(if err.is_empty() { format!("git завершился с кодом {}", out.status.code().unwrap_or(-1)) } else { err })
+    }
+}
+
+/// Создаёт папку с родителями строго внутри корня (относительный путь, без `..`).
+fn create_dir_within(root: &Path, rel: &str) -> Result<std::path::PathBuf, String> {
+    let raw = Path::new(rel);
+    if raw.is_absolute() {
+        return Err("путь должен быть относительным".into());
+    }
+    let root_canon = root.canonicalize().unwrap_or_else(|_| root.to_path_buf());
+    let mut cur = root.to_path_buf();
+    for comp in raw.components() {
+        match comp {
+            std::path::Component::Normal(s) => {
+                cur.push(s);
+                if cur.exists() {
+                    if !cur.is_dir() {
+                        return Err(format!("{} — не папка", cur.to_string_lossy()));
+                    }
+                } else {
+                    fs::create_dir(&cur).map_err(|e| e.to_string())?;
+                }
+            }
+            std::path::Component::CurDir => {}
+            _ => return Err(format!("путь выходит за рабочую область: {rel}")),
+        }
+    }
+    let canon = cur.canonicalize().map_err(|e| e.to_string())?;
+    if !canon.starts_with(&root_canon) {
+        return Err(format!("путь выходит за рабочую область: {rel}"));
+    }
+    Ok(canon)
+}
+
+fn copy_recursive(src: &Path, dst: &Path) -> Result<(), String> {
+    if src.is_dir() {
+        fs::create_dir_all(dst).map_err(|e| e.to_string())?;
+        for entry in fs::read_dir(src).map_err(|e| e.to_string())? {
+            let entry = entry.map_err(|e| e.to_string())?;
+            copy_recursive(&entry.path(), &dst.join(entry.file_name()))?;
+        }
+        Ok(())
+    } else {
+        fs::copy(src, dst).map_err(|e| e.to_string())?;
+        Ok(())
+    }
+}
+
+/// Команда тестов по типу проекта (для run_tests без своего command).
+fn detect_test_command(root: &Path) -> Option<String> {
+    if let Ok(pkg) = fs::read_to_string(root.join("package.json")) {
+        if pkg.contains("\"test\"") {
+            return Some("npm test".into());
+        }
+    }
+    if root.join("Cargo.toml").exists() {
+        return Some("cargo test".into());
+    }
+    if root.join("go.mod").exists() {
+        return Some("go test ./...".into());
+    }
+    let has_pytest = ["pytest.ini", "pyproject.toml", "setup.cfg"].iter().any(|f| root.join(f).exists());
+    if has_pytest {
+        return Some("python -m pytest -q".into());
+    }
+    if let Ok(rd) = fs::read_dir(root) {
+        for e in rd.flatten() {
+            let name = e.file_name().to_string_lossy().to_string();
+            if name.starts_with("test_") && name.ends_with(".py") {
+                return Some("python -m pytest -q".into());
+            }
+        }
+    }
+    None
+}
+
+/// Сводка по выводу тестов: счётчики passed/failed и хвост с падениями.
+fn summarize_test_output(output: &str) -> String {
+    let count = |word: &str| -> Option<u64> {
+        let re = regex::Regex::new(&format!(r"(\d+)\s+{word}")).ok()?;
+        re.captures(output).and_then(|c| c[1].parse().ok())
+    };
+    let passed = count("passed");
+    let failed = count("failed");
+    let go_ok = output.lines().filter(|l| l.starts_with("ok ") || l.starts_with("ok\t")).count();
+    let go_fail = output.lines().filter(|l| l.starts_with("FAIL")).count();
+    let mut head = String::new();
+    if passed.is_some() || failed.is_some() {
+        head.push_str(&format!("Итого: passed={} failed={}\n", passed.unwrap_or(0), failed.unwrap_or(0)));
+    } else if go_ok > 0 || go_fail > 0 {
+        head.push_str(&format!("Итого (пакеты Go): ok={go_ok} FAIL={go_fail}\n"));
+    }
+    let failing: Vec<&str> = output
+        .lines()
+        .filter(|l| {
+            let low = l.to_lowercase();
+            low.contains("fail") || low.contains("error") || low.contains("panic") || low.contains("✗") || low.contains("×")
+        })
+        .collect();
+    let tail_start = output.chars().count().saturating_sub(3_000);
+    let tail: String = output.chars().skip(tail_start).collect();
+    let mut out = head;
+    if !failing.is_empty() {
+        out.push_str("Падения/ошибки (строки):\n");
+        for l in failing.iter().take(15) {
+            out.push_str(&format!("  {}\n", ai_service::truncate(l, 240)));
+        }
+        if failing.len() > 15 {
+            out.push_str(&format!("  …и ещё {}\n", failing.len() - 15));
+        }
+    }
+    out.push_str("Хвост вывода:\n");
+    out.push_str(&tail);
+    out
+}
+
+/// Read-only инструменты, которые безопасно выполнять параллельно в одной пачке вызовов.
+fn is_parallel_readonly(name: &str) -> bool {
+    // LSP-вызовы сюда не входят: параллельные ensure() одного сервера убивают сессии друг друга при старте.
+    matches!(
+        name,
+        "read_file" | "list_dir" | "get_tree" | "search_files" | "search_code" | "find_symbol" | "project_map"
+            | "browse_page" | "list_skills" | "read_skill" | "git_status" | "git_diff" | "git_log" | "todo_read"
+    )
+}
+
+/// Ошибка провайдера, при которой имеет смысл переключиться на запасную модель.
+fn is_retryable_provider_error(error: &str) -> bool {
+    let e = error.to_lowercase();
+    e.contains("429")
+        || e.contains("rate")
+        || e.contains("overload")
+        || e.contains("capacity")
+        || e.contains("too many requests")
+        || e.contains("503")
+        || e.contains("service unavailable")
 }
 
 fn execute_tool(app: &AppHandle, name: &str, args: &Value, mode: &str, work_dir: Option<&Path>) -> Result<String, String> {
@@ -2570,6 +3113,9 @@ fn execute_tool(app: &AppHandle, name: &str, args: &Value, mode: &str, work_dir:
     match name {
         "read_file" => {
             let path = str_arg(args, "path")?;
+            if crate::secret_guard::is_secret_path(&path) {
+                return Err("Файл похож на хранилище секретов — не читаю его в контекст модели. Откройте его сами, если он нужен для задачи.".into());
+            }
             let p = crate::fs_commands::resolve_existing(&root, &path)?;
             if !p.is_file() {
                 return Err("Это не файл".into());
@@ -2623,6 +3169,9 @@ fn execute_tool(app: &AppHandle, name: &str, args: &Value, mode: &str, work_dir:
                             stack.push(entry.path());
                         }
                     } else if ftype.is_file() {
+                        if crate::secret_guard::is_secret_path(&entry.path().to_string_lossy()) {
+                            continue;
+                        }
                         scanned += 1;
                         if results.len() >= MAX_SEARCH_RESULTS {
                             break;
@@ -2701,14 +3250,7 @@ fn execute_tool(app: &AppHandle, name: &str, args: &Value, mode: &str, work_dir:
             let new_text = str_arg(args, "new_text")?;
             let p = crate::fs_commands::resolve_existing(&root, &path)?;
             let content = fs::read_to_string(&p).map_err(|e| e.to_string())?;
-            let count = content.matches(&old_text).count();
-            if count == 0 {
-                return Err("old_text не найден в файле".into());
-            }
-            if count > 1 {
-                return Err(format!("old_text встречается {count} раз — уточните фрагмент"));
-            }
-            let updated = content.replace(&old_text, &new_text);
+            let updated = replace_unique(&content, &old_text, &new_text)?;
             fs::write(&p, updated).map_err(|e| e.to_string())?;
             notify(&p.to_string_lossy());
             Ok(format!("Файл обновлён: {}", p.to_string_lossy()))
@@ -2769,6 +3311,269 @@ fn execute_tool(app: &AppHandle, name: &str, args: &Value, mode: &str, work_dir:
                 crate::background::changed(app);
                 Ok(format!("Фоновая команда {id} остановлена"))
             }
+        }
+        "apply_patch" => {
+            let diff = str_arg(args, "diff")?;
+            if diff.chars().count() > 400_000 {
+                return Err("Патч слишком большой".into());
+            }
+            let paths = crate::patch::apply_patch(&root, &diff)?;
+            for p in &paths {
+                notify(&root.join(p).to_string_lossy());
+            }
+            Ok(format!("Патч применён к {} файлам: {}", paths.len(), paths.join(", ")))
+        }
+        "apply_edits" => {
+            let edits = args.get("edits").and_then(Value::as_array).ok_or("нужен массив edits")?;
+            if edits.is_empty() || edits.len() > 50 {
+                return Err("От 1 до 50 замен за вызов".into());
+            }
+            // Сначала всё проверяем и считаем, пишем только потом (all-or-nothing).
+            let mut planned: Vec<(std::path::PathBuf, String, String)> = Vec::new();
+            for e in edits {
+                let path = e.get("path").and_then(Value::as_str).ok_or("у замены нет path")?.to_string();
+                if crate::secret_guard::is_secret_path(&path) {
+                    return Err(format!("Замена в секретном файле запрещена: {path}"));
+                }
+                let old_text = e.get("old_text").and_then(Value::as_str).unwrap_or("");
+                let new_text = e.get("new_text").and_then(Value::as_str).unwrap_or("");
+                let p = crate::fs_commands::resolve_existing(&root, &path)?;
+                let content = fs::read_to_string(&p).map_err(|err| format!("{path}: {err}"))?;
+                let updated = replace_unique(&content, old_text, new_text).map_err(|err| format!("{path}: {err}"))?;
+                planned.push((p, updated, path));
+            }
+            let mut done = Vec::new();
+            for (p, content, rel) in &planned {
+                fs::write(p, content).map_err(|err| format!("{rel}: {err}"))?;
+                notify(&p.to_string_lossy());
+                done.push(rel.clone());
+            }
+            Ok(format!("Применено замен: {}. Файлы: {}", done.len(), done.join(", ")))
+        }
+        "create_dir" => {
+            let path = str_arg(args, "path")?;
+            let dir = create_dir_within(&root, &path)?;
+            notify(&dir.to_string_lossy());
+            Ok(format!("Папка готова: {}", dir.to_string_lossy()))
+        }
+        "move_file" => {
+            let from = str_arg(args, "from")?;
+            let to = str_arg(args, "to")?;
+            if crate::secret_guard::is_secret_path(&from) || crate::secret_guard::is_secret_path(&to) {
+                return Err("Перемещение секретных файлов запрещено".into());
+            }
+            let src = crate::fs_commands::resolve_existing(&root, &from)?;
+            if src == root {
+                return Err("Нельзя переместить корень рабочей области".into());
+            }
+            let dest: std::path::PathBuf = if Path::new(&to).is_absolute() {
+                crate::fs_commands::resolve_new(&root, &to)?
+            } else {
+                let to_path = Path::new(&to);
+                let file_name = to_path.file_name().ok_or("у назначения нет имени файла")?.to_os_string();
+                for c in to_path.components() {
+                    match c {
+                        std::path::Component::Normal(_) | std::path::Component::CurDir => {}
+                        _ => return Err(format!("путь выходит за рабочую область: {to}")),
+                    }
+                }
+                let parent_abs = match to_path.parent() {
+                    Some(parent) if !parent.as_os_str().is_empty() => create_dir_within(&root, &parent.to_string_lossy())?,
+                    _ => root.clone(),
+                };
+                parent_abs.join(file_name)
+            };
+            if dest.exists() {
+                return Err(format!("Назначение уже существует: {}", dest.to_string_lossy()));
+            }
+            if let Ok(sc) = src.canonicalize() {
+                if let Ok(dc) = dest.canonicalize() {
+                    if sc == dc {
+                        return Err("Источник и назначение совпадают".into());
+                    }
+                }
+            }
+            match fs::rename(&src, &dest) {
+                Ok(()) => {}
+                Err(_) => {
+                    copy_recursive(&src, &dest)?;
+                    if src.is_dir() {
+                        fs::remove_dir_all(&src).map_err(|e| e.to_string())?;
+                    } else {
+                        fs::remove_file(&src).map_err(|e| e.to_string())?;
+                    }
+                }
+            }
+            notify(&src.to_string_lossy());
+            notify(&dest.to_string_lossy());
+            Ok(format!("Перемещено: {from} → {to}"))
+        }
+        "git_status" => {
+            let out = git_run(&root, &["status", "--porcelain=v1", "-b"])?;
+            let meaningful: Vec<&str> = out.lines().filter(|l| !l.starts_with("## ")).collect();
+            let branch = out.lines().next().unwrap_or("");
+            if meaningful.is_empty() {
+                Ok(format!("Рабочее дерево чистое. {branch}"))
+            } else {
+                Ok(out)
+            }
+        }
+        "git_diff" => {
+            let staged = args.get("staged").and_then(Value::as_bool).unwrap_or(false);
+            let mut git_args: Vec<&str> = vec!["diff", "--no-color"];
+            if staged {
+                git_args.push("--staged");
+            }
+            let path_owned;
+            if let Some(rel) = args.get("path").and_then(Value::as_str).filter(|s| !s.trim().is_empty()) {
+                crate::fs_commands::resolve_existing(&root, rel)?;
+                path_owned = rel.to_string();
+                git_args.push("--");
+                git_args.push(&path_owned);
+            }
+            let out = git_run(&root, &git_args)?;
+            Ok(if out.trim().is_empty() { "Изменений нет.".into() } else { out })
+        }
+        "git_log" => {
+            let limit = args.get("limit").and_then(Value::as_u64).unwrap_or(10).clamp(1, 50);
+            let n = limit.to_string();
+            git_run(&root, &["log", "--oneline", "--decorate=short", "-n", &n])
+        }
+        "git_commit" => {
+            let message = str_arg(args, "message")?;
+            let message = message.trim();
+            if message.is_empty() {
+                return Err("Пустое сообщение коммита".into());
+            }
+            let first_line = message.lines().next().unwrap_or("").trim();
+            if first_line.is_empty() || first_line.chars().count() > 300 {
+                return Err("Первая строка сообщения коммита: от 1 до 300 символов".into());
+            }
+            git_run(&root, &["add", "-A"])?;
+            let out = git_run(&root, &["commit", "-m", first_line])?;
+            Ok(format!("Коммит сделан.\n{}", out.trim()))
+        }
+        "run_tests" => {
+            let command = match args.get("command").and_then(Value::as_str).filter(|s| !s.trim().is_empty()) {
+                Some(c) => c.to_string(),
+                None => detect_test_command(&root).ok_or("Не удалось определить команду тестов для этого проекта; передайте command явно")?,
+            };
+            if command.chars().count() > 8_000 {
+                return Err("Команда длиннее 8000 символов".into());
+            }
+            crate::hooks::before_command(app, &root, &command)?;
+            let timeout = args.get("timeout_seconds").and_then(Value::as_u64).unwrap_or(300).clamp(1, 600);
+            let _ = app.emit(
+                "terminal-output",
+                terminal::terminal_output_payload(&format!("> {command}\n"), false),
+            );
+            let result = terminal::run_shell_command(&root, &command, timeout)?;
+            let _ = app.emit(
+                "terminal-output",
+                terminal::terminal_output_payload(&result, false),
+            );
+            Ok(format!("Команда: {command}\n{}", summarize_test_output(&result)))
+        }
+        "lsp_definition" | "lsp_references" | "lsp_hover" | "lsp_document_symbols" | "lsp_format" | "lsp_rename" => {
+            if work_dir.is_some() {
+                return Err("LSP-инструменты работают в открытом проекте, а не в изолированной подсессии".into());
+            }
+            let path = str_arg(args, "path")?;
+            match name {
+                "lsp_definition" => crate::lsp::agent_definition(app, &path, args),
+                "lsp_references" => crate::lsp::agent_references(app, &path, args),
+                "lsp_hover" => crate::lsp::agent_hover(app, &path, args),
+                "lsp_document_symbols" => crate::lsp::agent_document_symbols(app, &path),
+                "lsp_format" => crate::lsp::agent_format(app, &path),
+                _ => {
+                    let new_name = str_arg(args, "new_name")?;
+                    if new_name.trim().is_empty() || new_name.chars().count() > 100 || new_name.contains(|c: char| !(c.is_alphanumeric() || c == '_' || c == '$')) {
+                        return Err("Недопустимое новое имя символа".into());
+                    }
+                    crate::lsp::agent_rename(app, &path, args, new_name.trim())
+                }
+            }
+        }
+        "debug_launch" => {
+            if work_dir.is_some() {
+                return Err("Отладка агента работает в открытом проекте, а не в изолированной подсессии".into());
+            }
+            let path = str_arg(args, "path")?;
+            let lines: Vec<u64> = args
+                .get("lines")
+                .and_then(Value::as_array)
+                .map(|a| a.iter().filter_map(Value::as_u64).collect())
+                .unwrap_or_default();
+            let stop_on_entry = args.get("stop_on_entry").and_then(Value::as_bool).unwrap_or(false);
+            crate::dap::agent_debug_launch(app, &path, &lines, stop_on_entry)
+        }
+        "debug_request" => {
+            if work_dir.is_some() {
+                return Err("Отладка агента работает в открытом проекте, а не в изолированной подсессии".into());
+            }
+            let command = str_arg(args, "command")?;
+            let arguments = args.get("arguments").cloned().unwrap_or_else(|| json!({}));
+            crate::dap::agent_debug_request(app, &command, &arguments)
+        }
+        "debug_stop" => {
+            crate::dap::stop(app);
+            Ok("Отладка остановлена".into())
+        }
+        "remember_note" => {
+            let text = str_arg(args, "text")?;
+            let text = text.trim();
+            if text.is_empty() || text.chars().count() > 4_000 {
+                return Err("Факт: от 1 до 4000 символов".into());
+            }
+            let scope = args.get("scope").and_then(Value::as_str).unwrap_or("project");
+            match scope {
+                "personal" => {
+                    if work_dir.is_some() {
+                        return Err("В изолированной подсессии доступна только память проекта (scope=project)".into());
+                    }
+                    crate::project_context::memory_append(app, text)?;
+                    Ok("Запомнено в личной памяти пользователя (данные AIDE).".into())
+                }
+                "project" => {
+                    crate::project_context::project_memory_append(&root, text)?;
+                    notify(&root.join(".aide/memory.md").to_string_lossy());
+                    Ok("Запомнено в .aide/memory.md проекта.".into())
+                }
+                _ => Err("scope: project или personal".into()),
+            }
+        }
+        "todo_write" => {
+            let items = args.get("items").and_then(Value::as_array).ok_or("нужен массив items")?;
+            if items.len() > 100 {
+                return Err("Не больше 100 дел".into());
+            }
+            let mut out_items: Vec<Value> = Vec::new();
+            for it in items {
+                let text = it.get("text").and_then(Value::as_str).unwrap_or("").trim();
+                if text.is_empty() || text.chars().count() > 200 {
+                    return Err("Каждое дело: от 1 до 200 символов".into());
+                }
+                let status = it.get("status").and_then(Value::as_str).unwrap_or("pending");
+                if !matches!(status, "pending" | "in_progress" | "done") {
+                    return Err("status: pending, in_progress или done".into());
+                }
+                out_items.push(json!({ "text": text, "status": status }));
+            }
+            let dir = root.join(".aide");
+            fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+            let file = dir.join("todos.json");
+            fs::write(&file, serde_json::to_string_pretty(&Value::Array(out_items)).map_err(|e| e.to_string())?)
+                .map_err(|e| e.to_string())?;
+            notify(&file.to_string_lossy());
+            Ok(format!("Список дел сохранён: {} пунктов", items.len()))
+        }
+        "todo_read" => {
+            let file = root.join(".aide/todos.json");
+            if !file.exists() {
+                return Ok("Список дел пуст (файла нет).".into());
+            }
+            let text = fs::read_to_string(&file).map_err(|e| e.to_string())?;
+            Ok(ai_service::truncate(&text, MAX_READ_CHARS))
         }
         _ => Err(unknown_tool_message(name)),
     }

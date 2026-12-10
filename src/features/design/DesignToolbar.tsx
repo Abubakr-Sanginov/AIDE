@@ -1,5 +1,6 @@
-import { ArrowUpRight, Monitor, Smartphone, Tablet, type LucideIcon } from "lucide-react";
-import { useDesign, type Device } from "@/features/design/store";
+import { useState } from "react";
+import { ArrowUpRight, Monitor, RotateCcw, Smartphone, Tablet, type LucideIcon } from "lucide-react";
+import { frameWidthOf, useDesign, type Device } from "@/features/design/store";
 import { useDesignText } from "@/features/design/strings";
 
 // Title-bar controls shown while the Design section is active.
@@ -9,6 +10,13 @@ export function DesignToolbar() {
   const setView = useDesign((s) => s.setView);
   const device = useDesign((s) => s.frames.find((f) => f.id === s.activeFrameId)?.device ?? "desktop");
   const setDevice = useDesign((s) => s.setDevice);
+  const activeFrame = useDesign((s) => s.frames.find((f) => f.id === s.activeFrameId));
+  const [previewW, setPreviewW] = useState<number | null>(null);
+  const shownW = previewW ?? (activeFrame ? frameWidthOf(activeFrame) : 1200);
+  const commitPreview = () => {
+    if (previewW !== null && activeFrame) useDesign.getState().setFrameWidth(activeFrame.id, previewW);
+    setPreviewW(null);
+  };
 
   const seg = (id: "canvas" | "code", label: string) => (
     <button
@@ -50,6 +58,47 @@ export function DesignToolbar() {
         {dev("desktop", Monitor, T.desktop)}
         {dev("tablet", Tablet, T.tablet)}
         {dev("mobile", Smartphone, T.mobile)}
+      </div>
+      <div className="h-5 w-px bg-line-strong" />
+      <div className="flex items-center gap-1.5" title={T.frameWidth}>
+        <input
+          type="range"
+          min={240}
+          max={1600}
+          step={2}
+          value={Math.min(1600, shownW)}
+          aria-label={T.frameWidth}
+          onChange={(e) => setPreviewW(Number(e.target.value))}
+          onPointerUp={commitPreview}
+          onBlur={commitPreview}
+          className="w-24 accent-[#6ea8ff]"
+        />
+        <input
+          key={`${activeFrame?.id ?? ""}:${activeFrame?.width ?? ""}`}
+          type="number"
+          min={240}
+          max={2560}
+          defaultValue={shownW}
+          aria-label={T.frameWidth}
+          onBlur={(e) => {
+            const n = Number(e.target.value);
+            if (activeFrame && Number.isFinite(n)) useDesign.getState().setFrameWidth(activeFrame.id, n);
+          }}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") (e.currentTarget as HTMLInputElement).blur();
+          }}
+          className="h-8 w-16 rounded-lg bg-white/[0.05] px-2 text-center font-mono text-[12px] tabular-nums text-ink-100 outline-none focus:bg-white/[0.09]"
+        />
+        {activeFrame?.width && (
+          <button
+            title={T.frameWidth}
+            aria-label={T.clear}
+            onClick={() => useDesign.getState().setFrameWidth(activeFrame.id, null)}
+            className="flex size-8 items-center justify-center rounded-lg text-ink-400 transition-colors hover:bg-white/[0.06] hover:text-ink-100"
+          >
+            <RotateCcw size={14} />
+          </button>
+        )}
       </div>
     </div>
   );

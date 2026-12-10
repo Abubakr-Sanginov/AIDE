@@ -12,6 +12,7 @@ import { ensureDesignEvents, useDesign } from "@/features/design/store";
 // canvas — select an element and describe the change in the chat.
 export function DesignView() {
   const view = useDesign((s) => s.view);
+  const presenting = useDesign((s) => s.presenting);
   const panelWidth = useDesign((s) => s.panelWidth);
   const setPanelWidth = useDesign((s) => s.setPanelWidth);
 
@@ -21,8 +22,12 @@ export function DesignView() {
 
   return (
     <div className="flex min-h-0 flex-1 px-1.5">
-      <DesignPanel />
-      <ResizeHandle axis="x" label="Resize design panel" value={panelWidth} onChange={setPanelWidth} />
+      {!presenting && (
+        <>
+          <DesignPanel />
+          <ResizeHandle axis="x" label="Resize design panel" value={panelWidth} onChange={setPanelWidth} />
+        </>
+      )}
       <main className="aide-island aide-editor-surface aide-vt-design-body flex min-h-0 min-w-0 flex-1 flex-col">
         {view === "canvas" ? <Canvas /> : <CodeView />}
       </main>

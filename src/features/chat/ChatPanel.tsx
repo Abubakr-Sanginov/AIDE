@@ -67,6 +67,7 @@ import { addQueued, nextQueued, prioritizeQueued, removeQueued, type QueuedItem 
 import { SubsessionBar } from "@/features/sessions/SubsessionBar";
 import { appendHist, nextIndex, prevIndex } from "@/lib/inputHistory";
 import { fs } from "@/api/fs";
+import { codeIndexApi, type SymbolHit } from "@/api/codeIndex";
 import { basename } from "@/lib/fsUtils";
 import { AIDE_PATH_MIME, isFileDrag } from "@/lib/dnd";
 
@@ -515,6 +516,20 @@ export function ChatPanel({ variant = "panel", computerTab = false, studioTab = 
     }
   };
 
+  /** "@symbol": attach the definition neighbourhood from the code index as a text file. */
+  const attachSymbol = async (hit: { name: string; path: string; line: number }) => {
+    if (!root) return;
+    try {
+      const text = await fs.readFile(joinPath(root, hit.path));
+      const lines = text.split("\n");
+      const start = Math.max(0, hit.line - 1);
+      const snippet = lines.slice(start, start + 45).join("\n");
+      await attach([new File([`// ${hit.path}:${hit.line} ${hit.name}\n${snippet}`], `${hit.name}@${basename(hit.path)}`, { type: "text/plain" })]);
+    } catch (e) {
+      setAttachNote((ru ? "Не удалось прочитать символ: " : "Could not read symbol: ") + String(e).slice(0, 200));
+    }
+  };
+
   const onDragEnter = (e: ReactDragEvent) => {
     if (!isFileDrag(e.dataTransfer)) return;
     e.preventDefault();
@@ -611,7 +626,7 @@ export function ChatPanel({ variant = "panel", computerTab = false, studioTab = 
     return () => { live = false; };
   }, [slashActive, root]);
   const skills = useSkills((x) => x.skills);
-  const BUILTIN_NAMES = ["new", "clear", "chat", "plan", "agent", "compact", "scenario", "explain", "bugs", "tests", "review", "commit", "init", "goal", "cost", "doctor"];
+  const BUILTIN_NAMES = ["new", "clear", "chat", "plan", "agent", "compact", "scenario", "explain", "bugs", "tests", "review", "commit", "init", "goal", "budget", "critic", "swarm", "cost", "doctor"];
   const slashItems: SlashItem[] = [
     { name: "new", desc: ru ? rt("Новый чат") : "New chat", source: "builtin", action: "new" },
     { name: "clear", desc: ru ? rt("Очистить этот чат") : "Clear this chat", source: "builtin", action: "clear" },
@@ -632,6 +647,17 @@ export function ChatPanel({ variant = "panel", computerTab = false, studioTab = 
     { name: "commit", desc: ru ? "Коммит с сообщением — после вашего согласия" : "Commit, after you approve the message", source: "builtin", prompt: COMMIT_PROMPT, asAgent: true },
     { name: "init", desc: ru ? "Изучить проект и составить AGENTS.md" : "Study the project and write AGENTS.md", source: "builtin", prompt: INIT_PROMPT, asAgent: true },
     { name: "goal", desc: ru ? "Работать до цели: /goal что должно получиться" : "Work until a goal: /goal what must be true", source: "builtin", needsArgs: true },
+    { name: "budget", desc: ru ? "Лимит токенов на задачу: /budget 200k (0 — выкл.)" : "Token budget per task: /budget 200k (0 = off)", source: "builtin", needsArgs: true },
+    { name: "critic", desc: ru ? "Автопроверка-ревью после правок агента (вкл/выкл)" : "Auto-review after agent edits (toggle)", source: "builtin" },
+    {
+      name: "swarm",
+      desc: ru ? "Рой подсессий: несколько подходов, выбрать лучший: /swarm задача" : "Subsession swarm: several approaches, pick the best: /swarm task",
+      source: "builtin",
+      needsArgs: true,
+      asAgent: true,
+      prompt:
+        "Задача: $ARGUMENTS\n\nРаботай роем в изолированных подсессиях: 1) update_plan — разбей задачу на 2-3 независимых подхода. 2) Запусти 2-3 подсессии инструментом sessions (start_sub, isolate=true), каждому дай полное самодостаточное задание и критерии приёмки. 3) Дождись отчётов (check_sub), сравни их: попроси у каждого список изменённых файлов и вывод тестов (run_tests/get_diagnostics в своей копии). 4) Выбери лучший по критериям: тесты проходят > меньше изменений > проще. 5) Перенеси результат победителя в основной проект, запусти проверки. 6) Итог: что выбрал и почему, что отбросил. Если подсессии недоступны — реши задачу сам и честно скажи об этом.",
+    },
     { name: "cost", desc: ru ? "Расход токенов и денег по чатам" : "Tokens and cost by chat", source: "builtin" },
     { name: "doctor", desc: ru ? "Проверить, всё ли настроено" : "Check the setup", source: "builtin" },
     ...projectCmds.filter((c) => !BUILTIN_NAMES.includes(c.name)),
@@ -677,6 +703,26 @@ export function ChatPanel({ variant = "panel", computerTab = false, studioTab = 
         );
         return;
       } else startGoal(goal.goal);
+    } else if (item.name === "budget" && item.source === "builtin") {
+      const raw = args.trim().toLowerCase();
+      const mult = raw.endsWith("k") ? 1000 : 1;
+      const n = Number(raw.replace(/k$/, ""));
+      if (!raw || !Number.isFinite(n) || n < 0) {
+        setInput("/budget ");
+        inputRef.current?.focus();
+        return;
+      }
+      const val = Math.round(n * mult);
+      useAi.getState().setTokenBudget(val);
+      setAttachNote(val === 0 ? (ru ? "Бюджет токенов выключен" : "Token budget off") : ru ? `Бюджет токенов на задачу: ${val.toLocaleString()}` : `Token budget per task: ${val.toLocaleString()}`);
+    } else if (item.name === "critic" && item.source === "builtin") {
+      const next = !useAi.getState().autoCritic;
+      useAi.getState().setAutoCritic(next);
+      setAttachNote(
+        next
+          ? ru ? "Автопроверка-ревью включена: после правок агент сам проверит результат коротким запросом" : "Auto-review on: after edits the agent reviews its own result with one short call"
+          : ru ? "Автопроверка-ревью выключена" : "Auto-review off",
+      );
     } else if (item.name === "cost" && item.source === "builtin") {
       showCost(ru);
     } else if (item.name === "doctor" && item.source === "builtin") {
@@ -714,6 +760,7 @@ export function ChatPanel({ variant = "panel", computerTab = false, studioTab = 
   const [mentionIdx, setMentionIdx] = useState(0);
   const [mentionOff, setMentionOff] = useState<string | null>(null);
   const [projectEntries, setProjectEntries] = useState<ProjectEntry[]>([]);
+  const [symbolHits, setSymbolHits] = useState<SymbolHit[]>([]);
   const mention = mentionAt(input, caret);
   const mentionActive = mention !== null;
   useEffect(() => {
@@ -724,11 +771,46 @@ export function ChatPanel({ variant = "panel", computerTab = false, studioTab = 
       live = false;
     };
   }, [mentionActive, root]);
-  const mentionRows = mention && root && mentionOff !== input ? matchEntries(projectEntries, mention.query) : [];
+  const mentionQuery = mention?.query ?? "";
+  useEffect(() => {
+    if (!mentionActive || !root || mentionQuery.length < 2 || mentionQuery.includes("/") || mentionQuery.includes(".")) {
+      setSymbolHits([]);
+      return;
+    }
+    let live = true;
+    const timer = setTimeout(() => {
+      void codeIndexApi
+        .symbols(mentionQuery, 6)
+        .then((hits) => live && setSymbolHits(hits ?? []))
+        .catch(() => live && setSymbolHits([]));
+    }, 200);
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+  }, [mentionActive, root, mentionQuery]);
+  const fileMentionRows = mention && root && mentionOff !== input ? matchEntries(projectEntries, mention.query) : [];
+  const mentionRows: ProjectEntry[] = [
+    ...fileMentionRows,
+    ...symbolHits.map((s) => ({
+      path: `ƒ ${s.name} — ${s.path}:${s.line}`,
+      isDir: false,
+      symbol: { name: s.name, path: s.path, line: s.line },
+    })),
+  ];
   const mentionOpen = mentionRows.length > 0;
   const pickMention = (i: number) => {
     const row = mentionRows[i];
     if (!row || !mention || !root) return;
+    if (row.symbol) {
+      const next = insertMention(input, mention, `symbol:${row.symbol.name}`);
+      setInput(next.text);
+      setCaret(next.caret);
+      setMentionIdx(0);
+      requestAnimationFrame(() => inputRef.current?.setSelectionRange(next.caret, next.caret));
+      void attachSymbol(row.symbol);
+      return;
+    }
     const next = insertMention(input, mention, row.path);
     setInput(next.text);
     setCaret(next.caret);

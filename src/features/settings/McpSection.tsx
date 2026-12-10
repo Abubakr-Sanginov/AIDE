@@ -5,6 +5,7 @@ import { listen } from "@tauri-apps/api/event";
 import { ChevronDown, Loader2, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { useI18n } from "@/i18n";
 import { Btn, Row, Section, inputClass } from "@/features/settings/SettingsPanel";
+import { useWorkspace } from "@/stores/workspace";
 
 interface McpServer {
   id: string;
@@ -46,6 +47,30 @@ const PRESETS: { name: string; command: string; args: string[]; ru: string; en: 
     tg: "Идораи браузери ҳақиқӣ: пахшҳо, шаклҳо, аксҳои экран",
   },
   // 3D studio servers: they need the program itself open with its add-on/plugin running (see the README).
+  {
+    name: "Filesystem",
+    command: "npx",
+    args: ["-y", "@modelcontextprotocol/server-filesystem@2.4.2", "{root}"],
+    ru: "Файлы открытого проекта через MCP (корень подставится при добавлении)",
+    en: "Files of the open project over MCP (the project root is filled in when adding)",
+    tg: "Файлҳои лоиҳаи кушода тавассути MCP (хешаи лоиҳа ҳангоми илова гузошта мешавад)",
+  },
+  {
+    name: "Git",
+    command: "uvx",
+    args: ["mcp-server-git@2026.12.5", "--repository", "{root}"],
+    ru: "Git открытого репозитория: status, log, diff (нужен uv)",
+    en: "Git of the open repository: status, log, diff (needs uv)",
+    tg: "Git-и репозиторий кушода: status, log, diff (uv лозим аст)",
+  },
+  {
+    name: "SQLite",
+    command: "uvx",
+    args: ["mcp-server-sqlite@2025.4.25", "--db-path", "{root}/aide.sqlite3"],
+    ru: "SQLite-база aide.sqlite3 в корне проекта: запросы и схема (нужен uv)",
+    en: "SQLite database aide.sqlite3 in the project root: queries and schema (needs uv)",
+    tg: "Пойгоҳи SQLite aide.sqlite3 дар асоси лоиҳа (uv лозим аст)",
+  },
   {
     name: "Blender",
     command: "uvx",
@@ -179,6 +204,7 @@ function parseEnv(text: string): Record<string, string> | string {
 
 export function McpSection() {
   const { lang } = useI18n();
+  const root = useWorkspace((s) => s.root);
   const L = lang === "tg" ? TEXT.tg : isRuLike(lang) ? TEXT.ru : TEXT.en;
   const [servers, setServers] = useState<McpServer[]>([]);
   const [open, setOpen] = useState<string | null>(null);
@@ -298,11 +324,23 @@ export function McpSection() {
 
       <Section title={L.presets}>
         {PRESETS.map((p) => {
-          const added = servers.some((s) => s.command === p.command && s.args.join(" ") === p.args.join(" "));
+          const needsRoot = p.args.some((a) => a.includes("{root}"));
+          const norm = (args: string[]) => (root ? args.join(" ").split(root).join("{root}") : args.join(" "));
+          const added = servers.some((s) => s.command === p.command && norm(s.args) === norm(p.args));
           return (
             <Row key={p.name} title={p.name} hint={lang === "tg" ? p.tg : isRuLike(lang) ? p.ru : p.en}>
               <div className="flex justify-end">
-                <Btn disabled={busy || added} onClick={() => void save({ name: p.name, command: p.command, args: p.args, env: {} })}>
+                <Btn
+                  disabled={busy || added || (needsRoot && !root)}
+                  onClick={() =>
+                    void save({
+                      name: p.name,
+                      command: p.command,
+                      args: p.args.map((a) => (root ? a.split("{root}").join(root) : a)),
+                      env: {},
+                    })
+                  }
+                >
                   <Plus size={14} />
                   {L.preset}
                 </Btn>

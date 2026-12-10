@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight, CopyPlus, Eye, EyeOff, Layers, Lock, LockOpen, Monitor, Plus, Smartphone, SquarePen, Tablet, Trash2 } from "lucide-react";
-import { buildLayers } from "@/features/design/dom";
+import { ChevronLeft, ChevronRight, CopyPlus, Eye, EyeOff, FoldVertical, Layers, Lock, LockOpen, Monitor, Plus, Search, Smartphone, SquarePen, Tablet, Trash2, UnfoldVertical } from "lucide-react";
+import { buildLayers, parentId } from "@/features/design/dom";
 import { useDesign } from "@/features/design/store";
 import { useDesignText } from "@/features/design/strings";
 import type { MovePos } from "@/features/design/ops";
@@ -19,6 +19,7 @@ export function LayersTab() {
   const multi = useDesign((s) => s.multi);
   const layers = useMemo(() => buildLayers(html), [html]);
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
+  const [query, setQuery] = useState("");
   const [renaming, setRenaming] = useState<string | null>(null);
   const [dragId, setDragId] = useState<string | null>(null);
   const [drop, setDrop] = useState<DropState | null>(null);
@@ -34,8 +35,38 @@ export function LayersTab() {
       out.push(l);
       if (collapsed.has(l.id)) skipBelow = l.depth;
     }
-    return out;
-  }, [layers, collapsed]);
+    const q = query.trim().toLowerCase();
+    if (!q) return out;
+    // Filtered view: matches plus their ancestors (so the tree stays readable).
+    const keep = new Set<string>();
+    out.forEach((l, i) => {
+      const hay = `${l.name} ${l.tag} ${l.label}`.toLowerCase();
+      if (!hay.includes(q)) return;
+      keep.add(l.id);
+      let needDepth = l.depth - 1;
+      for (let j = i - 1; j >= 0 && needDepth >= 0; j--) {
+        if (out[j].depth === needDepth) {
+          keep.add(out[j].id);
+          needDepth--;
+        }
+      }
+    });
+    return out.filter((l) => keep.has(l.id));
+  }, [layers, collapsed, query]);
+
+  // Breadcrumb chain of the current selection (root -> element).
+  const crumbs = useMemo(() => {
+    if (!selectedId) return [] as { id: string; label: string }[];
+    const chain: { id: string; label: string }[] = [];
+    let cur: string | null = selectedId;
+    let guard = 0;
+    while (cur && guard++ < 24) {
+      const node = layers.find((l) => l.id === cur);
+      chain.unshift({ id: cur, label: node ? node.name || node.label || node.tag : cur });
+      cur = parentId(html, cur);
+    }
+    return chain;
+  }, [selectedId, layers, html]);
 
   if (layers.length === 0) {
     return (
@@ -60,7 +91,59 @@ export function LayersTab() {
   return (
     <div className="aide-scroll h-full overflow-y-auto px-2 pb-3" onDragEnd={() => { setDragId(null); setDrop(null); }}>
       <ScreensSection />
-      <div className="px-2 pb-1.5 pt-3 text-[12px] font-medium uppercase tracking-wide text-ink-500">{T.elements}</div>
+      <div className="flex items-center gap-1 px-2 pb-1 pt-2">
+        <div className="relative min-w-0 flex-1">
+          <Search size={13} className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-ink-500" />
+          <input
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder={T.layerSearch}
+            aria-label={T.layerSearch}
+            className="h-7 w-full rounded-lg border border-line-strong bg-canvas pl-7 pr-2 text-[12.5px] text-ink-100 outline-none placeholder:text-ink-500 focus:border-white/30"
+          />
+        </div>
+        <button
+          title={T.expandAll}
+          aria-label={T.expandAll}
+          onClick={() => setCollapsed(new Set())}
+          className="flex size-7 shrink-0 items-center justify-center rounded-lg text-ink-400 transition-colors hover:bg-white/[0.06] hover:text-ink-50"
+        >
+          <UnfoldVertical size={14} />
+        </button>
+        <button
+          title={T.collapseAll}
+          aria-label={T.collapseAll}
+          onClick={() => setCollapsed(new Set(layers.filter((l) => l.hasChildren).map((l) => l.id)))}
+          className="flex size-7 shrink-0 items-center justify-center rounded-lg text-ink-400 transition-colors hover:bg-white/[0.06] hover:text-ink-50"
+        >
+          <FoldVertical size={14} />
+        </button>
+      </div>
+      {crumbs.length > 1 && (
+        <div className="px-2 pb-1">
+          <div className="text-[11px] uppercase tracking-wide text-ink-500">{T.elementPath}</div>
+          <div className="flex flex-wrap items-center gap-x-1 pt-0.5 text-[12px]">
+            {crumbs.map((c, i) => (
+              <span key={c.id} className="flex items-center gap-1">
+                {i > 0 && <span className="text-ink-600">›</span>}
+                <button
+                  onClick={() => {
+                    useDesign.getState().select(c.id);
+                    useDesign.getState().hover(c.id);
+                  }}
+                  className={
+                    "max-w-36 truncate rounded px-1 py-0.5 transition-colors " +
+                    (c.id === selectedId ? "bg-white/[0.09] text-ink-50" : "text-ink-400 hover:bg-white/[0.05] hover:text-ink-100")
+                  }
+                >
+                  {c.label}
+                </button>
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
+      <div className="px-2 pb-1.5 pt-2 text-[12px] font-medium uppercase tracking-wide text-ink-500">{T.elements}</div>
       {visible.map((l) => {
         const isSel = selected.has(l.id);
         const isDrop = drop?.id === l.id;

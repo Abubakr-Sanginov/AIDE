@@ -10,6 +10,8 @@ export interface ProjectEntry {
   /** Path from the project root with "/" separators; folders end with "/". */
   path: string;
   isDir: boolean;
+  /** When set, this row is a code-index symbol, not a file (path is its display label). */
+  symbol?: { name: string; path: string; line: number };
 }
 
 export const SKIPPED_DIRS = new Set([".git", "node_modules", "target", "dist", "build", ".venv", "__pycache__", ".next", "coverage"]);

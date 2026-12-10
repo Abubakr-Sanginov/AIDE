@@ -784,6 +784,393 @@ pub fn agent_diagnostics(app: &AppHandle, path: Option<&str>) -> Result<String, 
     Ok(out.join("\n"))
 }
 
+/* ───────────── Agent tools: navigation, format, rename ───────────── */
+
+const AGENT_REQUEST_TIMEOUT: Duration = Duration::from_secs(90);
+
+fn utf16_len(s: &str) -> usize {
+    s.encode_utf16().count()
+}
+
+/// Байтовый сдвиг позиции LSP (line/character в UTF-16 единицах, 0-based).
+fn offset_of(content: &str, line: u32, character: u32) -> Result<usize, String> {
+    let mut offset = 0usize;
+    for (idx, segment) in content.split_inclusive('\n').enumerate() {
+        let line_text = segment.trim_end_matches(['\n', '\r']);
+        if idx as u32 == line {
+            if character as usize > utf16_len(line_text) {
+                return Err(format!("колонка {character} за концом строки {}", line + 1));
+            }
+            let mut units = 0usize;
+            for (bi, ch) in line_text.char_indices() {
+                if units >= character as usize {
+                    return Ok(offset + bi);
+                }
+                units += ch.len_utf16();
+            }
+            return Ok(offset + line_text.len());
+        }
+        offset += segment.len();
+    }
+    if line as usize == content.split_inclusive('\n').count() && character == 0 {
+        return Ok(content.len());
+    }
+    Err(format!("строка {} за концом файла", line + 1))
+}
+
+/// Применяет TextEdit[] к содержимому (с конца к началу, чтобы сдвиги не плыли).
+fn apply_text_edits(content: &str, edits: &[Value]) -> Result<String, String> {
+    let mut ranges: Vec<(usize, usize, String)> = Vec::new();
+    for e in edits {
+        let start = offset_of(content, e["range"]["start"]["line"].as_u64().unwrap_or(0) as u32, e["range"]["start"]["character"].as_u64().unwrap_or(0) as u32)?;
+        let end = offset_of(content, e["range"]["end"]["line"].as_u64().unwrap_or(0) as u32, e["range"]["end"]["character"].as_u64().unwrap_or(0) as u32)?;
+        if start > end || end > content.len() {
+            return Err("диапазон правки языкового сервера вне файла".into());
+        }
+        ranges.push((start, end, e["newText"].as_str().unwrap_or("").to_string()));
+    }
+    ranges.sort_by(|a, b| b.0.cmp(&a.0));
+    let mut out = content.to_string();
+    for (start, end, text) in ranges {
+        out.replace_range(start..end, &text);
+    }
+    Ok(out)
+}
+
+/// Позицию для запроса: по имени символа (первое вхождение) или явные line/character (1-based, как у пользователя).
+fn resolve_position(content: &str, args: &Value) -> Result<(u32, u32), String> {
+    if let Some(symbol) = args.get("symbol").and_then(Value::as_str).filter(|s| !s.trim().is_empty()) {
+        let Some(byte) = content.find(symbol) else {
+            return Err(format!("символ «{symbol}» не найден в файле"));
+        };
+        let line = content[..byte].matches('\n').count() as u32;
+        let line_start = content[..byte].rfind('\n').map(|i| i + 1).unwrap_or(0);
+        let character = utf16_len(&content[line_start..byte]) as u32;
+        return Ok((line, character));
+    }
+    let line1 = args.get("line").and_then(Value::as_u64).ok_or("нужен symbol или line")?;
+    let char1 = args.get("character").and_then(Value::as_u64).unwrap_or(1);
+    if line1 == 0 || char1 == 0 {
+        return Err("line и character — 1-based и не могут быть 0".into());
+    }
+    Ok(((line1 - 1) as u32, (char1 - 1) as u32))
+}
+
+/// Открывает файл у сервера от имени агента (если редактор его не открыл) и возвращает сессию.
+fn open_for_agent(app: &AppHandle, file: &Path) -> Result<(Arc<Session>, String, String, String, bool), String> {
+    let (spec, language_id) = spec_for_path(&file.to_string_lossy()).ok_or("Для файлов этого типа языкового сервера нет.")?;
+    let session = ensure(app, spec.id)?;
+    let uri = uri_of_path(file)?;
+    let key = key_of_uri(&uri);
+    let already = session.open.lock().unwrap().contains_key(&key);
+    let opened_by_me = if already {
+        false
+    } else {
+        let meta = std::fs::metadata(file).map_err(|e| e.to_string())?;
+        if meta.len() > MAX_AGENT_FILE_BYTES {
+            return Err("Файл слишком большой для языкового сервера".into());
+        }
+        let text = std::fs::read_to_string(file).map_err(|e| e.to_string())?;
+        session.open.lock().unwrap().insert(key.clone(), (Owner::Agent, uri.clone()));
+        session.notify(
+            "textDocument/didOpen",
+            json!({ "textDocument": { "uri": uri, "languageId": language_id, "version": 1, "text": text } }),
+        )?;
+        true
+    };
+    Ok((session, uri, key, spec.id.to_string(), opened_by_me))
+}
+
+fn close_agent_doc(session: &Session, key: &str, uri: &str, opened_by_me: bool) {
+    if !opened_by_me {
+        return;
+    }
+    let still_ours = session.open.lock().unwrap().get(key).is_some_and(|(o, _)| *o == Owner::Agent);
+    if still_ours {
+        session.open.lock().unwrap().remove(key);
+        let _ = session.notify("textDocument/didClose", json!({ "textDocument": { "uri": uri } }));
+    }
+}
+
+fn format_locations(result: &Value, root: &Path) -> String {
+    let mut out: Vec<String> = Vec::new();
+    let items: Vec<Value> = match result {
+        Value::Array(a) => a.clone(),
+        Value::Object(_) => vec![result.clone()],
+        _ => Vec::new(),
+    };
+    for item in &items {
+        let (uri, range) = if let Some(u) = item["targetUri"].as_str() {
+            (u.to_string(), item["targetSelectionRange"].clone())
+        } else {
+            (item["uri"].as_str().unwrap_or("").to_string(), item["range"].clone())
+        };
+        let rel = lsp_path_for_uri(uri.clone())
+            .map(|p| {
+                let pb = PathBuf::from(&p);
+                pb.strip_prefix(root).map(|r| r.to_string_lossy().replace('\\', "/")).unwrap_or(p)
+            })
+            .unwrap_or(uri);
+        let line = range["start"]["line"].as_u64().unwrap_or(0) + 1;
+        let col = range["start"]["character"].as_u64().unwrap_or(0) + 1;
+        out.push(format!("{rel}:{line}:{col}"));
+        if out.len() >= 50 {
+            out.push("…(обрезано)".into());
+            break;
+        }
+    }
+    if out.is_empty() {
+        "Ничего не найдено.".into()
+    } else {
+        out.join("\n")
+    }
+}
+
+fn agent_nav(app: &AppHandle, path: &str, args: &Value, method: &str) -> Result<String, String> {
+    let root = workspace_root(app)?;
+    let file = crate::fs_commands::resolve_existing(&root, path)?;
+    if !file.is_file() {
+        return Err("Это не файл".into());
+    }
+    let content = std::fs::read_to_string(&file).map_err(|e| e.to_string())?;
+    let (line, character) = resolve_position(&content, args)?;
+    let (session, uri, key, _server, opened) = open_for_agent(app, &file)?;
+    let params = if method == "textDocument/references" {
+        json!({ "textDocument": { "uri": uri }, "position": { "line": line, "character": character }, "context": { "includeDeclaration": true } })
+    } else {
+        json!({ "textDocument": { "uri": uri }, "position": { "line": line, "character": character } })
+    };
+    let result = session.request(method, params, AGENT_REQUEST_TIMEOUT);
+    close_agent_doc(&session, &key, &uri, opened);
+    Ok(format_locations(&result?, &root))
+}
+
+/// Переход к определению символа.
+pub fn agent_definition(app: &AppHandle, path: &str, args: &Value) -> Result<String, String> {
+    agent_nav(app, path, args, "textDocument/definition")
+}
+
+/// Все ссылки на символ.
+pub fn agent_references(app: &AppHandle, path: &str, args: &Value) -> Result<String, String> {
+    agent_nav(app, path, args, "textDocument/references")
+}
+
+/// Подсказка по символу (тип/сигнатура/документация).
+pub fn agent_hover(app: &AppHandle, path: &str, args: &Value) -> Result<String, String> {
+    let root = workspace_root(app)?;
+    let file = crate::fs_commands::resolve_existing(&root, path)?;
+    if !file.is_file() {
+        return Err("Это не файл".into());
+    }
+    let content = std::fs::read_to_string(&file).map_err(|e| e.to_string())?;
+    let (line, character) = resolve_position(&content, args)?;
+    let (session, uri, key, _server, opened) = open_for_agent(app, &file)?;
+    let result = session.request(
+        "textDocument/hover",
+        json!({ "textDocument": { "uri": uri }, "position": { "line": line, "character": character } }),
+        AGENT_REQUEST_TIMEOUT,
+    );
+    close_agent_doc(&session, &key, &uri, opened);
+    let result = result?;
+    let text = match &result["contents"] {
+        Value::String(s) => s.clone(),
+        Value::Object(o) => o["value"].as_str().unwrap_or("").to_string(),
+        Value::Array(a) => a
+            .iter()
+            .map(|c| {
+                if let Some(s) = c.as_str() {
+                    s.to_string()
+                } else {
+                    c["value"].as_str().unwrap_or("").to_string()
+                }
+            })
+            .collect::<Vec<_>>()
+            .join("\n"),
+        _ => String::new(),
+    };
+    let text = text.trim();
+    Ok(if text.is_empty() { "Сервер ничего не сообщил по этому символу.".into() } else { text.chars().take(4_000).collect() })
+}
+
+fn symbol_kind_name(k: u64) -> &'static str {
+    match k {
+        1 => "file",
+        5 => "class",
+        6 => "method",
+        11 => "interface",
+        12 => "function",
+        13 => "variable",
+        14 => "constant",
+        22 => "enum",
+        _ => "symbol",
+    }
+}
+
+fn flatten_symbols(items: &[Value], out: &mut Vec<String>, depth: usize) {
+    for item in items {
+        if out.len() >= 200 {
+            return;
+        }
+        let name = item["name"].as_str().unwrap_or("?");
+        let kind = symbol_kind_name(item["kind"].as_u64().unwrap_or(0));
+        let range = if item["location"].is_object() { item["location"]["range"].clone() } else { item["selectionRange"].clone() };
+        let line = range["start"]["line"].as_u64().unwrap_or(0) + 1;
+        out.push(format!("{}{name} ({kind}, строка {line})", "  ".repeat(depth)));
+        if let Some(children) = item["children"].as_array() {
+            flatten_symbols(children, out, depth + 1);
+        }
+    }
+}
+
+/// Все символы файла одним списком с вложенностью.
+pub fn agent_document_symbols(app: &AppHandle, path: &str) -> Result<String, String> {
+    let root = workspace_root(app)?;
+    let file = crate::fs_commands::resolve_existing(&root, path)?;
+    if !file.is_file() {
+        return Err("Это не файл".into());
+    }
+    let (session, uri, key, _server, opened) = open_for_agent(app, &file)?;
+    let result = session.request("textDocument/documentSymbol", json!({ "textDocument": { "uri": uri } }), AGENT_REQUEST_TIMEOUT);
+    close_agent_doc(&session, &key, &uri, opened);
+    let result = result?;
+    let mut out = Vec::new();
+    if let Some(items) = result.as_array() {
+        flatten_symbols(items, &mut out, 0);
+    }
+    Ok(if out.is_empty() { "Сервер не вернул символов для этого файла.".into() } else { out.join("\n") })
+}
+
+/// Форматирует файл сервером и записывает результат.
+pub fn agent_format(app: &AppHandle, path: &str) -> Result<String, String> {
+    let root = workspace_root(app)?;
+    let file = crate::fs_commands::resolve_existing(&root, path)?;
+    if !file.is_file() {
+        return Err("Это не файл".into());
+    }
+    let (session, uri, key, _server, opened) = open_for_agent(app, &file)?;
+    let result = session.request(
+        "textDocument/formatting",
+        json!({ "textDocument": { "uri": uri }, "options": { "tabSize": 2, "insertSpaces": true } }),
+        AGENT_REQUEST_TIMEOUT,
+    );
+    close_agent_doc(&session, &key, &uri, opened);
+    let edits = result?.as_array().cloned().unwrap_or_default();
+    if edits.is_empty() {
+        return Ok(format!("{path}: уже отформатирован"));
+    }
+    let content = std::fs::read_to_string(&file).map_err(|e| e.to_string())?;
+    let next = apply_text_edits(&content, &edits)?;
+    if next == content {
+        return Ok(format!("{path}: уже отформатирован"));
+    }
+    std::fs::write(&file, &next).map_err(|e| e.to_string())?;
+    let _ = app.emit("fs-change", vec![file.to_string_lossy().to_string()]);
+    Ok(format!("{path}: отформатирован ({} правок сервера)", edits.len()))
+}
+
+/// Переименовывает символ по всему проекту (WorkspaceEdit от сервера).
+pub fn agent_rename(app: &AppHandle, path: &str, args: &Value, new_name: &str) -> Result<String, String> {
+    let root = workspace_root(app)?;
+    let root_canon = root.canonicalize().unwrap_or_else(|_| root.clone());
+    let file = crate::fs_commands::resolve_existing(&root, path)?;
+    if !file.is_file() {
+        return Err("Это не файл".into());
+    }
+    let content = std::fs::read_to_string(&file).map_err(|e| e.to_string())?;
+    let (line, character) = resolve_position(&content, args)?;
+    let (session, uri, key, _server, opened) = open_for_agent(app, &file)?;
+    let result = session.request(
+        "textDocument/rename",
+        json!({ "textDocument": { "uri": uri }, "position": { "line": line, "character": character }, "newName": new_name }),
+        AGENT_REQUEST_TIMEOUT,
+    );
+    close_agent_doc(&session, &key, &uri, opened);
+    let edit = result?;
+    // Собираем правки по файлам из обеих форм WorkspaceEdit.
+    let mut by_uri: Vec<(String, Vec<Value>)> = Vec::new();
+    let push_edits = |by_uri: &mut Vec<(String, Vec<Value>)>, uri: &str, edits: &[Value]| {
+        if let Some(slot) = by_uri.iter_mut().find(|(u, _)| u == uri) {
+            slot.1.extend(edits.iter().cloned());
+        } else {
+            by_uri.push((uri.to_string(), edits.to_vec()));
+        }
+    };
+    if let Some(changes) = edit["changes"].as_object() {
+        for (uri, edits) in changes {
+            if let Some(arr) = edits.as_array() {
+                push_edits(&mut by_uri, uri, arr);
+            }
+        }
+    }
+    if let Some(docs) = edit["documentChanges"].as_array() {
+        for doc in docs {
+            let duri = doc["textDocument"]["uri"].as_str().unwrap_or("");
+            if let Some(arr) = doc["edits"].as_array() {
+                push_edits(&mut by_uri, duri, arr);
+            }
+        }
+    }
+    if by_uri.is_empty() {
+        return Err("Языковой сервер не вернул правок переименования".into());
+    }
+    // Сначала считаем всё новое содержимое (all-or-nothing по файлам), потом пишем.
+    let mut writes: Vec<(PathBuf, String, usize)> = Vec::new();
+    let mut skipped_secret = 0usize;
+    for (uri, edits) in &by_uri {
+        let Some(p) = lsp_path_for_uri(uri.clone()) else { continue };
+        let pb = PathBuf::from(&p);
+        let rel = pb.strip_prefix(&root).map(|r| r.to_string_lossy().replace('\\', "/")).unwrap_or(p.clone());
+        if crate::secret_guard::is_secret_path(&rel) {
+            skipped_secret += 1;
+            continue;
+        }
+        let canon = pb.canonicalize().unwrap_or(pb.clone());
+        if !canon.starts_with(&root_canon) {
+            return Err(format!("Сервер вернул правку за пределами проекта: {rel}"));
+        }
+        let current = std::fs::read_to_string(&pb).map_err(|e| format!("{rel}: {e}"))?;
+        let next = apply_text_edits(&current, edits).map_err(|e| format!("{rel}: {e}"))?;
+        writes.push((pb, next, edits.len()));
+    }
+    let total_edits: usize = writes.iter().map(|w| w.2).sum();
+    let mut names: Vec<String> = Vec::new();
+    for (pb, next, _) in &writes {
+        std::fs::write(pb, next).map_err(|e| e.to_string())?;
+        let rel = pb.strip_prefix(&root).map(|r| r.to_string_lossy().replace('\\', "/")).unwrap_or_else(|_| pb.to_string_lossy().to_string());
+        names.push(rel);
+        let _ = app.emit("fs-change", vec![pb.to_string_lossy().to_string()]);
+    }
+    Ok(format!(
+        "Переименовано в «{new_name}»: {} правок в {} файлах{}",
+        total_edits,
+        names.len(),
+        if skipped_secret > 0 { format!(" (пропущено секретных файлов: {skipped_secret})") } else { String::new() },
+    ))
+}
+
+#[cfg(test)]
+mod agent_lsp_tests {
+    use super::*;
+
+    #[test]
+    fn offset_and_edits_apply() {
+        let content = "ab\ncd\nef\n";
+        assert_eq!(offset_of(content, 1, 1).unwrap(), 4);
+        assert_eq!(offset_of(content, 2, 2).unwrap(), 8);
+        let edits = vec![json!({ "range": { "start": { "line": 1, "character": 0 }, "end": { "line": 1, "character": 1 } }, "newText": "X" })];
+        assert_eq!(apply_text_edits(content, &edits).unwrap(), "ab\nXd\nef\n");
+    }
+
+    #[test]
+    fn position_by_symbol() {
+        let content = "fn alpha() {}\nfn beta() {}\n";
+        let args = json!({ "symbol": "beta" });
+        assert_eq!(resolve_position(content, &args).unwrap(), (1, 3));
+        let args = json!({ "line": 2, "character": 4 });
+        assert_eq!(resolve_position(content, &args).unwrap(), (1, 3));
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

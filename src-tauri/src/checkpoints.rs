@@ -70,10 +70,10 @@ fn collect_dir(dir: &Path, out: &mut Vec<Snap>, budget: &mut usize) -> bool {
 
 /// Вызывается перед выполнением изменяющего инструмента.
 pub fn record(app: &AppHandle, request_id: &str, tool: &str, args: &Value) {
-    if !matches!(tool, "write_file" | "create_file" | "delete_file" | "apply_edit") {
+    if !matches!(tool, "write_file" | "create_file" | "delete_file" | "apply_edit" | "apply_patch" | "apply_edits" | "create_dir" | "move_file" | "lsp_format" | "lsp_rename") {
         return;
     }
-    let Some(path) = args.get("path").and_then(Value::as_str) else { return };
+    let Some(path) = args.get("path").and_then(Value::as_str).or_else(|| args.get("from").and_then(Value::as_str)) else { return };
     let Ok(root) = crate::fs_commands::workspace_root(&app.state::<crate::WorkspaceRoot>()) else { return };
     let target = crate::fs_commands::resolve_existing(&root, path).or_else(|_| crate::fs_commands::resolve_new(&root, path));
     let Ok(target) = target else { return };

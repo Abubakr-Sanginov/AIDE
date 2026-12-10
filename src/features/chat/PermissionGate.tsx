@@ -14,6 +14,7 @@ interface Ask {
   requestId: string;
   tool: string;
   args: string;
+  preview?: string | null;
 }
 
 interface GateState {
@@ -42,7 +43,7 @@ export function ensurePermissionEvents() {
   wired = true;
   const gate = () => usePermissionGate.getState();
   onAiPermission((e) => {
-    gate().push({ requestId: e.request_id, tool: e.tool, args: e.args });
+    gate().push({ requestId: e.request_id, tool: e.tool, args: e.args, preview: e.preview });
     // The agent is blocked until the user answers: tell them even if they are in another window.
     agentNotice("permission", e.tool);
   });
@@ -83,14 +84,44 @@ export function PermissionGate() {
   if (!first) return null;
   return createPortal(
     <div className="aide-fade fixed inset-0 z-[120] flex items-center justify-center bg-black/55 px-4 backdrop-blur-[2px]">
-      <div role="dialog" aria-modal="true" aria-label={L.title} className="aide-pop w-full max-w-[420px] rounded-3xl border border-line-strong bg-overlay p-5 shadow-2xl shadow-black/70">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={L.title}
+        className={
+          "aide-pop w-full rounded-3xl border border-line-strong bg-overlay p-5 shadow-2xl shadow-black/70 " +
+          (first.preview ? "max-w-[720px]" : "max-w-[420px]")
+        }
+      >
         <div className="mb-3 flex items-center gap-2 text-[14px] font-semibold text-ink-50">
           <ShieldAlert size={16} className="text-accent" />
           {L.title}
         </div>
         <div className="mb-4 rounded-xl bg-ink-950/60 px-3 py-2.5">
           <div className="font-mono text-[12.5px] font-semibold text-brand-300">{first.tool}</div>
-          <pre className="aide-scroll mt-1 max-h-48 overflow-auto whitespace-pre-wrap break-words font-mono text-[12px] leading-5 text-ink-400">{first.args}</pre>
+          {first.preview ? (
+            <div className="aide-scroll mt-1 max-h-72 overflow-auto font-mono text-[12px] leading-5">
+              {first.preview.split("\n").map((line, i) => (
+                <div
+                  key={i}
+                  className={
+                    "whitespace-pre-wrap break-all rounded px-1 " +
+                    (line.startsWith("+") && !line.startsWith("+++")
+                      ? "bg-emerald-400/10 text-emerald-200"
+                      : line.startsWith("-") && !line.startsWith("---")
+                        ? "bg-red-400/10 text-red-200"
+                        : line.startsWith("@@")
+                          ? "text-brand-300"
+                          : "text-ink-300")
+                  }
+                >
+                  {line || " "}
+                </div>
+              ))}
+            </div>
+          ) : (
+            <pre className="aide-scroll mt-1 max-h-48 overflow-auto whitespace-pre-wrap break-words font-mono text-[12px] leading-5 text-ink-400">{first.args}</pre>
+          )}
         </div>
         <div className="flex items-center gap-2">
           {waiting > 0 && <span className="text-[12px] text-ink-500">{L.more(waiting)}</span>}

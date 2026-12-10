@@ -170,8 +170,9 @@ export function ContextMenu({ x, y, onClose }: { x: number; y: number; onClose: 
 }
 
 /** "Insert" popover shown above the bottom toolbar. */
-export function InsertMenu({ onPick, onClose }: { onPick: (id: PresetId) => void; onClose: () => void }) {
+export function InsertMenu({ onPick, onClose, onPickComponent }: { onPick: (id: PresetId) => void; onClose: () => void; onPickComponent?: (id: string) => void }) {
   const T = useDesignText();
+  const components = useDesign((s) => s.components);
   const ref = useRef<HTMLDivElement>(null);
   useOutsideClose(ref, onClose);
   const labels: Record<PresetId, string> = {
@@ -188,11 +189,20 @@ export function InsertMenu({ onPick, onClose }: { onPick: (id: PresetId) => void
   return (
     <div
       ref={ref}
-      className="aide-fade-in absolute bottom-full left-1/2 mb-2 w-52 -translate-x-1/2 rounded-xl border border-line-strong bg-overlay p-1 shadow-2xl shadow-black/60"
+      className="aide-fade-in aide-scroll absolute bottom-full left-1/2 mb-2 max-h-[70vh] w-52 -translate-x-1/2 overflow-y-auto rounded-xl border border-line-strong bg-overlay p-1 shadow-2xl shadow-black/60"
     >
       {PRESET_ORDER.map((id) => (
         <Item key={id} icon={PRESET_ICONS[id]} label={labels[id]} onClick={() => onPick(id)} />
       ))}
+      {onPickComponent && components.length > 0 && (
+        <>
+          <Sep />
+          <div className="px-2.5 pb-1 pt-0.5 text-[11px] font-medium uppercase tracking-wide text-ink-500">{T.components}</div>
+          {components.map((c) => (
+            <Item key={c.id} icon={CopyPlus} label={c.name} onClick={() => onPickComponent(c.id)} />
+          ))}
+        </>
+      )}
     </div>
   );
 }

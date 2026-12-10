@@ -52,12 +52,35 @@ pub struct CheckResult {
 
 /// Запоминает файлы, которые агент поменял инструментами правки.
 pub fn track(changed: &mut BTreeSet<String>, tool: &str, args: &Value) {
-    if matches!(tool, "write_file" | "create_file" | "apply_edit" | "delete_file") {
+    let mut add = |p: &str| {
+        let p = p.trim().replace('\\', "/");
+        if !p.is_empty() {
+            changed.insert(p);
+        }
+    };
+    if matches!(tool, "write_file" | "create_file" | "apply_edit" | "delete_file" | "lsp_format" | "lsp_rename") {
         if let Some(p) = args.get("path").and_then(Value::as_str) {
-            let p = p.trim().replace('\\', "/");
-            if !p.is_empty() {
-                changed.insert(p);
+            add(p);
+        }
+    } else if tool == "apply_edits" {
+        if let Some(edits) = args.get("edits").and_then(Value::as_array) {
+            for e in edits {
+                if let Some(p) = e.get("path").and_then(Value::as_str) {
+                    add(p);
+                }
             }
+        }
+    } else if tool == "apply_patch" {
+        if let Some(diff) = args.get("diff").and_then(Value::as_str) {
+            if let Ok(patches) = crate::patch::parse_patch(diff) {
+                for p in patches.iter().filter_map(|p| p.rel_path()) {
+                    add(p);
+                }
+            }
+        }
+    } else if tool == "move_file" {
+        if let Some(p) = args.get("to").and_then(Value::as_str) {
+            add(p);
         }
     }
 }

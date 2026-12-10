@@ -868,11 +868,22 @@ async fn stream_anthropic(
 ) -> Result<Usage, String> {
     let client = new_client()?;
     let mut usage = Usage::default();
-    let messages = request
+    let mut messages = request
         .messages
         .iter()
         .map(|m| serde_json::json!({ "role": m.role, "content": message_anthropic_blocks(m) }))
         .collect::<Vec<_>>();
+    // Prompt caching (как в цикле агента): система и хвост истории повторяются каждый запрос.
+    let cache = serde_json::json!({ "type": "ephemeral" });
+    if let Some(block) = messages
+        .last_mut()
+        .and_then(|m| m.get_mut("content"))
+        .and_then(serde_json::Value::as_array_mut)
+        .and_then(|c| c.last_mut())
+        .and_then(serde_json::Value::as_object_mut)
+    {
+        block.insert("cache_control".into(), cache.clone());
+    }
 
     // Длинные ответы (дизайн) требуют большого лимита; у старых моделей он ниже, поэтому
     // при отказе по max_tokens пробуем меньшие значения.
@@ -888,7 +899,7 @@ async fn stream_anthropic(
     for max_tokens in limits {
         let body = serde_json::json!({
             "model": request.model,
-            "system": request_system(request),
+            "system": [{ "type": "text", "text": request_system(request), "cache_control": cache.clone() }],
             "max_tokens": max_tokens,
             "stream": true,
             "messages": messages.clone(),

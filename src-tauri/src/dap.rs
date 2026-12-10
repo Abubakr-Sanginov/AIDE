@@ -480,6 +480,49 @@ pub fn dap_stop(app: AppHandle) {
     stop(&app);
 }
 
+/* ───────────── Агент: запуск и шаги отладки ───────────── */
+
+/// Запуск отладки от имени агента (та же сессия, что у редактора; блокирующая).
+pub fn agent_debug_launch(app: &AppHandle, program: &str, lines: &[u64], stop_on_entry: bool) -> Result<String, String> {
+    let root = workspace_root(app)?;
+    let program_path = validate_program(&root, program)?;
+    let bps = if lines.is_empty() {
+        Vec::new()
+    } else {
+        vec![FileBreakpoints { path: crate::fs_commands::resolve_existing(&root, program)?, lines: validate_lines(lines)? }]
+    };
+    let node = crate::lsp::find_program("node").ok_or("Node.js не найден. Установите Node.js 22 или новее")?;
+    let adapter = adapter_path(app)?;
+    stop(app);
+    let sink: Sink = {
+        let app = app.clone();
+        Arc::new(move |v| {
+            let _ = app.emit("dap-event", v);
+        })
+    };
+    let session = spawn_session(&node, &adapter, &root, sink)?;
+    *app.state::<DapState>().session.lock().unwrap() = Some(session.clone());
+    if let Err(e) = run_handshake(&session, &program_path, &root, &[], stop_on_entry, &bps) {
+        let s2 = session.clone();
+        app.state::<DapState>().session.lock().unwrap().take();
+        std::thread::spawn(move || s2.kill());
+        return Err(e);
+    }
+    Ok(format!(
+        "Отладка запущена: {program}{}. Дальше: debug_request со stackTrace/scopes/variables/evaluate, шаги next/stepIn/stepOut/pause, continue; debug_stop — остановить.",
+        if bps.is_empty() { String::new() } else { format!(" (точек останова: {})", lines.len()) }
+    ))
+}
+
+/// Одна DAP-команда текущей сессии (белый список — validate_request).
+pub fn agent_debug_request(app: &AppHandle, command: &str, arguments: &Value) -> Result<String, String> {
+    validate_request(command, arguments)?;
+    let state = app.state::<DapState>();
+    let session = current(&state)?;
+    let result = session.request(command, arguments.clone(), REQUEST_TIMEOUT)?;
+    serde_json::to_string_pretty(&result).map_err(|e| e.to_string())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

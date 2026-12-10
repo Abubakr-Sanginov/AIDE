@@ -13,16 +13,42 @@ interface GoalState {
   note: string | null;
 }
 
-export const useGoal = create<GoalState>(() => ({ goal: null, turn: 0, anchor: null, note: null }));
+const GOAL_KEY = "aide.goal.v1";
+
+function loadGoal(): Pick<GoalState, "goal" | "turn" | "anchor"> | null {
+  try {
+    const raw = JSON.parse(localStorage.getItem(GOAL_KEY) ?? "null") as { goal?: unknown; turn?: unknown; anchor?: unknown } | null;
+    if (raw && typeof raw.goal === "string" && raw.goal) {
+      return { goal: raw.goal, turn: typeof raw.turn === "number" ? raw.turn : 1, anchor: typeof raw.anchor === "string" ? raw.anchor : null };
+    }
+  } catch {
+    /* storage unavailable */
+  }
+  return null;
+}
+
+function saveGoal(): void {
+  try {
+    const s = useGoal.getState();
+    if (!s.goal) localStorage.removeItem(GOAL_KEY);
+    else localStorage.setItem(GOAL_KEY, JSON.stringify({ goal: s.goal, turn: s.turn, anchor: s.anchor }));
+  } catch {
+    /* storage unavailable */
+  }
+}
+
+export const useGoal = create<GoalState>(() => ({ goal: null, turn: 0, anchor: null, note: null, ...(loadGoal() ?? {}) }));
 
 export function clearGoal(note: string | null = null): void {
   useGoal.setState({ goal: null, turn: 0, anchor: null, note });
+  saveGoal();
 }
 
 function sendTurn(goal: string, turn: number, remark = ""): void {
   const before = useAi.getState().messages.length;
   useGoal.setState({ goal, turn, note: null });
   // Files the user is attaching to their next message stay with it, not with an automatic step.
+  saveGoal();
   const held = turn > 1 ? useAi.getState().attachments : [];
   if (held.length > 0) useAi.setState({ attachments: [] });
   void useAi.getState().send(wrapCommand("goal", goal, goalPrompt(goal, turn) + (remark ? `
@@ -33,7 +59,10 @@ function sendTurn(goal: string, turn: number, remark = ""): void {
   queueMicrotask(() => {
     const messages = useAi.getState().messages;
     if (messages.length <= before) return clearGoal("Цель не запущена: проверьте провайдера и модель");
-    if (turn === 1) useGoal.setState({ anchor: messages[before]?.id ?? null });
+    if (turn === 1) {
+      useGoal.setState({ anchor: messages[before]?.id ?? null });
+      saveGoal();
+    }
   });
 }
 
