@@ -351,5 +351,12 @@
  "h-073.1": "Tela do telefone: conversas, projetos e secções",
  "v0-7-3.2": "A tela do telefone foi refeita: as conversas deste projeto (abrir, criar, apagar), a troca entre projetos recentes e as secções da janela no computador — IDE, Design, Vibe, painéis direito e lateral, terminal.",
  "v0-7-3.3": "A resposta do agente já não se perde no telefone: o texto em direto é acrescentado ao mesmo bloco que a imagem da conversa enviada pelo computador.",
- "v0-7-3.4": "O limite de tamanho dos anexos desapareceu: antes eram recusados ficheiros com mais de 8 MB ou mais de 20 MB no total. O limite de 20 ficheiros de cada vez mantém-se."
+ "v0-7-3.4": "O limite de tamanho dos anexos desapareceu: antes eram recusados ficheiros com mais de 8 MB ou mais de 20 MB no total. O limite de 20 ficheiros de cada vez mantém-se.",
+ "h-074.1": "Testes, trechos do Git e auditoria de segurança",
+ "v0-7-4.1": "Versão atual",
+ "v0-7-4.2": "Novo painel «Testes»: descobre com o que o projeto roda os testes, mostra o que passou e o que falhou, abre a linha da falha e repete um teste isolado.",
+ "v0-7-4.3": "Git no editor: barras coloridas ao lado das linhas alteradas; no diff, cada trecho pode ir para o índice ou ser descartado separadamente, sem terminal.",
+ "v0-7-4.4": "O painel do Git agora tem ramos (trocar, criar, excluir) e alterações guardadas (stash).",
+ "v0-7-4.5": "Auditoria de segurança do projeto: chaves e senhas no código, chamadas perigosas, ajustes de TLS e CORS, dependências. Tudo roda localmente e os segredos encontrados são mascarados no relatório.",
+ "v0-7-4.6": "Detalhes: modo concentração, o comando «Copiar caminho e linha» e esta tela «Novidades» após atualizar."
 }

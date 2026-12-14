@@ -351,5 +351,12 @@
  "h-073.1": "Schermo del telefono: chat, progetti e sezioni",
  "v0-7-3.2": "Lo schermo del telefono è stato rifatto: le chat di questo progetto (apri, crea, elimina), il passaggio tra i progetti recenti e le sezioni della finestra sul computer — IDE, Design, Vibe, pannelli destro e laterale, terminale.",
  "v0-7-3.3": "La risposta dell'agente non si perde più sul telefono: il testo in streaming viene aggiunto allo stesso blocco dell'istantanea della chat inviata dal computer.",
- "v0-7-3.4": "Il limite di dimensione degli allegati è stato rimosso: prima venivano rifiutati i file oltre 8 MB o oltre 20 MB in totale. Resta il limite di 20 file alla volta."
+ "v0-7-3.4": "Il limite di dimensione degli allegati è stato rimosso: prima venivano rifiutati i file oltre 8 MB o oltre 20 MB in totale. Resta il limite di 20 file alla volta.",
+ "h-074.1": "Test, frammenti Git e audit di sicurezza",
+ "v0-7-4.1": "Versione attuale",
+ "v0-7-4.2": "Nuovo pannello «Test»: rileva con cosa il progetto esegue i test, mostra cosa è passato e cosa è fallito, apre la riga dell’errore e ripete un singolo test.",
+ "v0-7-4.3": "Git nell’editor: barre colorate accanto alle righe modificate; nel diff ogni frammento può essere messo in indice o annullato separatamente, senza terminale.",
+ "v0-7-4.4": "Il pannello Git ora ha i rami (cambiare, creare, eliminare) e le modifiche accantonate (stash).",
+ "v0-7-4.5": "Audit di sicurezza del progetto: chiavi e password nel codice, chiamate pericolose, impostazioni TLS e CORS, dipendenze. Tutto gira in locale e i segreti trovati sono mascherati nel rapporto.",
+ "v0-7-4.6": "Dettagli: modalità concentrazione, il comando «Copia percorso e riga» e questa schermata «Novità» dopo l’aggiornamento."
 }

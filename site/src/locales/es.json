@@ -351,5 +351,12 @@
  "h-073.1": "Pantalla del teléfono: chats, proyectos y secciones",
  "v0-7-3.2": "La pantalla del teléfono se ha rediseñado: los chats de este proyecto (abrir, crear, eliminar), el cambio entre proyectos recientes y las secciones de la ventana del ordenador — IDE, Diseño, Vibe, paneles derecho y lateral, terminal.",
  "v0-7-3.3": "La respuesta del agente ya no se pierde en el teléfono: el texto en directo se añade al mismo bloque que la instantánea del chat del ordenador.",
- "v0-7-3.4": "Se ha eliminado el límite de tamaño de los adjuntos: antes se rechazaban los archivos de más de 8 MB o más de 20 MB en total. El límite de 20 archivos a la vez se mantiene."
+ "v0-7-3.4": "Se ha eliminado el límite de tamaño de los adjuntos: antes se rechazaban los archivos de más de 8 MB o más de 20 MB en total. El límite de 20 archivos a la vez se mantiene.",
+ "h-074.1": "Pruebas, fragmentos de Git y auditoría de seguridad",
+ "v0-7-4.1": "Versión actual",
+ "v0-7-4.2": "Nuevo panel «Pruebas»: detecta con qué se ejecutan las pruebas del proyecto, muestra lo que pasó y lo que falló, abre la línea del fallo y repite una prueba suelta.",
+ "v0-7-4.3": "Git en el editor: barras de color junto a las líneas modificadas; en el diff cada fragmento se puede añadir al índice o descartar por separado, sin terminal.",
+ "v0-7-4.4": "El panel de Git ahora tiene ramas (cambiar, crear, borrar) y cambios guardados (stash).",
+ "v0-7-4.5": "Auditoría de seguridad del proyecto: claves y contraseñas en el código, llamadas peligrosas, ajustes de TLS y CORS, dependencias. Todo se ejecuta en local y los secretos encontrados se enmascaran en el informe.",
+ "v0-7-4.6": "Detalles: modo concentración, el comando «Copiar ruta y línea» y esta pantalla «Novedades» tras actualizar."
 }

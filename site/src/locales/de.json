@@ -351,5 +351,12 @@
  "h-073.1": "Telefonansicht: Chats, Projekte und Bereiche",
  "v0-7-3.2": "Die Ansicht auf dem Telefon ist neu gestaltet: die Chats dieses Projekts (öffnen, anlegen, löschen), der Wechsel zwischen letzten Projekten und die Bereiche des Fensters am Computer — IDE, Design, Vibe, rechte und seitliche Leiste, Terminal.",
  "v0-7-3.3": "Die Antwort des Agenten geht auf dem Telefon nicht mehr verloren: der laufende Text wird in denselben Block geschrieben wie der Chat-Schnappschuss vom Computer.",
- "v0-7-3.4": "Die Größenbegrenzung für Anhänge im Chat ist entfernt — Dateien über 8 MB oder über 20 MB insgesamt wurden abgelehnt. Die Begrenzung auf 20 Dateien gleichzeitig bleibt."
+ "v0-7-3.4": "Die Größenbegrenzung für Anhänge im Chat ist entfernt — Dateien über 8 MB oder über 20 MB insgesamt wurden abgelehnt. Die Begrenzung auf 20 Dateien gleichzeitig bleibt.",
+ "h-074.1": "Tests, Git-Hunks und ein Sicherheitsaudit",
+ "v0-7-4.1": "Aktuelle Version",
+ "v0-7-4.2": "Neues Test-Panel: findet, womit das Projekt seine Tests ausführt, zeigt bestandene und fehlgeschlagene Tests, springt zur fehlerhaften Zeile und startet einen einzelnen Test erneut.",
+ "v0-7-4.3": "Git im Editor: farbige Streifen neben geänderten Zeilen; im Diff lässt sich jeder Hunk einzeln zum Index hinzufügen oder verwerfen — ohne Terminal.",
+ "v0-7-4.4": "Im Git-Panel gibt es jetzt Branches (wechseln, anlegen, löschen) und Stashes.",
+ "v0-7-4.5": "Sicherheitsaudit für das Projekt: Schlüssel und Passwörter im Code, riskante Aufrufe, TLS- und CORS-Einstellungen, Abhängigkeiten. Alles läuft lokal, gefundene Geheimnisse werden im Bericht maskiert.",
+ "v0-7-4.6": "Kleines: Fokusmodus, der Befehl „Pfad und Zeile kopieren“ und dieser „Was ist neu“-Bildschirm nach dem Update."
 }

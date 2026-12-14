@@ -560,5 +560,12 @@
  "h-073.1": "Phone screen: chats, projects and sections",
  "v0-7-3.2": "The phone screen is redesigned: the chats of this project (open, create, delete), switching between recent projects, and the sections of the window on the computer — IDE, Design, Vibe, the right and side panels, the terminal.",
  "v0-7-3.3": "The agent's answer no longer gets lost on the phone: streamed text is appended to the same block as the chat snapshot from the computer.",
- "v0-7-3.4": "The attachment size limit is gone from the chat — a file over 8 MB, or over 20 MB in total, used to be rejected. The limit of 20 files at once stays."
+ "v0-7-3.4": "The attachment size limit is gone from the chat — a file over 8 MB, or over 20 MB in total, used to be rejected. The limit of 20 files at once stays.",
+ "h-074.1": "Tests, Git hunks and a security audit",
+ "v0-7-4.1": "Current version",
+ "v0-7-4.2": "A new Tests panel finds whatever the project uses to run tests, shows what passed and what failed, opens the failing line and re-runs a single test.",
+ "v0-7-4.3": "Git in the editor: coloured bars next to changed lines, and in the diff each hunk can be staged or discarded on its own — no terminal needed.",
+ "v0-7-4.4": "The Git panel now has branches (switch, create, delete) and stashes.",
+ "v0-7-4.5": "Project security audit: keys and passwords in code, dangerous calls, TLS and CORS settings, dependencies. Everything runs locally and the secrets found are masked in the report.",
+ "v0-7-4.6": "Small things: focus mode, the “Copy path and line” command, and this “What’s new” screen after an update."
 }

@@ -351,5 +351,12 @@
  "h-073.1": "Écran du téléphone : discussions, projets et sections",
  "v0-7-3.2": "L'écran du téléphone est repensé : les discussions de ce projet (ouvrir, créer, supprimer), le passage entre les projets récents et les sections de la fenêtre sur l'ordinateur — IDE, Design, Vibe, panneaux droit et latéral, terminal.",
  "v0-7-3.3": "La réponse de l'agent ne se perd plus sur le téléphone : le texte diffusé s'ajoute au même bloc que l'instantané de la discussion envoyé par l'ordinateur.",
- "v0-7-3.4": "La limite de taille des pièces jointes a disparu : un fichier de plus de 8 Mo, ou plus de 20 Mo au total, était refusé. La limite de 20 fichiers à la fois reste."
+ "v0-7-3.4": "La limite de taille des pièces jointes a disparu : un fichier de plus de 8 Mo, ou plus de 20 Mo au total, était refusé. La limite de 20 fichiers à la fois reste.",
+ "h-074.1": "Tests, fragments Git et audit de sécurité",
+ "v0-7-4.1": "Version actuelle",
+ "v0-7-4.2": "Nouveau panneau « Tests » : il détecte avec quoi le projet lance ses tests, montre ce qui passe et ce qui échoue, ouvre la ligne en échec et relance un test seul.",
+ "v0-7-4.3": "Git dans l’éditeur : barres colorées le long des lignes modifiées ; dans le diff, chaque fragment peut être indexé ou annulé séparément, sans terminal.",
+ "v0-7-4.4": "Le panneau Git propose maintenant les branches (changer, créer, supprimer) et les remisages (stash).",
+ "v0-7-4.5": "Audit de sécurité du projet : clés et mots de passe dans le code, appels risqués, réglages TLS et CORS, dépendances. Tout s’exécute en local, les secrets trouvés sont masqués dans le rapport.",
+ "v0-7-4.6": "Détails : mode concentration, la commande « Copier le chemin et la ligne » et cet écran « Nouveautés » après la mise à jour."
 }
