@@ -30,7 +30,7 @@ export const useRemote = create<{ status: RemoteStatus | null; refresh: () => Pr
 // Everything the device may ask the window to do, checked here again: the server only relays,
 // and its allowlists are the same ones, so a hand-made request cannot reach past this point.
 const MODES: AppMode[] = ["ide", "design", "vibe"];
-const PANELS: SidebarPanel[] = ["explorer", "search", "git", "snippets", "settings"];
+const PANELS: SidebarPanel[] = ["explorer", "search", "git", "snippets", "security", "tests", "settings"];
 const RIGHT_TABS = ["chat", "context", "kins", "browser"];
 
 /**

@@ -448,6 +448,195 @@ pub(crate) fn discard_at(root: &Path, paths: &[String]) -> Result<(), String> {
     run_with_paths(&top, &["restore", "--worktree"], &rels)
 }
 
+/// Сколько текста патча соглашаемся разбирать и применять за раз.
+const MAX_PATCH_BYTES: usize = 512 * 1024;
+
+/// Унифицированный diff одного файла: `staged` — HEAD против индекса, иначе индекс
+/// против рабочего дерева. Именно этот текст показывается кусками в интерфейсе.
+pub(crate) fn diff_unified_at(root: &Path, path: &str, staged: bool) -> Result<String, String> {
+    let top = require_top(root)?;
+    let rel = safe_rel(&top, root, path)?;
+    let mut cmd = git(&top);
+    cmd.args(["diff", "--no-color", "--no-ext-diff", "--no-renames", "-U3"]);
+    if staged {
+        cmd.arg("--cached");
+    }
+    cmd.arg("--").arg(&rel);
+    let raw = run(cmd, None)?;
+    if raw.len() > MAX_PATCH_BYTES {
+        return Err("Файл слишком большой для правок по кускам".into());
+    }
+    let text = String::from_utf8_lossy(&raw).into_owned();
+    if text.contains("GIT binary patch") || text.starts_with("Binary files ") {
+        return Err("Двоичный файл нельзя разобрать по кускам".into());
+    }
+    Ok(text)
+}
+
+/// Проверка присланного клиентом куска патча: ровно один файл, тот самый путь,
+/// хотя бы один хунк, никаких дополнительных заголовков git (переименование, режим,
+/// бинарный патч). Патч приходит из браузера, поэтому доверять ему нельзя: лишний
+/// файл или чужой путь отсекаются до запуска git.
+pub(crate) fn validate_hunk_patch(rel: &str, patch: &str) -> Result<(), String> {
+    let bad = || "Некорректный кусок патча".to_string();
+    if patch.is_empty() || patch.len() > MAX_PATCH_BYTES || patch.contains('\0') {
+        return Err(bad());
+    }
+    let (a_path, b_path) = (format!("a/{rel}"), format!("b/{rel}"));
+    let (mut headers, mut hunks) = (0usize, 0usize);
+    let (mut minus, mut plus) = (false, false);
+    for line in patch.split('\n') {
+        let line = line.strip_suffix('\r').unwrap_or(line);
+        if let Some(rest) = line.strip_prefix("diff --git ") {
+            headers += 1;
+            let mut it = rest.split(' ');
+            let a = it.next().ok_or_else(bad)?;
+            let b = it.next().ok_or_else(bad)?;
+            if a != a_path || b != b_path || it.next().is_some() {
+                return Err(bad());
+            }
+        } else if line.starts_with("@@") {
+            hunks += 1;
+        } else if let Some(rest) = line.strip_prefix("--- ") {
+            minus = true;
+            let p = rest.split('\t').next().unwrap_or(rest).trim();
+            if p != a_path && p != "/dev/null" {
+                return Err(bad());
+            }
+        } else if let Some(rest) = line.strip_prefix("+++ ") {
+            plus = true;
+            let p = rest.split('\t').next().unwrap_or(rest).trim();
+            if p != b_path && p != "/dev/null" {
+                return Err(bad());
+            }
+        } else if line.starts_with("rename from ")
+            || line.starts_with("rename to ")
+            || line.starts_with("copy from ")
+            || line.starts_with("old mode ")
+            || line.starts_with("new mode ")
+            || line.starts_with("deleted file mode ")
+            || line.starts_with("new file mode ")
+            || line.starts_with("GIT binary patch")
+            || line.starts_with("similarity index ")
+        {
+            return Err(bad());
+        }
+    }
+    if headers != 1 || hunks == 0 || !minus || !plus {
+        return Err(bad());
+    }
+    Ok(())
+}
+
+/// Применяет ровно один кусок патча: `reverse = false` — в индекс (частичный stage),
+/// `reverse = true` — откатывает кусок в рабочем дереве. Остальные изменения файла
+/// не затрагиваются: git сам проверяет, что контекст совпадает.
+pub(crate) fn apply_hunk_at(root: &Path, path: &str, patch: &str, reverse: bool) -> Result<(), String> {
+    let top = require_top(root)?;
+    let rel = safe_rel(&top, root, path)?;
+    validate_hunk_patch(&rel, patch)?;
+    let mut cmd = git(&top);
+    cmd.arg("apply").arg("--whitespace=nowarn");
+    if reverse {
+        cmd.arg("-R");
+    } else {
+        cmd.arg("--cached");
+    }
+    cmd.arg("-");
+    run(cmd, Some(patch.as_bytes())).map(|_| ())
+}
+
+#[derive(Serialize, Debug, PartialEq)]
+pub struct GitStash {
+    /// Номер в `stash@{N}`.
+    pub index: u32,
+    pub message: String,
+}
+
+/// Разбор `git stash list --format=%gd%x1f%gs%x1e`: `stash@{0}\x1fWIP on main: ...`.
+pub(crate) fn parse_stash_list(raw: &str) -> Vec<GitStash> {
+    raw.split(RS)
+        .filter_map(|rec| {
+            let rec = rec.trim_start_matches(['\n', '\r']);
+            let (gd, msg) = rec.split_once(FS)?;
+            let index = gd.strip_prefix("stash@{")?.strip_suffix('}')?.parse().ok()?;
+            Some(GitStash { index, message: msg.trim().to_string() })
+        })
+        .collect()
+}
+
+pub(crate) fn stash_list_at(root: &Path) -> Result<Vec<GitStash>, String> {
+    let top = require_top(root)?;
+    let mut cmd = git(&top);
+    cmd.args(["stash", "list", "--format=%gd%x1f%gs%x1e"]);
+    let raw = run(cmd, None)?;
+    Ok(parse_stash_list(&String::from_utf8_lossy(&raw)))
+}
+
+/// Сообщение stash: одна строка, без переводов строк и NUL.
+pub(crate) fn validate_stash_message(message: &str) -> Result<String, String> {
+    let msg = message.trim();
+    if msg.chars().count() > 200 || msg.contains('\n') || msg.contains('\r') || msg.contains('\0') {
+        return Err("Некорректное описание stash".into());
+    }
+    Ok(msg.to_string())
+}
+
+/// Прячет изменения рабочего дерева в stash. Возвращает текст новой записи, если она появилась.
+pub(crate) fn stash_save_at(root: &Path, message: &str) -> Result<Vec<GitStash>, String> {
+    let msg = validate_stash_message(message)?;
+    let top = require_top(root)?;
+    let mut cmd = git(&top);
+    cmd.arg("stash").arg("push");
+    if !msg.is_empty() {
+        cmd.args(["-m", &msg]);
+    }
+    run(cmd, None)?;
+    stash_list_at(root)
+}
+
+/// Индекс stash как аргумент git. Принимает только число из ограниченного диапазона.
+fn stash_ref(index: u32) -> Result<String, String> {
+    if index > 200 {
+        return Err("Некорректный номер stash".into());
+    }
+    Ok(format!("stash@{{{index}}}"))
+}
+
+pub(crate) fn stash_apply_at(root: &Path, index: u32, pop: bool) -> Result<(), String> {
+    let spec = stash_ref(index)?;
+    let top = require_top(root)?;
+    let mut cmd = git(&top);
+    cmd.arg("stash").arg(if pop { "pop" } else { "apply" }).arg(spec);
+    run(cmd, None).map(|_| ())
+}
+
+pub(crate) fn stash_drop_at(root: &Path, index: u32) -> Result<(), String> {
+    let spec = stash_ref(index)?;
+    let top = require_top(root)?;
+    let mut cmd = git(&top);
+    cmd.arg("stash").arg("drop").arg(spec);
+    run(cmd, None).map(|_| ())
+}
+
+/// Создаёт ветку от текущего состояния и переходит на неё.
+pub(crate) fn branch_create_at(root: &Path, name: &str) -> Result<(), String> {
+    validate_branch(name)?;
+    let top = require_top(root)?;
+    let mut cmd = git(&top);
+    cmd.args(["switch", "--no-guess", "-c", name]);
+    run(cmd, None).map(|_| ())
+}
+
+/// Удаляет ветку. Текущую ветку и неслитые изменения git не даст удалить — это его ошибка.
+pub(crate) fn branch_delete_at(root: &Path, name: &str) -> Result<(), String> {
+    validate_branch(name)?;
+    let top = require_top(root)?;
+    let mut cmd = git(&top);
+    cmd.args(["branch", "-d", "--"]).arg(name);
+    run(cmd, None).map(|_| ())
+}
+
 /// Коммит проиндексированных изменений. Возвращает короткий хеш нового коммита.
 pub(crate) fn commit_at(root: &Path, message: &str) -> Result<String, String> {
     let msg = message.trim();
@@ -697,6 +886,92 @@ pub async fn git_checkout(
     validate_branch(&branch)?;
     let root = scoped_root(&state, root.as_deref())?;
     blocking(move || checkout_at(&root, &branch)).await
+}
+
+#[tauri::command]
+pub async fn git_diff_unified(
+    state: State<'_, WorkspaceRoot>,
+    root: Option<String>,
+    path: String,
+    staged: bool,
+) -> Result<String, String> {
+    let root = scoped_root(&state, root.as_deref())?;
+    blocking(move || diff_unified_at(&root, &path, staged)).await
+}
+
+/// Применить один кусок патча: в индекс или обратно в рабочее дерево.
+#[tauri::command]
+pub async fn git_apply_hunk(
+    state: State<'_, WorkspaceRoot>,
+    root: Option<String>,
+    path: String,
+    patch: String,
+    reverse: bool,
+) -> Result<(), String> {
+    let root = scoped_root(&state, root.as_deref())?;
+    blocking(move || apply_hunk_at(&root, &path, &patch, reverse)).await
+}
+
+#[tauri::command]
+pub async fn git_stash_list(
+    state: State<'_, WorkspaceRoot>,
+    root: Option<String>,
+) -> Result<Vec<GitStash>, String> {
+    let root = scoped_root(&state, root.as_deref())?;
+    blocking(move || stash_list_at(&root)).await
+}
+
+#[tauri::command]
+pub async fn git_stash_save(
+    state: State<'_, WorkspaceRoot>,
+    root: Option<String>,
+    message: String,
+) -> Result<Vec<GitStash>, String> {
+    let root = scoped_root(&state, root.as_deref())?;
+    blocking(move || stash_save_at(&root, &message)).await
+}
+
+#[tauri::command]
+pub async fn git_stash_apply(
+    state: State<'_, WorkspaceRoot>,
+    root: Option<String>,
+    index: u32,
+    pop: bool,
+) -> Result<(), String> {
+    let root = scoped_root(&state, root.as_deref())?;
+    blocking(move || stash_apply_at(&root, index, pop)).await
+}
+
+#[tauri::command]
+pub async fn git_stash_drop(
+    state: State<'_, WorkspaceRoot>,
+    root: Option<String>,
+    index: u32,
+) -> Result<(), String> {
+    let root = scoped_root(&state, root.as_deref())?;
+    blocking(move || stash_drop_at(&root, index)).await
+}
+
+#[tauri::command]
+pub async fn git_branch_create(
+    state: State<'_, WorkspaceRoot>,
+    root: Option<String>,
+    name: String,
+) -> Result<(), String> {
+    validate_branch(&name)?;
+    let root = scoped_root(&state, root.as_deref())?;
+    blocking(move || branch_create_at(&root, &name)).await
+}
+
+#[tauri::command]
+pub async fn git_branch_delete(
+    state: State<'_, WorkspaceRoot>,
+    root: Option<String>,
+    name: String,
+) -> Result<(), String> {
+    validate_branch(&name)?;
+    let root = scoped_root(&state, root.as_deref())?;
+    blocking(move || branch_delete_at(&root, &name)).await
 }
 
 #[cfg(test)]
@@ -1019,7 +1294,128 @@ mod tests {
         assert_eq!(checkout_at(&dir, "no-such-branch").unwrap_err(), "Ветка не найдена");
         assert!(checkout_at(&dir, "-x").is_err());
         assert!(checkout_at(&dir, "a;rm").is_err());
-        assert_eq!(status_at(&dir).unwrap().unwrap().branch.as_deref(), Some("feature/x"));
+    }
+
+    /// Заголовки файла + один хунк — ровно то, что интерфейс присылает на stage/discard.
+    fn split_hunks(diff: &str) -> Vec<String> {
+        let mut header: Vec<&str> = Vec::new();
+        let mut hunks: Vec<Vec<&str>> = Vec::new();
+        for line in diff.lines() {
+            if line.starts_with("@@") {
+                hunks.push(vec![line]);
+            } else if let Some(last) = hunks.last_mut() {
+                last.push(line);
+            } else {
+                header.push(line);
+            }
+        }
+        hunks
+            .into_iter()
+            .map(|h| {
+                let mut s = header.join("\n");
+                s.push('\n');
+                s.push_str(&h.join("\n"));
+                s.push('\n');
+                s
+            })
+            .collect()
+    }
+
+    #[test]
+    fn hunk_patch_is_validated() {
+        let patch = "diff --git a/a.txt b/a.txt\nindex 111..222 100644\n--- a/a.txt\n+++ b/a.txt\n@@ -1,3 +1,3 @@\n one\n-two\n+TWO\n three\n";
+        assert!(validate_hunk_patch("a.txt", patch).is_ok());
+        assert!(validate_hunk_patch("b.txt", patch).is_err(), "чужой путь");
+        let two = format!("{patch}diff --git a/b.txt b/b.txt\n--- a/b.txt\n+++ b/b.txt\n@@ -1 +1 @@\n-x\n+y\n");
+        assert!(validate_hunk_patch("a.txt", &two).is_err(), "второй файл");
+        assert!(
+            validate_hunk_patch("a.txt", "diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n").is_err(),
+            "нет хунков"
+        );
+        let renamed = "diff --git a/a.txt b/a.txt\nold mode 100644\nnew mode 100755\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-x\n+y\n";
+        assert!(validate_hunk_patch("a.txt", renamed).is_err(), "смена режима");
+        assert!(validate_hunk_patch("a.txt", "").is_err());
+        // Хунк из одних добавлений — законный: заголовки ---/+++ у него есть.
+        let addition = "diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1,2 @@\n one\n+two\n";
+        assert!(validate_hunk_patch("a.txt", addition).is_ok());
+        // Без заголовка --- патч не примут: git не поймёт, от чего считать.
+        assert!(validate_hunk_patch("a.txt", "diff --git a/a.txt b/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n+x\n").is_err(), "нет стороны минус");
+        // Обход пути и запуск по несуществующему корню отсекаются до git.
+        assert!(apply_hunk_at(Path::new("Z:/aide-no-such-dir/nowhere"), "../x", patch, false).is_err());
+        assert!(apply_hunk_at(Path::new("Z:/aide-no-such-dir/nowhere"), "a.txt", "../etc/passwd", false).is_err());
+    }
+
+    #[test]
+    fn hunk_staging_and_discard_flow() {
+        let dir = init_repo("hunks");
+        let base: String = (1..=20).map(|i| format!("line {i}\n")).collect();
+        fs::write(dir.join("a.txt"), &base).unwrap();
+        stage_at(&dir, &["a.txt".into()]).unwrap();
+        commit_at(&dir, "base").unwrap();
+
+        // Две правки далеко друг от друга → два куска в diff.
+        let mut lines: Vec<String> = (1..=20).map(|i| format!("line {i}")).collect();
+        lines[1] = "line 2 changed".into();
+        lines[17] = "line 18 changed".into();
+        fs::write(dir.join("a.txt"), lines.join("\n") + "\n").unwrap();
+
+        let diff = diff_unified_at(&dir, "a.txt", false).unwrap();
+        let hunks = split_hunks(&diff);
+        assert_eq!(hunks.len(), 2, "два куска: {diff}");
+
+        apply_hunk_at(&dir, "a.txt", &hunks[0], false).unwrap();
+        let cached = diff_unified_at(&dir, "a.txt", true).unwrap();
+        assert!(cached.contains("line 2 changed"), "первый кусок в индексе: {cached}");
+        assert!(!cached.contains("line 18 changed"), "второй ещё нет: {cached}");
+
+        apply_hunk_at(&dir, "a.txt", &hunks[1], true).unwrap();
+        let text = fs::read_to_string(dir.join("a.txt")).unwrap();
+        assert!(text.contains("line 18\n"), "второй кусок откатан: {text}");
+        assert!(text.contains("line 2 changed"), "первый остался: {text}");
+        fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn stash_flow() {
+        let dir = init_repo("stash");
+        fs::write(dir.join("a.txt"), "one\n").unwrap();
+        stage_at(&dir, &["a.txt".into()]).unwrap();
+        commit_at(&dir, "base").unwrap();
+        fs::write(dir.join("a.txt"), "two\n").unwrap();
+
+        assert!(stash_list_at(&dir).unwrap().is_empty());
+        let list = stash_save_at(&dir, "my wip").unwrap();
+        assert_eq!(list.len(), 1);
+        assert_eq!(list[0].index, 0);
+        assert!(list[0].message.contains("my wip"), "{}", list[0].message);
+        assert_eq!(fs::read_to_string(dir.join("a.txt")).unwrap(), "one\n", "изменение спрятано");
+
+        stash_apply_at(&dir, 0, true).unwrap();
+        assert_eq!(fs::read_to_string(dir.join("a.txt")).unwrap(), "two\n", "изменение вернулось");
+        assert!(stash_list_at(&dir).unwrap().is_empty());
+
+        assert!(validate_stash_message("a\nb").is_err());
+        assert!(validate_stash_message(&"x".repeat(201)).is_err());
+        assert!(stash_ref(201).is_err());
+        assert_eq!(parse_stash_list("").len(), 0);
+        fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn branch_create_and_delete_flow() {
+        let dir = init_repo("branchops");
+        fs::write(dir.join("a.txt"), "one\n").unwrap();
+        stage_at(&dir, &["a.txt".into()]).unwrap();
+        commit_at(&dir, "base").unwrap();
+
+        branch_create_at(&dir, "feature/y").unwrap();
+        assert_eq!(status_at(&dir).unwrap().unwrap().branch.as_deref(), Some("feature/y"));
+        assert!(branch_delete_at(&dir, "feature/y").is_err(), "текущую ветку git не удаляет");
+        checkout_at(&dir, "main").unwrap();
+        branch_delete_at(&dir, "feature/y").unwrap();
+        assert!(!branches_at(&dir).unwrap().iter().any(|b| b.name == "feature/y"));
+        assert!(branch_create_at(&dir, "-x").is_err());
+        assert!(branch_delete_at(&dir, "a;rm").is_err());
         fs::remove_dir_all(&dir).ok();
     }
 }

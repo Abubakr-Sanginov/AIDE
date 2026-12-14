@@ -19,6 +19,31 @@ const gitFiles: { path: string; orig_path: string | null; index: string; worktre
   { path: "notes.txt", orig_path: null, index: "?", worktree: "?" },
 ];
 
+const gitBranchesMock: { name: string; current: boolean }[] = [
+  { name: "main", current: true },
+  { name: "feature/gutter", current: false },
+  { name: "fix/diff-hunks", current: false },
+];
+const gitStashesMock: { index: number; message: string }[] = [{ index: 0, message: "wip: правки по кускам" }];
+
+/** Правдоподобный diff файла: две правки, чтобы было что индексировать по кускам. */
+const mockUnified = (path: string) =>
+  [
+    `diff --git a/${path} b/${path}`,
+    "index 1111111..2222222 100644",
+    `--- a/${path}`,
+    `+++ b/${path}`,
+    "@@ -1,4 +1,5 @@",
+    ' import { useEffect } from "react";',
+    "+// новая строка",
+    " ",
+    " export default function App() {",
+    "-  const unused = 1;",
+    "+  const value = 1;",
+    '   return <div className="shell">AIDE</div>;',
+    "",
+  ].join("\n");
+
 if (!("__TAURI_INTERNALS__" in window)) {
   localStorage.setItem("aide.workspaceRoot", ROOT);
   let cb = 1;
@@ -75,7 +100,7 @@ if (!("__TAURI_INTERNALS__" in window)) {
       if (cmd === "context_breakdown") {
         return { system_prompt: 3_100, tools: 6_400, tools_count: 27, mcp_tools: 4_800, mcp_count: 12, mcp_names: ["mcp__blender__get_scene_info", "mcp__blender__execute_code", "mcp__memory__create_entities"], mcp_instructions: 700, skills: 1_900, skills_count: 8, memory: 2_600, memory_files: [{ name: "AGENTS.md", tokens: 2_300 }, { name: "memory.md", tokens: 300 }] };
       }
-      if (cmd === "git_branches") return [{ name: "main", current: true }];
+      if (cmd === "git_branches") return gitBranchesMock.map((b) => ({ ...b }));
       if (cmd === "list_agent_models") return ["glm-5.3-flash", "glm-5.3", "kimi-k3"];
       if (cmd === "scan_agent_accounts") {
         return [
@@ -146,9 +171,105 @@ if (!("__TAURI_INTERNALS__" in window)) {
         }
       }
       // Dev stand-in for src-tauri/src/git_service.rs: an in-memory repository.
+      if (cmd === "tests_detect") {
+        // Stand-in for src-tauri/src/test_runner.rs: this project's own npm test.
+        return [{ id: "npm-test-node", label: "npm test", command: "npm test -- --test-name-pattern", filter: true }];
+      }
+      if (cmd === "tests_run") {
+        const needle = (args as unknown as { filter?: string | null }).filter ?? null;
+        const output = [
+          "✔ a provider key is never shown in the log (4.1203ms)",
+          "✔ the plan is read from the tool result (1.0344ms)",
+          "✖ a failing case (3.5162ms)",
+          "﹣ a skipped case (0.7221ms) # SKIP",
+          "ℹ tests 4",
+          "ℹ pass 2",
+          "ℹ fail 1",
+          "ℹ skipped 1",
+          "",
+          "✖ failing tests:",
+          "",
+          "test at tests/demo.test.ts:6:1",
+          "✖ a failing case (3.5162ms)",
+          "  AssertionError [ERR_ASSERTION]: 1 == 2",
+          "      at TestContext.<anonymous> (file:///D:/Projects/AIDE/tests/demo.test.ts:7:10)",
+          "",
+        ].join("\n");
+        const trimmed = needle ? output.split("\n").filter((l) => !l.startsWith("✔") || l.includes(needle)).join("\n") : output;
+        return { id: "npm-test-node", command: "npm test", ok: false, output: trimmed, duration_ms: 4123 };
+      }
+      if (cmd === "app_info") {
+        return {
+          version: "0.7.3",
+          changelog: [
+            "# AIDE 0.7.3",
+            "",
+            "## Что нового",
+            "",
+            "- Панель «Тесты»: дерево по файлам, статусы и переход к падению.",
+            "- Полоски изменений Git в редакторе и правка по кускам.",
+            "- Отложенные изменения и ветки прямо в панели Git.",
+            "- Режим фокуса и «Копировать путь и строку» в палитре.",
+            "",
+            "## Исправлено",
+            "",
+            "- Счётчик упавших тестов в значке панели.",
+          ].join("\n"),
+        };
+      }
       if (cmd.startsWith("git_") && cmd !== "git_branch") {
         const a = args as unknown as { path: string; rev: string; paths: string[]; message: string };
         const find = (p: string) => gitFiles.find((f) => f.path === p);
+        if (cmd === "git_diff_unified") {
+          const { path } = args as unknown as { path: string };
+          return mockUnified(path);
+        }
+        if (cmd === "git_apply_hunk") {
+          const { path } = args as unknown as { path: string };
+          const f = find(path);
+          if (f) Object.assign(f, { index: "M", worktree: " " });
+          return null;
+        }
+        if (cmd === "git_stash_list") return gitStashesMock.map((s) => ({ ...s }));
+        if (cmd === "git_stash_save") {
+          const { message } = args as unknown as { message: string };
+          gitStashesMock.unshift({ index: 0, message: message || "WIP" });
+          gitStashesMock.forEach((s, i) => (s.index = i));
+          for (const f of gitFiles) Object.assign(f, { index: " ", worktree: " " });
+          return gitStashesMock.map((s) => ({ ...s }));
+        }
+        if (cmd === "git_stash_apply") {
+          const { index, pop } = args as unknown as { index: number; pop: boolean };
+          if (pop) gitStashesMock.splice(index, 1);
+          gitStashesMock.forEach((s, i) => (s.index = i));
+          if (gitFiles[0]) Object.assign(gitFiles[0], { worktree: "M" });
+          return null;
+        }
+        if (cmd === "git_stash_drop") {
+          const { index } = args as unknown as { index: number };
+          gitStashesMock.splice(index, 1);
+          gitStashesMock.forEach((s, i) => (s.index = i));
+          return null;
+        }
+        if (cmd === "git_branch_create") {
+          const { name } = args as unknown as { name: string };
+          for (const b of gitBranchesMock) b.current = false;
+          gitBranchesMock.push({ name, current: true });
+          return null;
+        }
+        if (cmd === "git_branch_delete") {
+          const { name } = args as unknown as { name: string };
+          const at = gitBranchesMock.findIndex((b) => b.name === name);
+          if (at < 0) throw "Ветка не найдена";
+          if (gitBranchesMock[at].current) throw "Нельзя удалить текущую ветку";
+          gitBranchesMock.splice(at, 1);
+          return null;
+        }
+        if (cmd === "git_checkout") {
+          const { branch } = args as unknown as { branch: string };
+          for (const b of gitBranchesMock) b.current = b.name === branch;
+          return null;
+        }
         if (cmd === "git_status") {
           return { top: ROOT, branch: "main", ahead: 1, behind: 0, files: gitFiles.map((f) => ({ ...f })), truncated: false };
         }

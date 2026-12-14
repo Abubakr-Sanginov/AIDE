@@ -55,6 +55,22 @@ export function joinRepoPath(top: string, rel: string): string {
   return top.replace(/[\\/]+$/, "") + sep + rel.split("/").join(sep);
 }
 
+/**
+ * Absolute path → path relative to the repo root with `/` separators.
+ * `null` when the file lives outside the repository. On Windows the comparison is
+ * case-insensitive: the drive letter and folder case may differ between the tab path
+ * and `git rev-parse --show-toplevel`.
+ */
+export function toRepoPath(top: string, abs: string): string | null {
+  const norm = (p: string) => p.replace(/\\/g, "/").replace(/\/+$/, "");
+  const root = norm(top);
+  const path = norm(abs);
+  const win = /^[A-Za-z]:/.test(root);
+  const same = win ? path.toLowerCase().startsWith(root.toLowerCase() + "/") : path.startsWith(root + "/");
+  if (!same) return null;
+  return path.slice(root.length + 1);
+}
+
 export function splitRel(rel: string): { name: string; dir: string } {
   const i = rel.lastIndexOf("/");
   return i < 0 ? { name: rel, dir: "" } : { name: rel.slice(i + 1), dir: rel.slice(0, i) };

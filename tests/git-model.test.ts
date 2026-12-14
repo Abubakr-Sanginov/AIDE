@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { groupFiles, joinRepoPath, pathsFor, statusLetter } from "../src/features/git/model.ts";
+import { groupFiles, joinRepoPath, pathsFor, statusLetter, toRepoPath } from "../src/features/git/model.ts";
 
 const f = (path: string, index: string, worktree: string, orig_path: string | null = null) => ({ path, index, worktree, orig_path });
 
@@ -27,4 +27,15 @@ test("unstaging a rename sends both paths", () => {
 test("absolute paths keep the root separator (tabs are keyed by path)", () => {
   assert.equal(joinRepoPath("D:\\Projects\\AIDE", "src/app/App.tsx"), "D:\\Projects\\AIDE\\src\\app\\App.tsx");
   assert.equal(joinRepoPath("/home/u/repo/", "a/b.ts"), "/home/u/repo/a/b.ts");
+});
+
+test("toRepoPath: абсолютный путь → путь в репозитории", () => {
+  assert.equal(toRepoPath("D:\\Projects\\AIDE", "D:\\Projects\\AIDE\\src\\a.ts"), "src/a.ts");
+  // Регистр диска и папок в Windows может отличаться.
+  assert.equal(toRepoPath("d:/projects/aide", "D:\\Projects\\AIDE\\src\\a.ts"), "src/a.ts");
+  assert.equal(toRepoPath("/home/u/repo/", "/home/u/repo/a/b.ts"), "a/b.ts");
+  // Файл вне репозитория и «похожий» префикс папки.
+  assert.equal(toRepoPath("D:\\Projects\\AIDE", "D:\\Projects\\AIDE-old\\a.ts"), null);
+  assert.equal(toRepoPath("D:\\Projects\\AIDE", "D:\\Other\\a.ts"), null);
+  assert.equal(toRepoPath("D:\\Projects\\AIDE", "D:\\Projects\\AIDE"), null);
 });

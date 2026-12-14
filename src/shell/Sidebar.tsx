@@ -1,4 +1,4 @@
-import { FolderTree, GitBranch, Scissors, Search, type LucideIcon } from "lucide-react";
+import { FlaskConical, FolderTree, GitBranch, Scissors, Search, ShieldAlert, type LucideIcon } from "lucide-react";
 import { useI18n } from "@/i18n";
 import { useFeatureText } from "@/i18n/features";
 import { useUi, type SidebarPanel } from "@/stores/ui";
@@ -6,6 +6,12 @@ import { ExplorerPanel } from "@/features/explorer/ExplorerPanel";
 import { SearchPanel } from "@/features/search/SearchPanel";
 import { GitPanel } from "@/features/git/GitPanel";
 import { SnippetsPanel } from "@/features/snippets/SnippetsPanel";
+import { SecurityPanel } from "@/features/security/SecurityPanel";
+import { useSecurityText } from "@/features/security/strings";
+import { useSecurity } from "@/features/security/store";
+import { TestPanel } from "@/features/tests/TestPanel";
+import { useTestsText } from "@/features/tests/strings";
+import { useTests } from "@/features/tests/store";
 import { useGit } from "@/features/git/store";
 import { Indicator, useIndicator } from "@/ui/Indicator";
 
@@ -13,24 +19,30 @@ import { Indicator, useIndicator } from "@/ui/Indicator";
 export function Sidebar() {
   const { t } = useI18n();
   const ft = useFeatureText();
+  const sec = useSecurityText();
   const activePanel = useUi((s) => s.activePanel);
   const setPanel = useUi((s) => s.setPanel);
   const sidebarWidth = useUi((s) => s.sidebarWidth);
   const changes = useGit((s) => s.status?.files.length ?? 0);
+  const risky = useSecurity((s) => s.summary.high);
+  const failedTests = useTests((s) => s.cases.filter((c) => c.status === "failed").length);
+  const testsText = useTestsText();
   const indicator = useIndicator(activePanel);
 
-  const tabs: { id: SidebarPanel; icon: LucideIcon; title: string; badge?: number }[] = [
+  const tabs: { id: SidebarPanel; icon: LucideIcon; title: string; badge?: number; tone?: "danger" }[] = [
     { id: "explorer", icon: FolderTree, title: t("activityBar.explorer") },
     { id: "search", icon: Search, title: t("activityBar.search") },
     { id: "git", icon: GitBranch, title: ft.scmShortcut, badge: changes },
     { id: "snippets", icon: Scissors, title: ft.snippetsTitle },
+    { id: "security", icon: ShieldAlert, title: sec.shortcut, badge: risky, tone: "danger" },
+    { id: "tests", icon: FlaskConical, title: testsText.shortcut, badge: failedTests, tone: "danger" },
   ];
 
   return (
     <aside style={{ width: sidebarWidth }} className="aide-flat aide-vt-sidebar flex shrink-0 select-none flex-col">
       <div ref={indicator.ref} role="tablist" className="relative isolate flex h-11 shrink-0 items-center gap-1 px-2">
         <Indicator box={indicator.box} radius={8} />
-        {tabs.map(({ id, icon: Icon, title, badge }) => (
+        {tabs.map(({ id, icon: Icon, title, badge, tone }) => (
           <button
             key={id}
             role="tab"
@@ -50,7 +62,10 @@ export function Sidebar() {
               <span
                 key={badge}
                 aria-hidden
-                className="aide-bump absolute right-0.5 top-0.5 min-w-4 rounded-full bg-brand-300 px-1 text-center text-[9px] font-semibold leading-4 text-ink-950"
+                className={
+                  "aide-bump absolute right-0.5 top-0.5 min-w-4 rounded-full px-1 text-center text-[9px] font-semibold leading-4 " +
+                  (tone === "danger" ? "bg-red-400 text-ink-950" : "bg-brand-300 text-ink-950")
+                }
               >
                 {badge > 99 ? "99+" : badge}
               </span>
@@ -63,6 +78,8 @@ export function Sidebar() {
         {activePanel === "search" && <SearchPanel />}
         {activePanel === "git" && <GitPanel />}
         {activePanel === "snippets" && <SnippetsPanel />}
+        {activePanel === "security" && <SecurityPanel />}
+        {activePanel === "tests" && <TestPanel />}
       </div>
     </aside>
   );

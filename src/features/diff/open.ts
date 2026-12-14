@@ -50,7 +50,16 @@ export function openGitDiff(file: GitFile, staged: boolean) {
       rightLabel = ft.diffWorktree;
     }
     if (left.length + right.length > MAX_CHARS) throw new Error(ft.diffTooLarge);
-    useDiff.getState().show({ title: splitRel(file.path).name, path: abs, left, right, leftLabel, rightLabel });
+    useDiff.getState().show({
+      title: splitRel(file.path).name,
+      path: abs,
+      left,
+      right,
+      leftLabel,
+      rightLabel,
+      // Правки по кускам имеют смысл только для «индекс → диск».
+      git: staged ? undefined : { root: status.top, path: file.path },
+    });
   });
 }
 

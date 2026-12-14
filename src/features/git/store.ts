@@ -1,5 +1,18 @@
 import { create } from "zustand";
-import { git, type GitStatus } from "@/api/git";
+import {
+  git,
+  gitBranchCreate,
+  gitBranchDelete,
+  gitBranches,
+  gitCheckout,
+  gitStashApply,
+  gitStashDrop,
+  gitStashList,
+  gitStashSave,
+  type GitBranch,
+  type GitStash,
+  type GitStatus,
+} from "@/api/git";
 import { useWorkspace } from "@/stores/workspace";
 import { featureText } from "@/i18n/features";
 import { isStaged } from "@/features/git/model";
@@ -16,6 +29,10 @@ interface GitState {
   /** Error of the last status request. */
   statusError: string | null;
   message: string;
+  /** Local branches of the repository (loaded on demand by the panel). */
+  branches: GitBranch[];
+  /** Stash entries, newest first. */
+  stashes: GitStash[];
   setMessage: (message: string) => void;
   clearError: () => void;
   refresh: () => Promise<void>;
@@ -24,6 +41,14 @@ interface GitState {
   discard: (paths: string[]) => Promise<void>;
   /** Returns the short hash, or null when nothing was committed. */
   commit: () => Promise<string | null>;
+  /** Branches and stashes: they change rarely, so the panel asks for them separately. */
+  refreshMeta: () => Promise<void>;
+  checkout: (branch: string) => Promise<void>;
+  createBranch: (name: string) => Promise<void>;
+  deleteBranch: (name: string) => Promise<void>;
+  stashSave: (message: string) => Promise<void>;
+  stashApply: (index: number, pop: boolean) => Promise<void>;
+  stashDrop: (index: number) => Promise<void>;
 }
 
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -31,6 +56,9 @@ const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 // One status request at a time; calls made meanwhile cause exactly one re-run.
 let inflight: Promise<void> | null = null;
 let again = false;
+
+/** Root the backend accepts: the open workspace folder (it resolves the repository itself). */
+const callRoot = () => useWorkspace.getState().root;
 
 export const useGit = create<GitState>((set, get) => {
   const act = async (fn: () => Promise<unknown>) => {
@@ -53,6 +81,8 @@ export const useGit = create<GitState>((set, get) => {
     error: null,
     statusError: null,
     message: "",
+    branches: [],
+    stashes: [],
     setMessage: (message) => set({ message }),
     clearError: () => set({ error: null }),
     refresh: () => {
@@ -103,12 +133,55 @@ export const useGit = create<GitState>((set, get) => {
       });
       return hash;
     },
+    refreshMeta: async () => {
+      const root = callRoot();
+      if (!root || !get().status) {
+        set({ branches: [], stashes: [] });
+        return;
+      }
+      try {
+        const [branches, stashes] = await Promise.all([gitBranches(root), gitStashList(root)]);
+        set({ branches, stashes });
+      } catch (e) {
+        // Панель уже показывает ошибку статуса; метаданные просто остаются прежними.
+        set({ error: get().error ?? errText(e) });
+      }
+    },
+    checkout: (branch) => act(() => gitCheckout(callRoot() ?? "", branch)),
+    createBranch: async (name) => {
+      await act(() => gitBranchCreate(callRoot() ?? "", name.trim()));
+      await get().refreshMeta();
+    },
+    deleteBranch: async (name) => {
+      await act(() => gitBranchDelete(callRoot() ?? "", name));
+      await get().refreshMeta();
+    },
+    stashSave: async (message) => {
+      await act(() => gitStashSave(callRoot() ?? "", message.trim()));
+      await get().refreshMeta();
+    },
+    stashApply: async (index, pop) => {
+      await act(() => gitStashApply(callRoot() ?? "", index, pop));
+      await get().refreshMeta();
+    },
+    stashDrop: async (index) => {
+      await act(() => gitStashDrop(callRoot() ?? "", index));
+      await get().refreshMeta();
+    },
   };
 });
 
 // A different folder means a different repository (or none).
 useWorkspace.subscribe((s, prev) => {
   if (s.root === prev.root) return;
-  useGit.setState({ status: null, loaded: false, error: null, statusError: null, message: "" });
+  useGit.setState({
+    status: null,
+    loaded: false,
+    error: null,
+    statusError: null,
+    message: "",
+    branches: [],
+    stashes: [],
+  });
   void useGit.getState().refresh();
 });

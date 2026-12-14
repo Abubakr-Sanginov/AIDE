@@ -16,6 +16,7 @@ import { VibeView } from "@/features/vibe/VibeView";
 import { StatusBar } from "@/shell/StatusBar";
 import { CommandPalette } from "@/features/palette/CommandPalette";
 import { RecentProjects } from "@/features/recent/RecentProjects";
+import { Changelog } from "@/features/changelog/Changelog";
 import { shortcutKey } from "@/lib/keys";
 import { useUi } from "@/stores/ui";
 import { useTabs } from "@/stores/tabs";
@@ -69,6 +70,7 @@ function AppInner() {
   const setRightPanelWidth = useUi((s) => s.setRightPanelWidth);
   const terminalVisible = useUi((s) => s.terminalVisible);
   const browserDock = useUi((s) => s.browserDock);
+  const zen = useUi((s) => s.zen);
   const toggleTerminal = useUi((s) => s.toggleTerminal);
   const activeId = useTabs((s) => s.activeId);
   const close = useTabs((s) => s.close);
@@ -279,10 +281,11 @@ function AppInner() {
       </div>
       )}
       </div>
-      <StatusBar />
+      {!zen && <StatusBar />}
       </>
       )}
       <CommandPalette />
+      <Changelog />
       <RecentProjects />
       <PermissionGate />
       <QuestionGate />

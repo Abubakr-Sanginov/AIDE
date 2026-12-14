@@ -12,6 +12,12 @@ import { featureText } from "@/i18n/features";
 import { useGit } from "@/features/git/store";
 import { compareWithSaved } from "@/features/diff/open";
 import { newSnippetFromSelection } from "@/features/snippets/actions";
+import { useSecurity } from "@/features/security/store";
+import { currentSecurityText } from "@/features/security/strings";
+import { useTests } from "@/features/tests/store";
+import { currentTestsText } from "@/features/tests/strings";
+import { useChangelog } from "@/features/changelog/store";
+import { currentChangelogText } from "@/features/changelog/strings";
 import { cursorsAtLineEnds, runOnActive } from "@/lib/multiCursor";
 
 export interface CommandItem {
@@ -102,9 +108,63 @@ function buildItems(t: (key: string) => string): CommandItem[] {
   ];
 }
 
-/** Source control, diff, multi-cursor and snippet commands. */
+/** Открыть центр безопасности и (по желанию) сразу запустить проверку. */
+function openSecurity(scan: boolean): void {
+  const ui = useUi.getState();
+  if (!ui.sidebarVisible) ui.toggleSidebar();
+  ui.setPanel("security");
+  if (!scan) return;
+  const root = useWorkspace.getState().root;
+  if (!root) return;
+  const state = useSecurity.getState();
+  if (state.root !== root) state.reset(root);
+  void useSecurity.getState().scan();
+}
+
+/** Открыть панель тестов и, если просили, сразу прогнать (раннер сначала ищем). */
+function openTests(run: boolean): void {
+  const ui = useUi.getState();
+  if (!ui.sidebarVisible) ui.toggleSidebar();
+  ui.setPanel("tests");
+  const root = useWorkspace.getState().root;
+  if (!root) return;
+  const state = useTests.getState();
+  if (state.root !== root) {
+    state.reset(root);
+    void useTests
+      .getState()
+      .detect()
+      .then(() => {
+        if (run) void useTests.getState().run({ filter: useTests.getState().filter });
+      });
+    return;
+  }
+  if (run && state.runnerId) void useTests.getState().run({ filter: state.filter });
+}
+
+/** Путь от корня проекта (или абсолютный, если файл вне его) и номер строки — для ссылок в чате. */
+async function copyPathLine(path: string): Promise<void> {
+  const root = useWorkspace.getState().root;
+  const line = useTabs.getState().cursor.line;
+  const norm = (p: string) => p.replace(/\\/g, "/").replace(/\/+$/, "");
+  const abs = norm(path);
+  const base = root ? norm(root) : "";
+  const inside = base !== "" && abs.toLowerCase().startsWith(base.toLowerCase() + "/");
+  const text = `${inside ? abs.slice(base.length + 1) : abs}:${line}`;
+  try {
+    await navigator.clipboard.writeText(text);
+  } catch {
+    // Буфер недоступен (нет разрешения) — покажем строку, чтобы её можно было скопировать вручную.
+    useTabs.getState().setError(text);
+  }
+}
+
+/** Source control, diff, multi-cursor, snippets and security commands. */
 function featureItems(): CommandItem[] {
   const ft = featureText();
+  const sec = currentSecurityText();
+  const tst = currentTestsText();
+  const cl = currentChangelogText();
   const ui = useUi.getState();
   const tabs = useTabs.getState();
   const active = tabs.tabs.find((x) => x.id === tabs.activeId);
@@ -112,9 +172,16 @@ function featureItems(): CommandItem[] {
     { id: "git-open", title: ft.cmdOpenScm, hint: "Ctrl+Shift+G", run: () => ui.setPanel("git") },
     { id: "git-refresh", title: ft.cmdGitRefresh, run: () => void useGit.getState().refresh() },
     { id: "snippets-open", title: ft.cmdOpenSnippets, run: () => ui.setPanel("snippets") },
+    { id: "security-open", title: sec.cmdOpen, run: () => openSecurity(false) },
+    { id: "security-scan", title: sec.cmdScan, run: () => openSecurity(true) },
+    { id: "tests-open", title: tst.cmdOpen, run: () => openTests(false) },
+    { id: "tests-run", title: tst.cmdRun, run: () => openTests(true) },
+    { id: "zen-toggle", title: ft.cmdZen, run: () => ui.toggleZen() },
+    { id: "changelog-open", title: cl.command, run: () => void useChangelog.getState().show() },
   ];
   if (!active) return items;
   items.push(
+    { id: "copy-path-line", title: ft.cmdCopyPathLine, run: () => void copyPathLine(active.path) },
     { id: "snippet-new", title: ft.cmdNewSnippet, run: () => newSnippetFromSelection(active.path) },
     { id: "diff-saved", title: ft.cmdCompareSaved, run: () => void compareWithSaved(active) },
     { id: "mc-above", title: ft.cmdCursorAbove, hint: "Ctrl+Alt+↑", run: () => runOnActive(addCursorAbove) },

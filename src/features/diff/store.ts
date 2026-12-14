@@ -10,6 +10,11 @@ export interface DiffDoc {
   right: string;
   leftLabel: string;
   rightLabel: string;
+  /**
+   * Set for an unstaged git diff: the repository root and the repo-relative path.
+   * Enables per-hunk staging and discarding (`git_apply_hunk`).
+   */
+  git?: { root: string; path: string };
   /** New value for every opened diff (remounts the view). */
   nonce: number;
 }

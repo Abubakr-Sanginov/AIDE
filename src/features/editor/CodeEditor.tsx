@@ -47,6 +47,13 @@ import { lspExtensionFor, useLsp } from "@/features/lsp/client";
 import { bindDebug, debugExtension } from "@/features/debug/cm";
 import { ghostCompletion } from "@/features/editor/ghost";
 import { canDebug } from "@/lib/breakpoints";
+import { gitDiffUnified } from "@/api/git";
+import { useGit } from "@/features/git/store";
+import { createGitGutter, type GitGutter } from "@/features/git/gutter";
+import { isConflict, isUntracked, isUnstaged, toRepoPath } from "@/features/git/model";
+import { changedLines, parseUnifiedDiff, type ChangeKind } from "@/lib/gitDiff";
+import { openGitDiff } from "@/features/diff/open";
+import { featureText } from "@/i18n/features";
 import {
   InlineEditWidget,
   inlineEditField,
@@ -67,15 +74,31 @@ export function CodeEditor({ tab }: { tab: Tab }) {
   const setCursor = useTabs((s) => s.setCursor);
   const pendingInsert = useTabs((s) => s.pendingInsert);
   const inlineEdit = useInlineEdit();
+  const gutterRef = useRef<GitGutter | null>(null);
 
   useEffect(() => {
     const container = containerRef.current;
     if (!container) return;
 
+    const ft = featureText();
+    // Полоски изменений против индекса: клик открывает diff, как в VS Code.
+    const gitGutter = createGitGutter({
+      titles: { added: ft.gitAdded, modified: ft.gitModified, removed: ft.gitRemoved },
+      onClick: () => {
+        const st = useGit.getState().status;
+        if (!st) return;
+        const rel = toRepoPath(st.top, tab.path);
+        const file = rel ? st.files.find((f) => f.path === rel || f.orig_path === rel) : undefined;
+        if (file) void openGitDiff(file, false);
+      },
+    });
+    gutterRef.current = gitGutter;
+
     const view = new EditorView({
       state: EditorState.create({
         doc: tab.content,
         extensions: [
+          gitGutter.extension,
           debugExtension(tab.path, canDebug(tab.name)),
           lineNumbers(),
           highlightActiveLineGutter(),
@@ -207,6 +230,7 @@ export function CodeEditor({ tab }: { tab: Tab }) {
       if (useInlineEdit.getState().tabId === tab.id) {
         useInlineEdit.getState().close();
       }
+      gutterRef.current = null;
       viewRef.current = null;
       view.destroy();
     };
@@ -222,6 +246,50 @@ export function CodeEditor({ tab }: { tab: Tab }) {
       });
     }
   }, [tab.content]);
+
+  // Полоски против индекса: пересчитываются при смене статуса Git и после сохранения файла.
+  // У несохранённого файла номера строк не совпадают с диском, поэтому полоски снимаются.
+  const gitStatus = useGit((s) => s.status);
+  useEffect(() => {
+    const view = viewRef.current;
+    const gutter = gutterRef.current;
+    if (!view || !gutter) return;
+    const hide = () => gutter.set(view, null);
+    if (tab.dirty || !gitStatus) {
+      hide();
+      return;
+    }
+    const rel = toRepoPath(gitStatus.top, tab.path);
+    const file = rel ? gitStatus.files.find((f) => f.path === rel || f.orig_path === rel) : undefined;
+    if (!file || isConflict(file)) {
+      hide();
+      return;
+    }
+    // Новый файл целиком «добавлен»: git diff по неотслеживаемому пуст, помечаем все строки.
+    if (isUntracked(file)) {
+      const marks = new Map<number, ChangeKind>();
+      for (let n = 1; n <= view.state.doc.lines; n += 1) marks.set(n, "added");
+      gutter.set(view, marks);
+      return;
+    }
+    if (!isUnstaged(file)) {
+      hide();
+      return;
+    }
+    let alive = true;
+    void gitDiffUnified(gitStatus.top, file.path, false)
+      .then((text) => {
+        if (!alive || !viewRef.current) return;
+        const hunks = parseUnifiedDiff(text).flatMap((f) => f.hunks);
+        gutter.set(viewRef.current, changedLines(hunks, viewRef.current.state.doc.lines));
+      })
+      .catch(() => {
+        if (alive && viewRef.current) gutter.set(viewRef.current, null);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [gitStatus, tab.path, tab.dirty]);
 
   const pendingGoto = useTabs((s) => s.pendingGoto);
   useEffect(() => {

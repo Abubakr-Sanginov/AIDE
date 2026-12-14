@@ -1,4 +1,4 @@
-import { AlertTriangle, CircleAlert, GitBranch, Loader2, Sparkles, WifiOff } from "lucide-react";
+import { AlertTriangle, CircleAlert, GitBranch, Loader2, ShieldAlert, Sparkles, WifiOff } from "lucide-react";
 import { invoke } from "@tauri-apps/api/core";
 import { useUi } from "@/stores/ui";
 import { useEffect, useState } from "react";
@@ -9,6 +9,8 @@ import { useWorkspace } from "@/stores/workspace";
 import { useAi } from "@/stores/ai";
 import { basename } from "@/lib/fsUtils";
 import { useExtHost } from "@/features/exthost/store";
+import { useSecurity } from "@/features/security/store";
+import { useSecurityText } from "@/features/security/strings";
 
 export function StatusBar() {
   const { t } = useI18n();
@@ -24,6 +26,9 @@ export function StatusBar() {
   const [online, setOnline] = useState(navigator.onLine);
   const streaming = useAi((s) => s.streaming);
   const diagnostics = useExtHost((s) => s.diagnostics);
+  const secText = useSecurityText();
+  const secRisky = useSecurity((s) => s.summary.high + s.summary.medium);
+  const secStatus = useSecurity((s) => s.status);
   const [branch, setBranch] = useState<string | null>(null);
   const counts = Object.values(diagnostics).reduce((acc, list) => {
     for (const d of list) {
@@ -46,6 +51,11 @@ export function StatusBar() {
 
   const openProblems = () => {
     useUi.setState({ dockTab: "problems", terminalVisible: true });
+  };
+  const openSecurity = () => {
+    const ui = useUi.getState();
+    if (!ui.sidebarVisible) ui.toggleSidebar();
+    ui.setPanel("security");
   };
   const extItems = useExtHost((s) => s.statusItems);
   const leftExt = Object.values(extItems).filter((i) => i.alignment !== 2).sort((a, b) => b.priority - a.priority);
@@ -126,6 +136,21 @@ export function StatusBar() {
           <span title={t("statusBar.offline")} className="flex items-center">
             <WifiOff size={11} />
           </span>
+        )}
+        {secStatus === "scanning" && (
+          <span title={secText.title} className="flex items-center text-ink-500">
+            <Loader2 size={11} className="animate-spin" />
+          </span>
+        )}
+        {secStatus !== "scanning" && secRisky > 0 && (
+          <button
+            onClick={openSecurity}
+            title={fmt(secText.statusBar, { n: secRisky })}
+            className="flex items-center gap-1 text-red-300 transition-colors hover:text-red-200"
+          >
+            <ShieldAlert size={11} />
+            <span className="tabular-nums">{secRisky}</span>
+          </button>
         )}
         {model && (
           <span

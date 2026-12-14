@@ -87,3 +87,40 @@ export const gitBranches = (root: string) => invoke<GitBranch[]>("git_branches",
 /** Switches to an existing local branch; name must match `^[A-Za-z0-9._/-]{1,200}$`, no leading `-`. */
 export const gitCheckout = (root: string, branch: string) =>
   invoke<null>("git_checkout", { root, branch });
+
+/** Unified diff of one file: `staged` — HEAD vs index, otherwise index vs working tree. */
+export const gitDiffUnified = (root: string, path: string, staged: boolean) =>
+  invoke<string>("git_diff_unified", { root, path, staged });
+
+/**
+ * Applies one hunk of a unified diff — to the index (`reverse: false`) or backwards
+ * into the working tree (`reverse: true`). The backend re-validates the single file
+ * and the path before calling git, so a hand-made patch cannot touch another file.
+ */
+export const gitApplyHunk = (root: string, path: string, patch: string, reverse: boolean) =>
+  invoke<null>("git_apply_hunk", { root, path, patch, reverse });
+
+export interface GitStash {
+  index: number;
+  message: string;
+}
+
+export const gitStashList = (root: string) => invoke<GitStash[]>("git_stash_list", { root });
+
+/** Stashes working tree changes; returns the new list. */
+export const gitStashSave = (root: string, message: string) =>
+  invoke<GitStash[]>("git_stash_save", { root, message });
+
+export const gitStashApply = (root: string, index: number, pop: boolean) =>
+  invoke<null>("git_stash_apply", { root, index, pop });
+
+export const gitStashDrop = (root: string, index: number) =>
+  invoke<null>("git_stash_drop", { root, index });
+
+/** Creates a branch from the current state and switches to it. */
+export const gitBranchCreate = (root: string, name: string) =>
+  invoke<null>("git_branch_create", { root, name });
+
+/** Deletes a merged branch; git itself refuses the current or unmerged one. */
+export const gitBranchDelete = (root: string, name: string) =>
+  invoke<null>("git_branch_delete", { root, name });

@@ -1,13 +1,13 @@
 import { create } from "zustand";
 import { dirOf, withViewTransitions, type VtDir, type VtRegion } from "@/lib/motion";
 
-export type SidebarPanel = "explorer" | "search" | "git" | "snippets" | "settings";
+export type SidebarPanel = "explorer" | "search" | "git" | "snippets" | "security" | "tests" | "settings";
 
 export type AppMode = "ide" | "design" | "vibe";
 
 // Order of things on screen, so a switch slides the way the eye expects.
 const MODE_ORDER: AppMode[] = ["vibe", "ide", "design"];
-const PANEL_ORDER: SidebarPanel[] = ["explorer", "search", "git", "snippets"];
+const PANEL_ORDER: SidebarPanel[] = ["explorer", "search", "git", "snippets", "security", "tests"];
 const RIGHT_ORDER = ["chat", "computer", "studio", "kins", "context", "browser"];
 const DOCK_ORDER: DockTab[] = ["problems", "output", "terminal", "debug", "agent"];
 
@@ -57,7 +57,12 @@ interface UiState {
   terminalHeight: number;
   toggleTerminal: () => void;
   setTerminalHeight: (height: number) => void;
+  /** Режим фокуса: панели, док и статус-бар скрыты, остаётся только код. */
+  zen: boolean;
+  toggleZen: () => void;
 }
+
+let zenBackup: { sidebar: boolean; right: boolean; terminal: boolean } | null = null;
 
 export const useUi = create<UiState>(withViewTransitions<UiState>(transitionOf, (set) => ({
   mode: "ide",
@@ -94,4 +99,16 @@ export const useUi = create<UiState>(withViewTransitions<UiState>(transitionOf, 
   toggleTerminal: () => set((s) => ({ terminalVisible: !s.terminalVisible })),
   setTerminalHeight: (height) =>
     set({ terminalHeight: Math.min(480, Math.max(120, Math.round(height))) }),
+  zen: false,
+  // Запоминаем, что было открыто, чтобы выйти из фокуса в прежнюю раскладку.
+  toggleZen: () =>
+    set((s) => {
+      if (!s.zen) {
+        zenBackup = { sidebar: s.sidebarVisible, right: s.rightPanelVisible, terminal: s.terminalVisible };
+        return { zen: true, sidebarVisible: false, rightPanelVisible: false, terminalVisible: false };
+      }
+      const back = zenBackup ?? { sidebar: true, right: true, terminal: false };
+      zenBackup = null;
+      return { zen: false, sidebarVisible: back.sidebar, rightPanelVisible: back.right, terminalVisible: back.terminal };
+    }),
 })));

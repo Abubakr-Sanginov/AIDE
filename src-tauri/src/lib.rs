@@ -40,6 +40,9 @@ mod code_index;
 mod secret_guard;
 mod patch;
 
+mod changelog;
+mod test_runner;
+
 use std::{fs, path::PathBuf, sync::Mutex};
 
 use notify::Watcher;
@@ -500,6 +503,17 @@ pub fn run() {
             git_service::git_log,
             git_service::git_branches,
             git_service::git_checkout,
+            git_service::git_diff_unified,
+            git_service::git_apply_hunk,
+            git_service::git_stash_list,
+            git_service::git_stash_save,
+            git_service::git_stash_apply,
+            git_service::git_stash_drop,
+            git_service::git_branch_create,
+            git_service::git_branch_delete,
+            changelog::app_info,
+            test_runner::tests_detect,
+            test_runner::tests_run,
             ai_service::chat,
             ai_service::list_models,
             ai_service::cancel_chat,

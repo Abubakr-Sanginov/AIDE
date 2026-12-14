@@ -1,16 +1,19 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
+  Archive,
   ArrowDown,
   ArrowUp,
   Check,
   ChevronDown,
   ChevronRight,
+  Download,
   FileText,
   GitBranch,
   Loader2,
   Minus,
   Plus,
   RefreshCw,
+  Trash2,
   Undo2,
 } from "lucide-react";
 import type { GitFile } from "@/api/git";
@@ -49,13 +52,24 @@ export function GitPanel() {
   const [notice, setNotice] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<string | null>(null);
   const [collapsed, setCollapsed] = useState<Record<SectionId, boolean>>({ conflicts: false, staged: false, changes: false });
+  /** Показанный ввод имени новой ветки; `null` — скрыт. */
+  const [branchInput, setBranchInput] = useState<string | null>(null);
+  const [metaOpen, setMetaOpen] = useState({ branches: false, stash: false });
   const confirmTimer = useRef<number | undefined>(undefined);
+  const branches = useGit((s) => s.branches);
+  const stashes = useGit((s) => s.stashes);
 
   // The .git folder is not watched, so poll while the panel is open (commands run in the terminal).
+  // Branches and stashes change far less often: they are refreshed on every third tick.
   useEffect(() => {
     void useGit.getState().refresh();
+    void useGit.getState().refreshMeta();
+    let tick = 0;
     const timer = window.setInterval(() => {
-      if (document.visibilityState === "visible") void useGit.getState().refresh();
+      if (document.visibilityState !== "visible") return;
+      void useGit.getState().refresh();
+      tick += 1;
+      if (tick % 3 === 0) void useGit.getState().refreshMeta();
     }, 4000);
     return () => window.clearInterval(timer);
   }, [root]);
@@ -228,6 +242,123 @@ export function GitPanel() {
 
   const canCommit = !busy && message.trim() !== "" && groups.staged.length > 0;
 
+  const metaHeader = (id: "branches" | "stash", title: string, count: number, action: React.ReactNode) => {
+    const open = metaOpen[id];
+    return (
+      <div className="group flex h-7 items-center gap-1 pl-1.5 pr-1.5">
+        <button
+          onClick={() => setMetaOpen((s) => ({ ...s, [id]: !s[id] }))}
+          aria-expanded={open}
+          className="flex min-w-0 flex-1 items-center gap-1 text-left text-[11px] font-semibold uppercase tracking-wide text-ink-400 hover:text-ink-200"
+        >
+          {open ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
+          <span className="truncate">{title}</span>
+        </button>
+        {action}
+        <span className="min-w-5 rounded-full bg-white/[0.07] px-1.5 text-center text-[10px] text-ink-300">{count}</span>
+      </div>
+    );
+  };
+
+  // Ветки: переключение кликом, удаление — с подтверждением вторым нажатием.
+  const branchesSection = (
+    <div>
+      {metaHeader(
+        "branches",
+        ft.branchesTitle,
+        branches.length,
+        <IconBtn label={ft.branchNew} onClick={() => setBranchInput("")}>
+          <Plus size={12} />
+        </IconBtn>,
+      )}
+      {metaOpen.branches &&
+        branches.map((b) => {
+          const key = "branch:" + b.name;
+          return (
+            <div key={key} className="group flex h-7 items-center gap-1.5 pl-5 pr-1.5 text-[12.5px] hover:bg-white/[0.04]">
+              <button
+                onClick={() => {
+                  if (!b.current) void useGit.getState().checkout(b.name);
+                }}
+                disabled={busy || b.current}
+                title={b.current ? ft.branchCurrent : b.name}
+                className={
+                  "flex min-w-0 flex-1 items-center gap-1.5 text-left disabled:cursor-default " +
+                  (b.current ? "text-brand-300" : "text-ink-200")
+                }
+              >
+                <GitBranch size={12} className="shrink-0 text-ink-600" aria-hidden />
+                <span className="truncate">{b.name}</span>
+                {b.current && <Check size={11} className="shrink-0 text-emerald-400" />}
+              </button>
+              {!b.current && (
+                <div className="flex shrink-0 items-center opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100">
+                  <IconBtn
+                    label={confirm === key ? ft.branchDeleteConfirm : ft.branchDelete}
+                    danger={confirm === key}
+                    disabled={busy}
+                    onClick={() => askDiscard(key, () => void useGit.getState().deleteBranch(b.name))}
+                  >
+                    {confirm === key ? <Check size={12} /> : <Trash2 size={12} />}
+                  </IconBtn>
+                </div>
+              )}
+            </div>
+          );
+        })}
+    </div>
+  );
+
+  // Отложенное: сохранить текущие изменения, применить, применить с удалением, удалить.
+  const stashSection = (
+    <div>
+      {metaHeader(
+        "stash",
+        ft.stashTitle,
+        stashes.length,
+        <IconBtn
+          label={ft.stashSave}
+          disabled={busy || groups.changes.length + groups.staged.length === 0}
+          onClick={() => void useGit.getState().stashSave(message.trim() || "WIP")}
+        >
+          <Archive size={12} />
+        </IconBtn>,
+      )}
+      {metaOpen.stash &&
+        (stashes.length === 0 ? (
+          <div className="px-5 py-2 text-[11.5px] text-ink-600">{ft.stashEmpty}</div>
+        ) : (
+          stashes.map((s) => {
+            const key = "stash:" + s.index;
+            return (
+              <div key={key} className="group flex h-7 items-center gap-1.5 pl-5 pr-1.5 text-[12.5px] hover:bg-white/[0.04]">
+                <span className="w-4 shrink-0 text-center font-mono text-[11px] text-ink-500">{s.index}</span>
+                <span className="min-w-0 flex-1 truncate text-ink-200" title={s.message}>
+                  {s.message}
+                </span>
+                <div className="flex shrink-0 items-center opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100">
+                  <IconBtn label={ft.stashApply} disabled={busy} onClick={() => void useGit.getState().stashApply(s.index, false)}>
+                    <Download size={12} />
+                  </IconBtn>
+                  <IconBtn label={ft.stashPop} disabled={busy} onClick={() => void useGit.getState().stashApply(s.index, true)}>
+                    <Check size={12} />
+                  </IconBtn>
+                  <IconBtn
+                    label={confirm === key ? ft.stashDropConfirm : ft.stashDrop}
+                    danger={confirm === key}
+                    disabled={busy}
+                    onClick={() => askDiscard(key, () => void useGit.getState().stashDrop(s.index))}
+                  >
+                    <Trash2 size={12} />
+                  </IconBtn>
+                </div>
+              </div>
+            );
+          })
+        ))}
+    </div>
+  );
+
   return (
     <div className="flex h-full flex-col">
       {header}
@@ -235,6 +366,9 @@ export function GitPanel() {
         <div className="flex items-center gap-2 text-[12px] text-ink-400">
           <GitBranch size={12} className="shrink-0" aria-hidden />
           <span className="min-w-0 flex-1 truncate">{status.branch ?? ft.detached}</span>
+          <IconBtn label={ft.branchNew} onClick={() => setBranchInput("")}>
+            <Plus size={12} />
+          </IconBtn>
           {status.ahead > 0 && (
             <span className="flex items-center gap-0.5" title={fmt(ft.ahead, { n: status.ahead })}>
               <ArrowUp size={11} />
@@ -248,6 +382,24 @@ export function GitPanel() {
             </span>
           )}
         </div>
+        {branchInput !== null && (
+          <input
+            autoFocus
+            value={branchInput}
+            aria-label={ft.branchNewPlaceholder}
+            placeholder={ft.branchNewPlaceholder}
+            spellCheck={false}
+            onChange={(e) => setBranchInput(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Escape") setBranchInput(null);
+              if (e.key === "Enter" && branchInput.trim() !== "") {
+                void useGit.getState().createBranch(branchInput).then(() => setBranchInput(null));
+              }
+            }}
+            onBlur={() => setBranchInput(null)}
+            className="block h-7 w-full rounded-md border border-white/[0.09] bg-black/20 px-2 text-[12px] text-ink-200 placeholder-ink-600 outline-none focus:border-brand-400/50"
+          />
+        )}
         <textarea
           value={message}
           rows={2}
@@ -292,6 +444,10 @@ export function GitPanel() {
           </>
         )}
         {status.truncated && <div className="px-4 py-2 text-[11px] text-amber-300">{ft.truncated}</div>}
+        <div className="mt-1 border-t border-white/[0.055] pt-1">
+          {branchesSection}
+          {stashSection}
+        </div>
       </div>
     </div>
   );
