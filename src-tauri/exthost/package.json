@@ -1,1 +1,1 @@
-{ "name": "aide-exthost", "private": true, "type": "commonjs" }
+{ "name": "aide-exthost", "private": true, "license": "MIT", "type": "commonjs" }

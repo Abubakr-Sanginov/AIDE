@@ -2,6 +2,7 @@
   "name": "aide-site",
   "private": true,
   "version": "1.0.0",
+  "license": "MIT",
   "type": "module",
   "scripts": {
     "prebuild": "node -e \"require('fs').rmSync('js',{recursive:true,force:true})\"",
