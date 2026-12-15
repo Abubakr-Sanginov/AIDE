@@ -1,15 +1,18 @@
 # AIDE
 
+[English](README.en.md) | **Русский**
+
 Редактор кода с ИИ-студией внутри: агент, дизайн-холст и команда из двенадцати ролей в одном окне.
 Собран с нуля на Tauri 2, Rust и React 19 — без форка VS Code и без Electron.
 
 ![Платформа](https://img.shields.io/badge/platform-Windows-0a7bbb)
 ![Tauri](https://img.shields.io/badge/Tauri-2-24C8DB)
 ![React](https://img.shields.io/badge/React-19-61DAFB)
+![Лицензия](https://img.shields.io/badge/license-MIT-green)
 ![Версия](https://img.shields.io/github/v/release/Abubakr-Sanginov/AIDE)
 
-Сайт: [aide-site-nine.vercel.app](https://aide.victoryapp.online/)
-Документация: [aide-site-nine.vercel.app/docs](https://aide.victoryapp.online/docs/)
+Сайт: [aide.victoryapp.online](https://aide.victoryapp.online/)
+Документация: [aide.victoryapp.online/docs](https://aide.victoryapp.online/docs/)
 Релизы: [github.com/Abubakr-Sanginov/AIDE/releases](https://github.com/Abubakr-Sanginov/AIDE/releases)
 
 ---
