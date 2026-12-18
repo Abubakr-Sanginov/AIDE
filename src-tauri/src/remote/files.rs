@@ -14,8 +14,12 @@ pub fn is_secret(name: &str) -> bool {
     let n = name.to_ascii_lowercase();
     n == ".env"
         || n.starts_with(".env.")
-        || [".pem", ".key", ".pfx", ".p12", ".keystore", ".jks"].iter().any(|e| n.ends_with(e))
-        || ["id_rsa", "id_ed25519", ".npmrc", ".pypirc", ".netrc"].iter().any(|p| n.starts_with(p))
+        || [".pem", ".key", ".pfx", ".p12", ".keystore", ".jks"]
+            .iter()
+            .any(|e| n.ends_with(e))
+        || ["id_rsa", "id_ed25519", ".npmrc", ".pypirc", ".netrc"]
+            .iter()
+            .any(|p| n.starts_with(p))
         || n.contains("secret")
         || n.contains("credential")
 }
@@ -25,7 +29,11 @@ pub fn clip(text: &str) -> String {
 }
 
 pub fn list(root: &Path, path: &str) -> Result<Value, String> {
-    let dir = if path.is_empty() { root.to_path_buf() } else { crate::fs_commands::resolve_existing(root, path)? };
+    let dir = if path.is_empty() {
+        root.to_path_buf()
+    } else {
+        crate::fs_commands::resolve_existing(root, path)?
+    };
     if !dir.is_dir() {
         return Err("не папка".into());
     }
@@ -36,17 +44,27 @@ pub fn list(root: &Path, path: &str) -> Result<Value, String> {
             let name = e.file_name().to_string_lossy().to_string();
             let is_dir = e.file_type().ok()?.is_dir();
             // Ссылки не разворачиваем: они могут вести за пределы проекта.
-            (!e.file_type().ok()?.is_symlink() && !(is_dir && HIDDEN_DIRS.contains(&name.as_str()))).then_some((is_dir, name))
+            (!e.file_type().ok()?.is_symlink() && !(is_dir && HIDDEN_DIRS.contains(&name.as_str())))
+                .then_some((is_dir, name))
         })
         .collect();
-    entries.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.to_lowercase().cmp(&b.1.to_lowercase())));
+    entries.sort_by(|a, b| {
+        b.0.cmp(&a.0)
+            .then(a.1.to_lowercase().cmp(&b.1.to_lowercase()))
+    });
     entries.truncate(MAX_ENTRIES);
-    Ok(json!(entries.into_iter().map(|(dir, name)| json!({ "name": name, "dir": dir })).collect::<Vec<_>>()))
+    Ok(json!(entries
+        .into_iter()
+        .map(|(dir, name)| json!({ "name": name, "dir": dir }))
+        .collect::<Vec<_>>()))
 }
 
 pub fn read(root: &Path, path: &str) -> Result<String, &'static str> {
     let file = crate::fs_commands::resolve_existing(root, path).map_err(|_| "нет такого файла")?;
-    let name = file.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+    let name = file
+        .file_name()
+        .map(|n| n.to_string_lossy().to_string())
+        .unwrap_or_default();
     if is_secret(&name) {
         return Err("файл похож на хранилище секретов: не показывается");
     }
@@ -74,7 +92,16 @@ mod tests {
 
     #[test]
     fn secrets_are_recognised() {
-        for name in [".env", ".ENV.local", "server.pem", "id_rsa", "id_rsa.pub", "credentials.json", "my-secret.txt", ".npmrc"] {
+        for name in [
+            ".env",
+            ".ENV.local",
+            "server.pem",
+            "id_rsa",
+            "id_rsa.pub",
+            "credentials.json",
+            "my-secret.txt",
+            ".npmrc",
+        ] {
             assert!(is_secret(name), "{name}");
         }
         for name in ["main.rs", "environment.ts", "keys.ts", "README.md"] {
@@ -91,16 +118,36 @@ mod tests {
         std::fs::write(root.join("big.txt"), vec![b'a'; 300 * 1024]).unwrap();
         std::fs::create_dir_all(root.join("node_modules")).unwrap();
         std::fs::create_dir_all(root.join("src")).unwrap();
-        let outside = root.parent().unwrap().join(format!("aide-remote-outside-{}.txt", std::process::id()));
+        let outside = root
+            .parent()
+            .unwrap()
+            .join(format!("aide-remote-outside-{}.txt", std::process::id()));
         std::fs::write(&outside, "private").unwrap();
 
         assert_eq!(read(&root, "a.txt").unwrap(), "hello");
         assert!(read(&root, ".env").is_err(), "secrets stay hidden");
-        assert!(read(&root, "bin.dat").is_err() && read(&root, "big.txt").is_err() && read(&root, "src").is_err());
+        assert!(
+            read(&root, "bin.dat").is_err()
+                && read(&root, "big.txt").is_err()
+                && read(&root, "src").is_err()
+        );
         assert!(read(&root, "../outside.txt").is_err());
-        assert!(read(&root, &outside.to_string_lossy()).is_err(), "an absolute path outside the project");
-        let names: Vec<String> = list(&root, "").unwrap().as_array().unwrap().iter().map(|e| e["name"].as_str().unwrap().to_string()).collect();
-        assert_eq!(names.first().map(String::as_str), Some("src"), "folders first");
+        assert!(
+            read(&root, &outside.to_string_lossy()).is_err(),
+            "an absolute path outside the project"
+        );
+        let names: Vec<String> = list(&root, "")
+            .unwrap()
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|e| e["name"].as_str().unwrap().to_string())
+            .collect();
+        assert_eq!(
+            names.first().map(String::as_str),
+            Some("src"),
+            "folders first"
+        );
         assert!(!names.contains(&"node_modules".to_string()));
         assert!(list(&root, "..").is_err());
         let _ = std::fs::remove_file(&outside);

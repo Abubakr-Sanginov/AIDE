@@ -44,8 +44,14 @@ const SERVERS: &[ServerSpec] = &[
         name: "TypeScript / JavaScript",
         candidates: &[("typescript-language-server", &["--stdio"])],
         exts: &[
-            ("ts", "typescript"), ("mts", "typescript"), ("cts", "typescript"), ("tsx", "typescriptreact"),
-            ("js", "javascript"), ("mjs", "javascript"), ("cjs", "javascript"), ("jsx", "javascriptreact"),
+            ("ts", "typescript"),
+            ("mts", "typescript"),
+            ("cts", "typescript"),
+            ("tsx", "typescriptreact"),
+            ("js", "javascript"),
+            ("mjs", "javascript"),
+            ("cjs", "javascript"),
+            ("jsx", "javascriptreact"),
         ],
         install: "npm install -g typescript-language-server typescript",
     },
@@ -59,7 +65,11 @@ const SERVERS: &[ServerSpec] = &[
     ServerSpec {
         id: "python",
         name: "Python",
-        candidates: &[("pyright-langserver", &["--stdio"]), ("basedpyright-langserver", &["--stdio"]), ("pylsp", &[])],
+        candidates: &[
+            ("pyright-langserver", &["--stdio"]),
+            ("basedpyright-langserver", &["--stdio"]),
+            ("pylsp", &[]),
+        ],
         exts: &[("py", "python"), ("pyi", "python")],
         install: "npm install -g pyright",
     },
@@ -74,7 +84,16 @@ const SERVERS: &[ServerSpec] = &[
         id: "cpp",
         name: "C / C++",
         candidates: &[("clangd", &[])],
-        exts: &[("c", "c"), ("h", "cpp"), ("cpp", "cpp"), ("cc", "cpp"), ("cxx", "cpp"), ("hpp", "cpp"), ("hh", "cpp"), ("hxx", "cpp")],
+        exts: &[
+            ("c", "c"),
+            ("h", "cpp"),
+            ("cpp", "cpp"),
+            ("cc", "cpp"),
+            ("cxx", "cpp"),
+            ("hpp", "cpp"),
+            ("hh", "cpp"),
+            ("hxx", "cpp"),
+        ],
         install: "winget install LLVM.LLVM",
     },
     ServerSpec {
@@ -107,13 +126,22 @@ fn spec(id: &str) -> Option<&'static ServerSpec> {
 /// Сервер и languageId для файла по расширению.
 fn spec_for_path(path: &str) -> Option<(&'static ServerSpec, &'static str)> {
     let ext = Path::new(path).extension()?.to_str()?.to_ascii_lowercase();
-    SERVERS.iter().find_map(|s| s.exts.iter().find(|(e, _)| *e == ext).map(|(_, lang)| (s, *lang)))
+    SERVERS.iter().find_map(|s| {
+        s.exts
+            .iter()
+            .find(|(e, _)| *e == ext)
+            .map(|(_, lang)| (s, *lang))
+    })
 }
 
 /// Папки, где ищем программу: PATH (только абсолютные пути — без текущей папки) и стандартные места тулчейнов.
 fn search_dirs() -> Vec<PathBuf> {
     let mut dirs: Vec<PathBuf> = std::env::var_os("PATH")
-        .map(|p| std::env::split_paths(&p).filter(|d| d.is_absolute()).collect())
+        .map(|p| {
+            std::env::split_paths(&p)
+                .filter(|d| d.is_absolute())
+                .collect()
+        })
         .unwrap_or_default();
     if let Some(home) = dirs_next::home_dir() {
         dirs.push(home.join(".cargo").join("bin"));
@@ -135,15 +163,29 @@ fn search_dirs() -> Vec<PathBuf> {
             dirs.push(PathBuf::from(dir));
         }
         if let Some(local) = std::env::var_os("LOCALAPPDATA") {
-            dirs.push(PathBuf::from(local.clone()).join("Microsoft").join("WinGet").join("Links"));
-            dirs.push(PathBuf::from(local).join("Microsoft").join("WinGet").join("Packages"));
+            dirs.push(
+                PathBuf::from(local.clone())
+                    .join("Microsoft")
+                    .join("WinGet")
+                    .join("Links"),
+            );
+            dirs.push(
+                PathBuf::from(local)
+                    .join("Microsoft")
+                    .join("WinGet")
+                    .join("Packages"),
+            );
         }
     }
     dirs
 }
 
 pub(crate) fn find_program(name: &str) -> Option<PathBuf> {
-    let exts: &[&str] = if cfg!(windows) { &[".exe", ".cmd", ".bat"] } else { &[""] };
+    let exts: &[&str] = if cfg!(windows) {
+        &[".exe", ".cmd", ".bat"]
+    } else {
+        &[""]
+    };
     search_dirs()
         .into_iter()
         .flat_map(|d| exts.iter().map(move |e| d.join(format!("{name}{e}"))))
@@ -151,22 +193,32 @@ pub(crate) fn find_program(name: &str) -> Option<PathBuf> {
 }
 
 fn resolve(spec: &ServerSpec) -> Option<(PathBuf, &'static [&'static str])> {
-    spec.candidates.iter().find_map(|(name, args)| find_program(name).map(|p| (p, *args)))
+    spec.candidates
+        .iter()
+        .find_map(|(name, args)| find_program(name).map(|p| (p, *args)))
 }
 
 /// Ключ файла для кэша: путь в нижнем регистре (Windows) с прямыми слэшами — сервер может прислать тот же файл
 /// как `file:///d%3A/...` или `file:///D:/...`.
 fn key_of_uri(uri: &str) -> String {
-    let path = url::Url::parse(uri).ok().and_then(|u| u.to_file_path().ok());
+    let path = url::Url::parse(uri)
+        .ok()
+        .and_then(|u| u.to_file_path().ok());
     let s = match path {
         Some(p) => p.to_string_lossy().replace('\\', "/"),
         None => uri.to_string(),
     };
-    if cfg!(windows) { s.to_lowercase() } else { s }
+    if cfg!(windows) {
+        s.to_lowercase()
+    } else {
+        s
+    }
 }
 
 fn uri_of_path(path: &Path) -> Result<String, String> {
-    url::Url::from_file_path(path).map(|u| u.to_string()).map_err(|_| "некорректный путь файла".to_string())
+    url::Url::from_file_path(path)
+        .map(|u| u.to_string())
+        .map_err(|_| "некорректный путь файла".to_string())
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -216,25 +268,39 @@ impl Session {
             match e {
                 // Процесс завершился, не ответив: показываем, что он успел написать в stderr.
                 mpsc::RecvTimeoutError::Disconnected => {
-                    let tail = self.stderr_tail.lock().map(|t| t.trim().to_string()).unwrap_or_default();
+                    let tail = self
+                        .stderr_tail
+                        .lock()
+                        .map(|t| t.trim().to_string())
+                        .unwrap_or_default();
                     if tail.is_empty() {
-                        format!("LSP {}: сервер завершился сразу после запуска", self.server_id)
+                        format!(
+                            "LSP {}: сервер завершился сразу после запуска",
+                            self.server_id
+                        )
                     } else {
                         format!("LSP {}: сервер завершился: {tail}", self.server_id)
                     }
                 }
-                mpsc::RecvTimeoutError::Timeout => format!("LSP {}: нет ответа на {method}", self.server_id),
+                mpsc::RecvTimeoutError::Timeout => {
+                    format!("LSP {}: нет ответа на {method}", self.server_id)
+                }
             }
         })?;
         if let Some(err) = resp.get("error") {
-            return Err(format!("LSP {}: {}", self.server_id, err["message"].as_str().unwrap_or("ошибка")));
+            return Err(format!(
+                "LSP {}: {}",
+                self.server_id,
+                err["message"].as_str().unwrap_or("ошибка")
+            ));
         }
         Ok(resp.get("result").cloned().unwrap_or(Value::Null))
     }
 
     fn kill(&self) {
         self.alive.store(false, Ordering::Relaxed);
-        let _ = self.write(&json!({ "jsonrpc": "2.0", "id": "aide-shutdown", "method": "shutdown" }));
+        let _ =
+            self.write(&json!({ "jsonrpc": "2.0", "id": "aide-shutdown", "method": "shutdown" }));
         let _ = self.notify("exit", Value::Null);
         if let Ok(mut c) = self.child.lock() {
             let _ = c.kill();
@@ -265,7 +331,14 @@ struct LspStatus<'a> {
 }
 
 fn emit_status(app: &AppHandle, server: &str, state: &str, message: impl Into<String>) {
-    let _ = app.emit("lsp-status", LspStatus { server, state, message: message.into() });
+    let _ = app.emit(
+        "lsp-status",
+        LspStatus {
+            server,
+            state,
+            message: message.into(),
+        },
+    );
 }
 
 /// Возможности клиента: то, что умеет @codemirror/lsp-client, плюс приём диагностики.
@@ -301,19 +374,35 @@ fn answer_server_request(session: &Session, msg: &Value) {
     let method = msg["method"].as_str().unwrap_or("");
     let reply = match method {
         "workspace/configuration" => {
-            let n = msg["params"]["items"].as_array().map(|a| a.len()).unwrap_or(0);
+            let n = msg["params"]["items"]
+                .as_array()
+                .map(|a| a.len())
+                .unwrap_or(0);
             json!({ "jsonrpc": "2.0", "id": id, "result": vec![Value::Null; n] })
         }
         "workspace/workspaceFolders" => {
             let uri = uri_of_path(&session.root).unwrap_or_default();
-            let name = session.root.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+            let name = session
+                .root
+                .file_name()
+                .map(|n| n.to_string_lossy().to_string())
+                .unwrap_or_default();
             json!({ "jsonrpc": "2.0", "id": id, "result": [{ "uri": uri, "name": name }] })
         }
-        "client/registerCapability" | "client/unregisterCapability" | "window/workDoneProgress/create"
-        | "window/showMessageRequest" | "workspace/diagnostic/refresh" | "workspace/semanticTokens/refresh"
-        | "workspace/inlayHint/refresh" | "workspace/codeLens/refresh" => json!({ "jsonrpc": "2.0", "id": id, "result": null }),
-        "workspace/applyEdit" => json!({ "jsonrpc": "2.0", "id": id, "result": { "applied": false } }),
-        _ => json!({ "jsonrpc": "2.0", "id": id, "error": { "code": -32601, "message": "method not supported" } }),
+        "client/registerCapability"
+        | "client/unregisterCapability"
+        | "window/workDoneProgress/create"
+        | "window/showMessageRequest"
+        | "workspace/diagnostic/refresh"
+        | "workspace/semanticTokens/refresh"
+        | "workspace/inlayHint/refresh"
+        | "workspace/codeLens/refresh" => json!({ "jsonrpc": "2.0", "id": id, "result": null }),
+        "workspace/applyEdit" => {
+            json!({ "jsonrpc": "2.0", "id": id, "result": { "applied": false } })
+        }
+        _ => {
+            json!({ "jsonrpc": "2.0", "id": id, "error": { "code": -32601, "message": "method not supported" } })
+        }
     };
     let _ = session.write(&reply);
 }
@@ -361,11 +450,24 @@ fn reader_loop(app: AppHandle, session: Arc<Session>, stdout: std::process::Chil
             }
         } else if msg["method"] == "textDocument/publishDiagnostics" {
             if let Some(uri) = msg["params"]["uri"].as_str() {
-                let list = msg["params"]["diagnostics"].as_array().cloned().unwrap_or_default();
-                session.diagnostics.lock().unwrap().insert(key_of_uri(uri), (Instant::now(), list));
+                let list = msg["params"]["diagnostics"]
+                    .as_array()
+                    .cloned()
+                    .unwrap_or_default();
+                session
+                    .diagnostics
+                    .lock()
+                    .unwrap()
+                    .insert(key_of_uri(uri), (Instant::now(), list));
             }
         }
-        let _ = app.emit("lsp-message", LspMessage { server: session.server_id, message: msg.to_string() });
+        let _ = app.emit(
+            "lsp-message",
+            LspMessage {
+                server: session.server_id,
+                message: msg.to_string(),
+            },
+        );
     }
     // Процесс завершился: ожидающие ответа запросы AIDE не должны ждать до таймаута. Даём stderr дочитаться.
     std::thread::sleep(Duration::from_millis(150));
@@ -373,7 +475,10 @@ fn reader_loop(app: AppHandle, session: Arc<Session>, stdout: std::process::Chil
     if session.alive.swap(false, Ordering::Relaxed) {
         let state = app.state::<LspState>();
         let mut map = state.sessions.lock().unwrap();
-        if map.get(session.server_id).is_some_and(|s| Arc::ptr_eq(s, &session)) {
+        if map
+            .get(session.server_id)
+            .is_some_and(|s| Arc::ptr_eq(s, &session))
+        {
             map.remove(session.server_id);
         }
         emit_status(&app, session.server_id, "stopped", "сервер завершился");
@@ -401,18 +506,28 @@ fn ensure(app: &AppHandle, server_id: &str) -> Result<Arc<Session>, String> {
             }
         }
     }
-    let (program, args) = resolve(spec)
-        .ok_or_else(|| format!("Языковой сервер {} не установлен. Установите: {}", spec.name, spec.install))?;
+    let (program, args) = resolve(spec).ok_or_else(|| {
+        format!(
+            "Языковой сервер {} не установлен. Установите: {}",
+            spec.name, spec.install
+        )
+    })?;
     emit_status(app, spec.id, "starting", program.to_string_lossy());
 
     let mut cmd = Command::new(&program);
-    cmd.args(args).current_dir(&root).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
+    cmd.args(args)
+        .current_dir(&root)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
         cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
     }
-    let mut child = cmd.spawn().map_err(|e| format!("Не удалось запустить {}: {e}", program.to_string_lossy()))?;
+    let mut child = cmd
+        .spawn()
+        .map_err(|e| format!("Не удалось запустить {}: {e}", program.to_string_lossy()))?;
     let stdin = child.stdin.take().ok_or("stdin недоступен")?;
     let stdout = child.stdout.take().ok_or("stdout недоступен")?;
     let stderr = child.stderr.take();
@@ -431,7 +546,11 @@ fn ensure(app: &AppHandle, server_id: &str) -> Result<Arc<Session>, String> {
     });
     let old = {
         let state = app.state::<LspState>();
-        let previous = state.sessions.lock().unwrap().insert(spec.id, session.clone());
+        let previous = state
+            .sessions
+            .lock()
+            .unwrap()
+            .insert(spec.id, session.clone());
         previous
     };
     if let Some(old) = old {
@@ -452,7 +571,9 @@ fn ensure(app: &AppHandle, server_id: &str) -> Result<Arc<Session>, String> {
                     tail.push_str(&String::from_utf8_lossy(&buf[..n]));
                     if tail.len() > 600 {
                         let cut = tail.len() - 600;
-                        let cut = (cut..tail.len()).find(|i| tail.is_char_boundary(*i)).unwrap_or(tail.len());
+                        let cut = (cut..tail.len())
+                            .find(|i| tail.is_char_boundary(*i))
+                            .unwrap_or(tail.len());
                         tail.drain(..cut);
                     }
                 }
@@ -461,7 +582,10 @@ fn ensure(app: &AppHandle, server_id: &str) -> Result<Arc<Session>, String> {
     }
 
     let root_uri = uri_of_path(&root)?;
-    let name = root.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+    let name = root
+        .file_name()
+        .map(|n| n.to_string_lossy().to_string())
+        .unwrap_or_default();
     let params = json!({
         "processId": std::process::id(),
         "clientInfo": { "name": "AIDE" },
@@ -556,13 +680,23 @@ pub struct FileServer {
 pub fn lsp_for_path(path: String) -> Option<FileServer> {
     let (spec, language_id) = spec_for_path(&path)?;
     let uri = uri_of_path(Path::new(&path)).ok()?;
-    Some(FileServer { server: spec.id, language_id, uri, available: resolve(spec).is_some(), install: spec.install })
+    Some(FileServer {
+        server: spec.id,
+        language_id,
+        uri,
+        available: resolve(spec).is_some(),
+        install: spec.install,
+    })
 }
 
 /// Путь файла по URI (для перехода к определению в другом файле).
 #[tauri::command]
 pub fn lsp_path_for_uri(uri: String) -> Option<String> {
-    url::Url::parse(&uri).ok()?.to_file_path().ok().map(|p| p.to_string_lossy().to_string())
+    url::Url::parse(&uri)
+        .ok()?
+        .to_file_path()
+        .ok()
+        .map(|p| p.to_string_lossy().to_string())
 }
 
 #[tauri::command]
@@ -574,7 +708,12 @@ pub async fn lsp_start(app: AppHandle, server: String) -> Result<(), String> {
 
 /// Сообщение от редактора: только кладётся в очередь сервера, отправляет его поток очереди.
 #[tauri::command]
-pub fn lsp_send(app: AppHandle, state: State<LspState>, server: String, message: String) -> Result<(), String> {
+pub fn lsp_send(
+    app: AppHandle,
+    state: State<LspState>,
+    server: String,
+    message: String,
+) -> Result<(), String> {
     if message.len() > MAX_MESSAGE_BYTES {
         return Err("LSP: сообщение слишком большое".into());
     }
@@ -592,7 +731,8 @@ pub fn lsp_send(app: AppHandle, state: State<LspState>, server: String, message:
         });
         tx
     });
-    tx.send(message).map_err(|_| "LSP: очередь закрыта".to_string())
+    tx.send(message)
+        .map_err(|_| "LSP: очередь закрыта".to_string())
 }
 
 /// `initialize` отвечаем из кэша (сервер уже инициализирован), `initialized`/`shutdown`/`exit` не пересылаем
@@ -603,20 +743,40 @@ fn handle_client_message(app: &AppHandle, server: &str, message: &str) -> Result
     let method = msg["method"].as_str().unwrap_or("");
     let reply = |result: Value| {
         let m = json!({ "jsonrpc": "2.0", "id": msg["id"].clone(), "result": result });
-        let _ = app.emit("lsp-message", LspMessage { server: session.server_id, message: m.to_string() });
+        let _ = app.emit(
+            "lsp-message",
+            LspMessage {
+                server: session.server_id,
+                message: m.to_string(),
+            },
+        );
     };
     match method {
         "initialize" => {
             // Новый редактор подключился: документы прошлого подключения закрываем, чтобы не было двойного didOpen.
             let stale: Vec<String> = {
                 let mut open = session.open.lock().unwrap();
-                let keys: Vec<String> = open.iter().filter(|(_, (o, _))| *o == Owner::Client).map(|(k, _)| k.clone()).collect();
-                keys.iter().filter_map(|k| open.remove(k).map(|(_, uri)| uri)).collect()
+                let keys: Vec<String> = open
+                    .iter()
+                    .filter(|(_, (o, _))| *o == Owner::Client)
+                    .map(|(k, _)| k.clone())
+                    .collect();
+                keys.iter()
+                    .filter_map(|k| open.remove(k).map(|(_, uri)| uri))
+                    .collect()
             };
             for uri in stale {
-                let _ = session.notify("textDocument/didClose", json!({ "textDocument": { "uri": uri } }));
+                let _ = session.notify(
+                    "textDocument/didClose",
+                    json!({ "textDocument": { "uri": uri } }),
+                );
             }
-            let result = session.init_result.lock().unwrap().clone().unwrap_or(Value::Null);
+            let result = session
+                .init_result
+                .lock()
+                .unwrap()
+                .clone()
+                .unwrap_or(Value::Null);
             reply(result);
             Ok(())
         }
@@ -626,11 +786,21 @@ fn handle_client_message(app: &AppHandle, server: &str, message: &str) -> Result
             Ok(())
         }
         "textDocument/didOpen" => {
-            let uri = msg["params"]["textDocument"]["uri"].as_str().unwrap_or("").to_string();
+            let uri = msg["params"]["textDocument"]["uri"]
+                .as_str()
+                .unwrap_or("")
+                .to_string();
             let key = key_of_uri(&uri);
-            let prev = session.open.lock().unwrap().insert(key, (Owner::Client, uri.clone()));
+            let prev = session
+                .open
+                .lock()
+                .unwrap()
+                .insert(key, (Owner::Client, uri.clone()));
             if let Some((_, old_uri)) = prev {
-                let _ = session.notify("textDocument/didClose", json!({ "textDocument": { "uri": old_uri } }));
+                let _ = session.notify(
+                    "textDocument/didClose",
+                    json!({ "textDocument": { "uri": old_uri } }),
+                );
             }
             session.write(&msg)
         }
@@ -690,9 +860,15 @@ fn format_diags(rel: &str, list: &[Value], out: &mut Vec<String>, only_problems:
 fn rel_path(root: &Path, key: &str) -> String {
     let root_key = {
         let s = root.to_string_lossy().replace('\\', "/");
-        if cfg!(windows) { s.to_lowercase() } else { s }
+        if cfg!(windows) {
+            s.to_lowercase()
+        } else {
+            s
+        }
     };
-    key.strip_prefix(&root_key).map(|r| r.trim_start_matches('/').to_string()).unwrap_or_else(|| key.to_string())
+    key.strip_prefix(&root_key)
+        .map(|r| r.trim_start_matches('/').to_string())
+        .unwrap_or_else(|| key.to_string())
 }
 
 /// Ошибки и предупреждения языкового сервера. С `path` — для одного файла (откроет его у сервера, если надо),
@@ -701,7 +877,14 @@ pub fn agent_diagnostics(app: &AppHandle, path: Option<&str>) -> Result<String, 
     let root = workspace_root(app)?;
     let Some(path) = path.filter(|p| !p.trim().is_empty()) else {
         let mut out = Vec::new();
-        let sessions: Vec<Arc<Session>> = app.state::<LspState>().sessions.lock().unwrap().values().cloned().collect();
+        let sessions: Vec<Arc<Session>> = app
+            .state::<LspState>()
+            .sessions
+            .lock()
+            .unwrap()
+            .values()
+            .cloned()
+            .collect();
         for s in sessions {
             let diags = s.diagnostics.lock().unwrap().clone();
             let mut keys: Vec<_> = diags.keys().cloned().collect();
@@ -731,7 +914,12 @@ pub fn agent_diagnostics(app: &AppHandle, path: Option<&str>) -> Result<String, 
     let uri = uri_of_path(&file)?;
     let key = key_of_uri(&uri);
     let asked = Instant::now();
-    let opened_by_client = session.open.lock().unwrap().get(&key).is_some_and(|(o, _)| *o == Owner::Client);
+    let opened_by_client = session
+        .open
+        .lock()
+        .unwrap()
+        .get(&key)
+        .is_some_and(|(o, _)| *o == Owner::Client);
 
     // Ждём свежую диагностику: открыт в редакторе — недолго (правка уже ушла серверу), иначе открываем сами.
     let wait = if opened_by_client {
@@ -742,19 +930,32 @@ pub fn agent_diagnostics(app: &AppHandle, path: Option<&str>) -> Result<String, 
             return Err("Файл слишком большой для проверки языковым сервером".into());
         }
         let text = std::fs::read_to_string(&file).map_err(|e| e.to_string())?;
-        session.open.lock().unwrap().insert(key.clone(), (Owner::Agent, uri.clone()));
+        session
+            .open
+            .lock()
+            .unwrap()
+            .insert(key.clone(), (Owner::Agent, uri.clone()));
         session.notify(
             "textDocument/didOpen",
             json!({ "textDocument": { "uri": uri, "languageId": language_id, "version": 1, "text": text } }),
         )?;
         // rust-analyzer запускает cargo check по сохранению.
-        let _ = session.notify("textDocument/didSave", json!({ "textDocument": { "uri": uri } }));
+        let _ = session.notify(
+            "textDocument/didSave",
+            json!({ "textDocument": { "uri": uri } }),
+        );
         Duration::from_secs(20)
     };
     let mut fresh = false;
     let start = Instant::now();
     while start.elapsed() < wait {
-        if session.diagnostics.lock().unwrap().get(&key).is_some_and(|(t, _)| *t >= asked) {
+        if session
+            .diagnostics
+            .lock()
+            .unwrap()
+            .get(&key)
+            .is_some_and(|(t, _)| *t >= asked)
+        {
             fresh = true;
             // Серверы часто шлют несколько волн (быстрая и полная проверка) — даём ещё немного времени.
             std::thread::sleep(Duration::from_millis(800));
@@ -763,13 +964,27 @@ pub fn agent_diagnostics(app: &AppHandle, path: Option<&str>) -> Result<String, 
         std::thread::sleep(Duration::from_millis(100));
     }
     if !opened_by_client {
-        let still_ours = session.open.lock().unwrap().get(&key).is_some_and(|(o, _)| *o == Owner::Agent);
+        let still_ours = session
+            .open
+            .lock()
+            .unwrap()
+            .get(&key)
+            .is_some_and(|(o, _)| *o == Owner::Agent);
         if still_ours {
             session.open.lock().unwrap().remove(&key);
-            let _ = session.notify("textDocument/didClose", json!({ "textDocument": { "uri": uri } }));
+            let _ = session.notify(
+                "textDocument/didClose",
+                json!({ "textDocument": { "uri": uri } }),
+            );
         }
     }
-    let list = session.diagnostics.lock().unwrap().get(&key).map(|(_, l)| l.clone()).unwrap_or_default();
+    let list = session
+        .diagnostics
+        .lock()
+        .unwrap()
+        .get(&key)
+        .map(|(_, l)| l.clone())
+        .unwrap_or_default();
     let rel = rel_path(&root, &key);
     let mut out = Vec::new();
     format_diags(&rel, &list, &mut out, false);
@@ -822,8 +1037,16 @@ fn offset_of(content: &str, line: u32, character: u32) -> Result<usize, String> 
 fn apply_text_edits(content: &str, edits: &[Value]) -> Result<String, String> {
     let mut ranges: Vec<(usize, usize, String)> = Vec::new();
     for e in edits {
-        let start = offset_of(content, e["range"]["start"]["line"].as_u64().unwrap_or(0) as u32, e["range"]["start"]["character"].as_u64().unwrap_or(0) as u32)?;
-        let end = offset_of(content, e["range"]["end"]["line"].as_u64().unwrap_or(0) as u32, e["range"]["end"]["character"].as_u64().unwrap_or(0) as u32)?;
+        let start = offset_of(
+            content,
+            e["range"]["start"]["line"].as_u64().unwrap_or(0) as u32,
+            e["range"]["start"]["character"].as_u64().unwrap_or(0) as u32,
+        )?;
+        let end = offset_of(
+            content,
+            e["range"]["end"]["line"].as_u64().unwrap_or(0) as u32,
+            e["range"]["end"]["character"].as_u64().unwrap_or(0) as u32,
+        )?;
         if start > end || end > content.len() {
             return Err("диапазон правки языкового сервера вне файла".into());
         }
@@ -839,7 +1062,11 @@ fn apply_text_edits(content: &str, edits: &[Value]) -> Result<String, String> {
 
 /// Позицию для запроса: по имени символа (первое вхождение) или явные line/character (1-based, как у пользователя).
 fn resolve_position(content: &str, args: &Value) -> Result<(u32, u32), String> {
-    if let Some(symbol) = args.get("symbol").and_then(Value::as_str).filter(|s| !s.trim().is_empty()) {
+    if let Some(symbol) = args
+        .get("symbol")
+        .and_then(Value::as_str)
+        .filter(|s| !s.trim().is_empty())
+    {
         let Some(byte) = content.find(symbol) else {
             return Err(format!("символ «{symbol}» не найден в файле"));
         };
@@ -848,7 +1075,10 @@ fn resolve_position(content: &str, args: &Value) -> Result<(u32, u32), String> {
         let character = utf16_len(&content[line_start..byte]) as u32;
         return Ok((line, character));
     }
-    let line1 = args.get("line").and_then(Value::as_u64).ok_or("нужен symbol или line")?;
+    let line1 = args
+        .get("line")
+        .and_then(Value::as_u64)
+        .ok_or("нужен symbol или line")?;
     let char1 = args.get("character").and_then(Value::as_u64).unwrap_or(1);
     if line1 == 0 || char1 == 0 {
         return Err("line и character — 1-based и не могут быть 0".into());
@@ -857,8 +1087,12 @@ fn resolve_position(content: &str, args: &Value) -> Result<(u32, u32), String> {
 }
 
 /// Открывает файл у сервера от имени агента (если редактор его не открыл) и возвращает сессию.
-fn open_for_agent(app: &AppHandle, file: &Path) -> Result<(Arc<Session>, String, String, String, bool), String> {
-    let (spec, language_id) = spec_for_path(&file.to_string_lossy()).ok_or("Для файлов этого типа языкового сервера нет.")?;
+fn open_for_agent(
+    app: &AppHandle,
+    file: &Path,
+) -> Result<(Arc<Session>, String, String, String, bool), String> {
+    let (spec, language_id) = spec_for_path(&file.to_string_lossy())
+        .ok_or("Для файлов этого типа языкового сервера нет.")?;
     let session = ensure(app, spec.id)?;
     let uri = uri_of_path(file)?;
     let key = key_of_uri(&uri);
@@ -871,7 +1105,11 @@ fn open_for_agent(app: &AppHandle, file: &Path) -> Result<(Arc<Session>, String,
             return Err("Файл слишком большой для языкового сервера".into());
         }
         let text = std::fs::read_to_string(file).map_err(|e| e.to_string())?;
-        session.open.lock().unwrap().insert(key.clone(), (Owner::Agent, uri.clone()));
+        session
+            .open
+            .lock()
+            .unwrap()
+            .insert(key.clone(), (Owner::Agent, uri.clone()));
         session.notify(
             "textDocument/didOpen",
             json!({ "textDocument": { "uri": uri, "languageId": language_id, "version": 1, "text": text } }),
@@ -885,10 +1123,18 @@ fn close_agent_doc(session: &Session, key: &str, uri: &str, opened_by_me: bool) 
     if !opened_by_me {
         return;
     }
-    let still_ours = session.open.lock().unwrap().get(key).is_some_and(|(o, _)| *o == Owner::Agent);
+    let still_ours = session
+        .open
+        .lock()
+        .unwrap()
+        .get(key)
+        .is_some_and(|(o, _)| *o == Owner::Agent);
     if still_ours {
         session.open.lock().unwrap().remove(key);
-        let _ = session.notify("textDocument/didClose", json!({ "textDocument": { "uri": uri } }));
+        let _ = session.notify(
+            "textDocument/didClose",
+            json!({ "textDocument": { "uri": uri } }),
+        );
     }
 }
 
@@ -903,12 +1149,17 @@ fn format_locations(result: &Value, root: &Path) -> String {
         let (uri, range) = if let Some(u) = item["targetUri"].as_str() {
             (u.to_string(), item["targetSelectionRange"].clone())
         } else {
-            (item["uri"].as_str().unwrap_or("").to_string(), item["range"].clone())
+            (
+                item["uri"].as_str().unwrap_or("").to_string(),
+                item["range"].clone(),
+            )
         };
         let rel = lsp_path_for_uri(uri.clone())
             .map(|p| {
                 let pb = PathBuf::from(&p);
-                pb.strip_prefix(root).map(|r| r.to_string_lossy().replace('\\', "/")).unwrap_or(p)
+                pb.strip_prefix(root)
+                    .map(|r| r.to_string_lossy().replace('\\', "/"))
+                    .unwrap_or(p)
             })
             .unwrap_or(uri);
         let line = range["start"]["line"].as_u64().unwrap_or(0) + 1;
@@ -989,7 +1240,11 @@ pub fn agent_hover(app: &AppHandle, path: &str, args: &Value) -> Result<String, 
         _ => String::new(),
     };
     let text = text.trim();
-    Ok(if text.is_empty() { "Сервер ничего не сообщил по этому символу.".into() } else { text.chars().take(4_000).collect() })
+    Ok(if text.is_empty() {
+        "Сервер ничего не сообщил по этому символу.".into()
+    } else {
+        text.chars().take(4_000).collect()
+    })
 }
 
 fn symbol_kind_name(k: u64) -> &'static str {
@@ -1013,9 +1268,16 @@ fn flatten_symbols(items: &[Value], out: &mut Vec<String>, depth: usize) {
         }
         let name = item["name"].as_str().unwrap_or("?");
         let kind = symbol_kind_name(item["kind"].as_u64().unwrap_or(0));
-        let range = if item["location"].is_object() { item["location"]["range"].clone() } else { item["selectionRange"].clone() };
+        let range = if item["location"].is_object() {
+            item["location"]["range"].clone()
+        } else {
+            item["selectionRange"].clone()
+        };
         let line = range["start"]["line"].as_u64().unwrap_or(0) + 1;
-        out.push(format!("{}{name} ({kind}, строка {line})", "  ".repeat(depth)));
+        out.push(format!(
+            "{}{name} ({kind}, строка {line})",
+            "  ".repeat(depth)
+        ));
         if let Some(children) = item["children"].as_array() {
             flatten_symbols(children, out, depth + 1);
         }
@@ -1030,14 +1292,22 @@ pub fn agent_document_symbols(app: &AppHandle, path: &str) -> Result<String, Str
         return Err("Это не файл".into());
     }
     let (session, uri, key, _server, opened) = open_for_agent(app, &file)?;
-    let result = session.request("textDocument/documentSymbol", json!({ "textDocument": { "uri": uri } }), AGENT_REQUEST_TIMEOUT);
+    let result = session.request(
+        "textDocument/documentSymbol",
+        json!({ "textDocument": { "uri": uri } }),
+        AGENT_REQUEST_TIMEOUT,
+    );
     close_agent_doc(&session, &key, &uri, opened);
     let result = result?;
     let mut out = Vec::new();
     if let Some(items) = result.as_array() {
         flatten_symbols(items, &mut out, 0);
     }
-    Ok(if out.is_empty() { "Сервер не вернул символов для этого файла.".into() } else { out.join("\n") })
+    Ok(if out.is_empty() {
+        "Сервер не вернул символов для этого файла.".into()
+    } else {
+        out.join("\n")
+    })
 }
 
 /// Форматирует файл сервером и записывает результат.
@@ -1065,11 +1335,19 @@ pub fn agent_format(app: &AppHandle, path: &str) -> Result<String, String> {
     }
     std::fs::write(&file, &next).map_err(|e| e.to_string())?;
     let _ = app.emit("fs-change", vec![file.to_string_lossy().to_string()]);
-    Ok(format!("{path}: отформатирован ({} правок сервера)", edits.len()))
+    Ok(format!(
+        "{path}: отформатирован ({} правок сервера)",
+        edits.len()
+    ))
 }
 
 /// Переименовывает символ по всему проекту (WorkspaceEdit от сервера).
-pub fn agent_rename(app: &AppHandle, path: &str, args: &Value, new_name: &str) -> Result<String, String> {
+pub fn agent_rename(
+    app: &AppHandle,
+    path: &str,
+    args: &Value,
+    new_name: &str,
+) -> Result<String, String> {
     let root = workspace_root(app)?;
     let root_canon = root.canonicalize().unwrap_or_else(|_| root.clone());
     let file = crate::fs_commands::resolve_existing(&root, path)?;
@@ -1117,9 +1395,14 @@ pub fn agent_rename(app: &AppHandle, path: &str, args: &Value, new_name: &str) -
     let mut writes: Vec<(PathBuf, String, usize)> = Vec::new();
     let mut skipped_secret = 0usize;
     for (uri, edits) in &by_uri {
-        let Some(p) = lsp_path_for_uri(uri.clone()) else { continue };
+        let Some(p) = lsp_path_for_uri(uri.clone()) else {
+            continue;
+        };
         let pb = PathBuf::from(&p);
-        let rel = pb.strip_prefix(&root).map(|r| r.to_string_lossy().replace('\\', "/")).unwrap_or(p.clone());
+        let rel = pb
+            .strip_prefix(&root)
+            .map(|r| r.to_string_lossy().replace('\\', "/"))
+            .unwrap_or(p.clone());
         if crate::secret_guard::is_secret_path(&rel) {
             skipped_secret += 1;
             continue;
@@ -1136,7 +1419,10 @@ pub fn agent_rename(app: &AppHandle, path: &str, args: &Value, new_name: &str) -
     let mut names: Vec<String> = Vec::new();
     for (pb, next, _) in &writes {
         std::fs::write(pb, next).map_err(|e| e.to_string())?;
-        let rel = pb.strip_prefix(&root).map(|r| r.to_string_lossy().replace('\\', "/")).unwrap_or_else(|_| pb.to_string_lossy().to_string());
+        let rel = pb
+            .strip_prefix(&root)
+            .map(|r| r.to_string_lossy().replace('\\', "/"))
+            .unwrap_or_else(|_| pb.to_string_lossy().to_string());
         names.push(rel);
         let _ = app.emit("fs-change", vec![pb.to_string_lossy().to_string()]);
     }
@@ -1144,7 +1430,11 @@ pub fn agent_rename(app: &AppHandle, path: &str, args: &Value, new_name: &str) -
         "Переименовано в «{new_name}»: {} правок в {} файлах{}",
         total_edits,
         names.len(),
-        if skipped_secret > 0 { format!(" (пропущено секретных файлов: {skipped_secret})") } else { String::new() },
+        if skipped_secret > 0 {
+            format!(" (пропущено секретных файлов: {skipped_secret})")
+        } else {
+            String::new()
+        },
     ))
 }
 
@@ -1157,7 +1447,9 @@ mod agent_lsp_tests {
         let content = "ab\ncd\nef\n";
         assert_eq!(offset_of(content, 1, 1).unwrap(), 4);
         assert_eq!(offset_of(content, 2, 2).unwrap(), 8);
-        let edits = vec![json!({ "range": { "start": { "line": 1, "character": 0 }, "end": { "line": 1, "character": 1 } }, "newText": "X" })];
+        let edits = vec![
+            json!({ "range": { "start": { "line": 1, "character": 0 }, "end": { "line": 1, "character": 1 } }, "newText": "X" }),
+        ];
         assert_eq!(apply_text_edits(content, &edits).unwrap(), "ab\nXd\nef\n");
     }
 
@@ -1177,8 +1469,14 @@ mod tests {
 
     #[test]
     fn maps_extensions_to_servers() {
-        assert_eq!(spec_for_path("src/App.tsx").map(|(s, l)| (s.id, l)), Some(("typescript", "typescriptreact")));
-        assert_eq!(spec_for_path("C:\\x\\main.RS").map(|(s, l)| (s.id, l)), Some(("rust", "rust")));
+        assert_eq!(
+            spec_for_path("src/App.tsx").map(|(s, l)| (s.id, l)),
+            Some(("typescript", "typescriptreact"))
+        );
+        assert_eq!(
+            spec_for_path("C:\\x\\main.RS").map(|(s, l)| (s.id, l)),
+            Some(("rust", "rust"))
+        );
         assert!(spec_for_path("README.md").is_none());
         assert!(spec_for_path("Makefile").is_none());
     }
@@ -1186,7 +1484,10 @@ mod tests {
     #[test]
     fn uri_keys_match_across_encodings() {
         if cfg!(windows) {
-            assert_eq!(key_of_uri("file:///D:/Projects/a.ts"), key_of_uri("file:///d%3A/Projects/a.ts"));
+            assert_eq!(
+                key_of_uri("file:///D:/Projects/a.ts"),
+                key_of_uri("file:///d%3A/Projects/a.ts")
+            );
             assert_eq!(key_of_uri("file:///D:/Projects/a.ts"), "d:/projects/a.ts");
         } else {
             assert_eq!(key_of_uri("file:///tmp/a%20b.ts"), "/tmp/a b.ts");
@@ -1196,7 +1497,11 @@ mod tests {
     #[test]
     fn frames_round_trip() {
         let body = br#"{"jsonrpc":"2.0","method":"x","params":{"n":1}}"#;
-        let mut data = format!("Content-Length: {}\r\nContent-Type: application/vscode-jsonrpc\r\n\r\n", body.len()).into_bytes();
+        let mut data = format!(
+            "Content-Length: {}\r\nContent-Type: application/vscode-jsonrpc\r\n\r\n",
+            body.len()
+        )
+        .into_bytes();
         data.extend_from_slice(body);
         let mut r = std::io::Cursor::new(data);
         let v = read_message(&mut r).unwrap();
@@ -1206,10 +1511,18 @@ mod tests {
 
     #[test]
     fn diagnostics_are_formatted() {
-        let d = vec![json!({ "range": { "start": { "line": 2, "character": 4 } }, "severity": 1, "message": "Type 'string' is not assignable\nto 'number'", "source": "ts", "code": 2322 })];
+        let d = vec![
+            json!({ "range": { "start": { "line": 2, "character": 4 } }, "severity": 1, "message": "Type 'string' is not assignable\nto 'number'", "source": "ts", "code": 2322 }),
+        ];
         let mut out = Vec::new();
         format_diags("src/a.ts", &d, &mut out, true);
-        assert_eq!(out, vec!["src/a.ts:3:5 error: Type 'string' is not assignable to 'number' [ts 2322]".to_string()]);
+        assert_eq!(
+            out,
+            vec![
+                "src/a.ts:3:5 error: Type 'string' is not assignable to 'number' [ts 2322]"
+                    .to_string()
+            ]
+        );
     }
 
     #[test]

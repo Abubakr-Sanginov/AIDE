@@ -27,7 +27,10 @@ fn builtin_url(provider_id: &str) -> Option<&'static str> {
 
 pub(crate) fn origin_of(base_url: &str) -> Result<String, String> {
     let url = url::Url::parse(base_url).map_err(|_| "Некорректный адрес провайдера".to_string())?;
-    if !matches!(url.scheme(), "http" | "https") || !url.username().is_empty() || url.password().is_some() {
+    if !matches!(url.scheme(), "http" | "https")
+        || !url.username().is_empty()
+        || url.password().is_some()
+    {
         return Err("Некорректный адрес провайдера".into());
     }
     Ok(url.origin().ascii_serialization())

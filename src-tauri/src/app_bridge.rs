@@ -27,7 +27,10 @@ pub struct AppBridge(Mutex<HashMap<String, oneshot::Sender<Reply>>>);
 static NEXT_ID: AtomicU64 = AtomicU64::new(1);
 
 pub fn is_bridge_tool(name: &str) -> bool {
-    matches!(name, "app_state" | "app_navigate" | "design_control" | "sessions")
+    matches!(
+        name,
+        "app_state" | "app_navigate" | "design_control" | "sessions"
+    )
 }
 
 /// Действия, которые пишут на диск или необратимы. Остальное (смена панели, правка макета)
@@ -38,7 +41,10 @@ pub fn needs_confirmation(name: &str, args: &Value) -> bool {
         "design_control" => action == Some("save_to_project"),
         // Подсессия работает сама и тратит запросы; чтение чужих проектов отправляет их переписку модели.
         "sessions" => {
-            action == Some("start_sub") || args.get("all_projects").is_some_and(|v| v.as_bool() == Some(true) || v.as_str() == Some("true"))
+            action == Some("start_sub")
+                || args
+                    .get("all_projects")
+                    .is_some_and(|v| v.as_bool() == Some(true) || v.as_str() == Some("true"))
         }
         _ => false,
     }
@@ -48,9 +54,16 @@ pub fn needs_confirmation(name: &str, args: &Value) -> bool {
 pub async fn call(app: &AppHandle, name: &str, args: &Value) -> Result<String, String> {
     let id = format!("ab{}", NEXT_ID.fetch_add(1, Ordering::Relaxed));
     let (tx, rx) = oneshot::channel::<Reply>();
-    app.state::<AppBridge>().0.lock().unwrap().insert(id.clone(), tx);
+    app.state::<AppBridge>()
+        .0
+        .lock()
+        .unwrap()
+        .insert(id.clone(), tx);
     if app
-        .emit("app-bridge", json!({ "id": id, "tool": name, "args": args }))
+        .emit(
+            "app-bridge",
+            json!({ "id": id, "tool": name, "args": args }),
+        )
         .is_err()
     {
         app.state::<AppBridge>().0.lock().unwrap().remove(&id);
@@ -68,7 +81,12 @@ pub async fn call(app: &AppHandle, name: &str, args: &Value) -> Result<String, S
 
 /// Ответ фронтенда на вызов моста.
 #[tauri::command]
-pub fn app_bridge_reply(bridge: State<AppBridge>, id: String, ok: bool, text: String) -> Result<(), String> {
+pub fn app_bridge_reply(
+    bridge: State<AppBridge>,
+    id: String,
+    ok: bool,
+    text: String,
+) -> Result<(), String> {
     if let Some(tx) = bridge.0.lock().unwrap().remove(&id) {
         let _ = tx.send(if ok { Ok(text) } else { Err(text) });
     }
@@ -100,10 +118,22 @@ mod tests {
 
     #[test]
     fn only_disk_writing_design_actions_need_confirmation() {
-        assert!(needs_confirmation("design_control", &json!({ "action": "save_to_project" })));
-        assert!(!needs_confirmation("design_control", &json!({ "action": "set_html" })));
-        assert!(!needs_confirmation("design_control", &json!({ "action": "undo" })));
-        assert!(!needs_confirmation("app_navigate", &json!({ "mode": "design" })));
+        assert!(needs_confirmation(
+            "design_control",
+            &json!({ "action": "save_to_project" })
+        ));
+        assert!(!needs_confirmation(
+            "design_control",
+            &json!({ "action": "set_html" })
+        ));
+        assert!(!needs_confirmation(
+            "design_control",
+            &json!({ "action": "undo" })
+        ));
+        assert!(!needs_confirmation(
+            "app_navigate",
+            &json!({ "mode": "design" })
+        ));
         assert!(!needs_confirmation("design_control", &json!({})));
     }
 }

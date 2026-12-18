@@ -38,7 +38,9 @@ pub fn bearer(req: reqwest::RequestBuilder, key: &str) -> reqwest::RequestBuilde
 
 /// Если локальный сервер не отвечает — говорим об этом прямо и подсказываем, что включить.
 pub fn explain(provider_id: &str, base_url: &str, err: String) -> String {
-    if is_local_provider(provider_id) && (err.starts_with("Запрос не удался") || err.starts_with("Запрос к")) {
+    if is_local_provider(provider_id)
+        && (err.starts_with("Запрос не удался") || err.starts_with("Запрос к"))
+    {
         let hint = match provider_id {
             "ollama" => "Запустите Ollama (приложение или команда `ollama serve`).",
             "lmstudio" => "В LM Studio откройте вкладку Developer и нажмите Start Server.",
@@ -87,7 +89,12 @@ pub struct LocalServer {
 /// Адрес сервера → его «корень» (без /v1), только если это этот же компьютер.
 fn loopback_origin(base_url: &str) -> Result<String, String> {
     let u = url::Url::parse(base_url.trim()).map_err(|_| "некорректный адрес".to_string())?;
-    if u.scheme() != "http" || !u.username().is_empty() || u.password().is_some() || u.query().is_some() || u.fragment().is_some() {
+    if u.scheme() != "http"
+        || !u.username().is_empty()
+        || u.password().is_some()
+        || u.query().is_some()
+        || u.fragment().is_some()
+    {
         return Err("нужен простой адрес http://localhost:порт".into());
     }
     let local = match u.host() {
@@ -103,7 +110,12 @@ fn loopback_origin(base_url: &str) -> Result<String, String> {
 }
 
 async fn get_json(client: &Client, url: &str) -> Result<Value, String> {
-    let resp = client.get(url).timeout(PROBE_TIMEOUT).send().await.map_err(|e| e.to_string())?;
+    let resp = client
+        .get(url)
+        .timeout(PROBE_TIMEOUT)
+        .send()
+        .await
+        .map_err(|e| e.to_string())?;
     if !resp.status().is_success() {
         return Err(format!("HTTP {}", resp.status()));
     }
@@ -117,11 +129,16 @@ fn parse_ollama_tags(v: &Value, loaded: &HashSet<String>) -> Vec<LocalModel> {
         .map(|a| {
             a.iter()
                 .filter_map(|m| {
-                    let id = m["name"].as_str().or_else(|| m["model"].as_str())?.to_string();
+                    let id = m["name"]
+                        .as_str()
+                        .or_else(|| m["model"].as_str())?
+                        .to_string();
                     Some(LocalModel {
                         size_bytes: m["size"].as_u64(),
                         params: m["details"]["parameter_size"].as_str().map(String::from),
-                        quant: m["details"]["quantization_level"].as_str().map(String::from),
+                        quant: m["details"]["quantization_level"]
+                            .as_str()
+                            .map(String::from),
                         tools: None,
                         context: None,
                         context_running: false,
@@ -139,19 +156,35 @@ fn parse_ollama_tags(v: &Value, loaded: &HashSet<String>) -> Vec<LocalModel> {
 fn parse_ollama_ps(v: &Value) -> std::collections::HashMap<String, Option<u64>> {
     v["models"]
         .as_array()
-        .map(|a| a.iter().filter_map(|m| Some((m["name"].as_str()?.to_string(), m["context_length"].as_u64()))).collect())
+        .map(|a| {
+            a.iter()
+                .filter_map(|m| {
+                    Some((
+                        m["name"].as_str()?.to_string(),
+                        m["context_length"].as_u64(),
+                    ))
+                })
+                .collect()
+        })
         .unwrap_or_default()
 }
 
 /// Из ответа /api/show: (умеет инструменты, это модель для текста, длина контекста).
 fn parse_ollama_show(v: &Value) -> (Option<bool>, bool, Option<u64>) {
-    let caps: Option<Vec<&str>> = v["capabilities"].as_array().map(|a| a.iter().filter_map(Value::as_str).collect());
+    let caps: Option<Vec<&str>> = v["capabilities"]
+        .as_array()
+        .map(|a| a.iter().filter_map(Value::as_str).collect());
     let tools = caps.as_ref().map(|c| c.contains(&"tools"));
     // Модели только для эмбеддингов агенту не нужны.
-    let text = caps.as_ref().map(|c| c.contains(&"completion") || !c.contains(&"embedding")).unwrap_or(true);
-    let ctx = v["model_info"]
-        .as_object()
-        .and_then(|o| o.iter().find(|(k, _)| k.ends_with(".context_length")).and_then(|(_, n)| n.as_u64()));
+    let text = caps
+        .as_ref()
+        .map(|c| c.contains(&"completion") || !c.contains(&"embedding"))
+        .unwrap_or(true);
+    let ctx = v["model_info"].as_object().and_then(|o| {
+        o.iter()
+            .find(|(k, _)| k.ends_with(".context_length"))
+            .and_then(|(_, n)| n.as_u64())
+    });
     (tools, text, ctx)
 }
 
@@ -165,14 +198,20 @@ fn parse_lmstudio(v: &Value) -> Vec<LocalModel> {
                 .filter_map(|m| {
                     let id = m["id"].as_str()?.to_string();
                     let loaded = m["state"].as_str() == Some("loaded");
-                    let tools = m["capabilities"].as_array().map(|c| c.iter().any(|x| x.as_str() == Some("tool_use")));
+                    let tools = m["capabilities"]
+                        .as_array()
+                        .map(|c| c.iter().any(|x| x.as_str() == Some("tool_use")));
                     Some(LocalModel {
                         id,
                         size_bytes: None,
                         params: None,
                         quant: m["quantization"].as_str().map(String::from),
                         tools,
-                        context: if loaded { m["loaded_context_length"].as_u64() } else { m["max_context_length"].as_u64() },
+                        context: if loaded {
+                            m["loaded_context_length"].as_u64()
+                        } else {
+                            m["max_context_length"].as_u64()
+                        },
                         context_running: loaded && m["loaded_context_length"].as_u64().is_some(),
                         loaded,
                     })
@@ -184,7 +223,15 @@ fn parse_lmstudio(v: &Value) -> Vec<LocalModel> {
 }
 
 async fn probe_ollama(client: &Client, base_url: &str, origin: &str) -> LocalServer {
-    let mut s = LocalServer { id: "ollama".into(), name: "Ollama".into(), base_url: base_url.into(), running: false, version: None, models: Vec::new(), error: None };
+    let mut s = LocalServer {
+        id: "ollama".into(),
+        name: "Ollama".into(),
+        base_url: base_url.into(),
+        running: false,
+        version: None,
+        models: Vec::new(),
+        error: None,
+    };
     let tags = match get_json(client, &format!("{origin}/api/tags")).await {
         Ok(v) => v,
         Err(e) => {
@@ -195,7 +242,9 @@ async fn probe_ollama(client: &Client, base_url: &str, origin: &str) -> LocalSer
     s.running = true;
     let (version_url, ps_url) = (format!("{origin}/api/version"), format!("{origin}/api/ps"));
     let (version, ps) = tokio::join!(get_json(client, &version_url), get_json(client, &ps_url));
-    s.version = version.ok().and_then(|v| v["version"].as_str().map(String::from));
+    s.version = version
+        .ok()
+        .and_then(|v| v["version"].as_str().map(String::from));
     let running = ps.ok().map(|v| parse_ollama_ps(&v)).unwrap_or_default();
     let loaded: HashSet<String> = running.keys().cloned().collect();
     let mut models = parse_ollama_tags(&tags, &loaded);
@@ -204,7 +253,13 @@ async fn probe_ollama(client: &Client, base_url: &str, origin: &str) -> LocalSer
         let url = format!("{origin}/api/show");
         let body = json!({ "model": m.id });
         async move {
-            let resp = client.post(url).timeout(PROBE_TIMEOUT).json(&body).send().await.ok()?;
+            let resp = client
+                .post(url)
+                .timeout(PROBE_TIMEOUT)
+                .json(&body)
+                .send()
+                .await
+                .ok()?;
             if !resp.status().is_success() {
                 return None;
             }
@@ -230,12 +285,25 @@ async fn probe_ollama(client: &Client, base_url: &str, origin: &str) -> LocalSer
             m.context_running = true;
         }
     }
-    s.models = models.into_iter().enumerate().filter(|(i, _)| !skip.contains(i)).map(|(_, m)| m).collect();
+    s.models = models
+        .into_iter()
+        .enumerate()
+        .filter(|(i, _)| !skip.contains(i))
+        .map(|(_, m)| m)
+        .collect();
     s
 }
 
 async fn probe_lmstudio(client: &Client, base_url: &str, origin: &str) -> LocalServer {
-    let mut s = LocalServer { id: "lmstudio".into(), name: "LM Studio".into(), base_url: base_url.into(), running: false, version: None, models: Vec::new(), error: None };
+    let mut s = LocalServer {
+        id: "lmstudio".into(),
+        name: "LM Studio".into(),
+        base_url: base_url.into(),
+        running: false,
+        version: None,
+        models: Vec::new(),
+        error: None,
+    };
     // /api/v0/models отдаёт возможности и длину контекста; на старых версиях его нет — тогда хотя бы список из /v1/models.
     match get_json(client, &format!("{origin}/api/v0/models")).await {
         Ok(v) => {
@@ -252,7 +320,16 @@ async fn probe_lmstudio(client: &Client, base_url: &str, origin: &str) -> LocalS
                             .filter_map(|m| m["id"].as_str())
                             .filter(|id| !id.contains("embed"))
                             .take(MAX_MODELS)
-                            .map(|id| LocalModel { id: id.into(), size_bytes: None, params: None, quant: None, tools: None, context: None, context_running: false, loaded: false })
+                            .map(|id| LocalModel {
+                                id: id.into(),
+                                size_bytes: None,
+                                params: None,
+                                quant: None,
+                                tools: None,
+                                context: None,
+                                context_running: false,
+                                loaded: false,
+                            })
                             .collect()
                     })
                     .unwrap_or_default();
@@ -266,14 +343,21 @@ async fn probe_lmstudio(client: &Client, base_url: &str, origin: &str) -> LocalS
 /// Проверяет, запущены ли Ollama и LM Studio на этом компьютере, и перечисляет их модели.
 #[tauri::command]
 pub async fn local_probe(targets: Vec<ProbeTarget>) -> Result<Vec<LocalServer>, String> {
-    let client = Client::builder().connect_timeout(Duration::from_millis(1200)).build().map_err(|e| e.to_string())?;
+    let client = Client::builder()
+        .connect_timeout(Duration::from_millis(1200))
+        .build()
+        .map_err(|e| e.to_string())?;
     let mut jobs = Vec::new();
     for t in targets.iter().take(4) {
         if t.id != "ollama" && t.id != "lmstudio" {
             return Err("неизвестный локальный сервер".into());
         }
         let origin = loopback_origin(&t.base_url)?;
-        jobs.push((t.id.clone(), t.base_url.trim().trim_end_matches('/').to_string(), origin));
+        jobs.push((
+            t.id.clone(),
+            t.base_url.trim().trim_end_matches('/').to_string(),
+            origin,
+        ));
     }
     let results = join_all(jobs.iter().map(|(id, base, origin)| {
         let client = &client;
@@ -305,7 +389,10 @@ fn valid_model_name(name: &str) -> bool {
     let ok_char = |c: char| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | ':' | '/' | '-');
     !name.is_empty()
         && name.len() <= 120
-        && name.chars().next().is_some_and(|c| c.is_ascii_alphanumeric())
+        && name
+            .chars()
+            .next()
+            .is_some_and(|c| c.is_ascii_alphanumeric())
         && name.chars().all(ok_char)
         && !name.contains("..")
         && !name.contains("//")
@@ -317,7 +404,12 @@ fn variant_name(base: &str, num_ctx: u32) -> String {
 
 fn is_aide_variant(name: &str) -> bool {
     match name.rsplit_once(VARIANT_MARK) {
-        Some((base, k)) => !base.is_empty() && k.len() > 1 && k.ends_with('k') && k[..k.len() - 1].chars().all(|c| c.is_ascii_digit()),
+        Some((base, k)) => {
+            !base.is_empty()
+                && k.len() > 1
+                && k.ends_with('k')
+                && k[..k.len() - 1].chars().all(|c| c.is_ascii_digit())
+        }
         None => false,
     }
 }
@@ -326,7 +418,9 @@ fn is_aide_variant(name: &str) -> bool {
 fn parse_create_response(text: &str) -> Result<(), String> {
     let mut ok = false;
     for line in text.lines().map(str::trim).filter(|l| !l.is_empty()) {
-        let Ok(v) = serde_json::from_str::<Value>(line) else { continue };
+        let Ok(v) = serde_json::from_str::<Value>(line) else {
+            continue;
+        };
         if let Some(e) = v["error"].as_str() {
             return Err(e.to_string());
         }
@@ -342,12 +436,19 @@ fn parse_create_response(text: &str) -> Result<(), String> {
 }
 
 fn error_text(body: &str, status: reqwest::StatusCode) -> String {
-    serde_json::from_str::<Value>(body).ok().and_then(|v| v["error"].as_str().map(String::from)).unwrap_or_else(|| format!("HTTP {status}"))
+    serde_json::from_str::<Value>(body)
+        .ok()
+        .and_then(|v| v["error"].as_str().map(String::from))
+        .unwrap_or_else(|| format!("HTTP {status}"))
 }
 
 /// Создаёт в Ollama версию модели с большим контекстом (по умолчанию 16K) и возвращает её имя.
 #[tauri::command]
-pub async fn local_ollama_variant(base_url: String, model: String, num_ctx: Option<u32>) -> Result<String, String> {
+pub async fn local_ollama_variant(
+    base_url: String,
+    model: String,
+    num_ctx: Option<u32>,
+) -> Result<String, String> {
     let origin = loopback_origin(&base_url)?;
     if !valid_model_name(&model) {
         return Err("недопустимое имя модели".into());
@@ -357,9 +458,14 @@ pub async fn local_ollama_variant(base_url: String, model: String, num_ctx: Opti
     }
     let ctx = num_ctx.unwrap_or(DEFAULT_VARIANT_CTX);
     if !(MIN_VARIANT_CTX..=MAX_VARIANT_CTX).contains(&ctx) || ctx % 1024 != 0 {
-        return Err(format!("контекст должен быть от {MIN_VARIANT_CTX} до {MAX_VARIANT_CTX} токенов, кратно 1024"));
+        return Err(format!(
+            "контекст должен быть от {MIN_VARIANT_CTX} до {MAX_VARIANT_CTX} токенов, кратно 1024"
+        ));
     }
-    let client = Client::builder().connect_timeout(Duration::from_millis(1500)).build().map_err(|e| e.to_string())?;
+    let client = Client::builder()
+        .connect_timeout(Duration::from_millis(1500))
+        .build()
+        .map_err(|e| e.to_string())?;
     // Больше, чем умеет сама модель, поставить нельзя: Ollama это не отвергнет, но модель начнёт путаться.
     let show = client
         .post(format!("{origin}/api/show"))
@@ -374,7 +480,9 @@ pub async fn local_ollama_variant(base_url: String, model: String, num_ctx: Opti
     let info: Value = show.json().await.map_err(|e| e.to_string())?;
     if let (_, _, Some(max)) = parse_ollama_show(&info) {
         if ctx as u64 > max {
-            return Err(format!("Модель поддерживает контекст не больше {max} токенов"));
+            return Err(format!(
+                "Модель поддерживает контекст не больше {max} токенов"
+            ));
         }
     }
     let name = variant_name(&model, ctx);
@@ -388,7 +496,10 @@ pub async fn local_ollama_variant(base_url: String, model: String, num_ctx: Opti
     let status = resp.status();
     let body = resp.text().await.unwrap_or_default();
     if !status.is_success() {
-        return Err(format!("Ollama не создал версию: {}", error_text(&body, status)));
+        return Err(format!(
+            "Ollama не создал версию: {}",
+            error_text(&body, status)
+        ));
     }
     parse_create_response(&body)?;
     Ok(name)
@@ -401,7 +512,10 @@ pub async fn local_ollama_delete_variant(base_url: String, model: String) -> Res
     if !valid_model_name(&model) || !is_aide_variant(&model) {
         return Err("Можно удалять только версии, созданные AIDE (имя вида …-aide-16k)".into());
     }
-    let client = Client::builder().connect_timeout(Duration::from_millis(1500)).build().map_err(|e| e.to_string())?;
+    let client = Client::builder()
+        .connect_timeout(Duration::from_millis(1500))
+        .build()
+        .map_err(|e| e.to_string())?;
     let resp = client
         .delete(format!("{origin}/api/delete"))
         .timeout(Duration::from_secs(30))
@@ -414,7 +528,10 @@ pub async fn local_ollama_delete_variant(base_url: String, model: String) -> Res
         return Ok(());
     }
     let body = resp.text().await.unwrap_or_default();
-    Err(format!("Ollama не удалил версию: {}", error_text(&body, status)))
+    Err(format!(
+        "Ollama не удалил версию: {}",
+        error_text(&body, status)
+    ))
 }
 
 #[cfg(test)]
@@ -428,7 +545,15 @@ mod tests {
         for ok in ["gemma4:12b-aide-16k", "x-aide-128k"] {
             assert!(is_aide_variant(ok), "{ok}");
         }
-        for bad in ["gemma4:12b", "-aide-16k", "x-aide-k", "x-aide-16", "x-aide-1a6k", "qwen-aide-16k-extra", ""] {
+        for bad in [
+            "gemma4:12b",
+            "-aide-16k",
+            "x-aide-k",
+            "x-aide-16",
+            "x-aide-1a6k",
+            "qwen-aide-16k-extra",
+            "",
+        ] {
             assert!(!is_aide_variant(bad), "{bad}");
         }
     }
@@ -438,7 +563,18 @@ mod tests {
         for ok in ["gemma4:12b", "library/llama3.2:3b", "qwen2.5-coder_7b"] {
             assert!(valid_model_name(ok), "{ok}");
         }
-        for bad in ["", "-x", ":x", "a b", "a/../b", "a//b", "a;rm", "a\"b", "é", &"a".repeat(121)] {
+        for bad in [
+            "",
+            "-x",
+            ":x",
+            "a b",
+            "a/../b",
+            "a//b",
+            "a;rm",
+            "a\"b",
+            "é",
+            &"a".repeat(121),
+        ] {
             assert!(!valid_model_name(bad), "{bad}");
         }
     }
@@ -446,8 +582,14 @@ mod tests {
     #[test]
     fn create_response_is_parsed() {
         assert!(parse_create_response("{\"status\":\"success\"}").is_ok());
-        assert!(parse_create_response("{\"status\":\"using existing layer\"}\n{\"status\":\"success\"}\n").is_ok());
-        assert_eq!(parse_create_response("{\"error\":\"model not found\"}").unwrap_err(), "model not found");
+        assert!(parse_create_response(
+            "{\"status\":\"using existing layer\"}\n{\"status\":\"success\"}\n"
+        )
+        .is_ok());
+        assert_eq!(
+            parse_create_response("{\"error\":\"model not found\"}").unwrap_err(),
+            "model not found"
+        );
         assert!(parse_create_response("{\"status\":\"creating\"}").is_err());
         assert!(parse_create_response("").is_err());
     }
@@ -455,26 +597,61 @@ mod tests {
     #[tokio::test]
     async fn variant_commands_refuse_bad_requests_without_network() {
         let url = "http://127.0.0.1:1/v1".to_string();
-        let e = local_ollama_variant("http://example.com/v1".into(), "m".into(), None).await.unwrap_err();
+        let e = local_ollama_variant("http://example.com/v1".into(), "m".into(), None)
+            .await
+            .unwrap_err();
         assert!(!e.is_empty());
-        assert!(local_ollama_variant(url.clone(), "m;x".into(), None).await.is_err());
-        assert!(local_ollama_variant(url.clone(), "m-aide-16k".into(), None).await.unwrap_err().contains("AIDE"));
-        assert!(local_ollama_variant(url.clone(), "m".into(), Some(100)).await.unwrap_err().contains("контекст"));
-        assert!(local_ollama_variant(url.clone(), "m".into(), Some(10_000)).await.is_err());
-        assert!(local_ollama_delete_variant(url.clone(), "gemma4:12b".into()).await.unwrap_err().contains("AIDE"));
-        assert!(local_ollama_delete_variant("http://example.com".into(), "m-aide-16k".into()).await.is_err());
+        assert!(local_ollama_variant(url.clone(), "m;x".into(), None)
+            .await
+            .is_err());
+        assert!(local_ollama_variant(url.clone(), "m-aide-16k".into(), None)
+            .await
+            .unwrap_err()
+            .contains("AIDE"));
+        assert!(local_ollama_variant(url.clone(), "m".into(), Some(100))
+            .await
+            .unwrap_err()
+            .contains("контекст"));
+        assert!(local_ollama_variant(url.clone(), "m".into(), Some(10_000))
+            .await
+            .is_err());
+        assert!(
+            local_ollama_delete_variant(url.clone(), "gemma4:12b".into())
+                .await
+                .unwrap_err()
+                .contains("AIDE")
+        );
+        assert!(
+            local_ollama_delete_variant("http://example.com".into(), "m-aide-16k".into())
+                .await
+                .is_err()
+        );
     }
 
     #[test]
     fn local_provider_ids() {
-        assert!(is_local_provider("ollama") && is_local_provider("lmstudio") && is_local_provider("local-llama-cpp"));
-        assert!(!is_local_provider("openai") && !is_local_provider("localhost") && !is_local_provider("my-local"));
+        assert!(
+            is_local_provider("ollama")
+                && is_local_provider("lmstudio")
+                && is_local_provider("local-llama-cpp")
+        );
+        assert!(
+            !is_local_provider("openai")
+                && !is_local_provider("localhost")
+                && !is_local_provider("my-local")
+        );
     }
 
     #[test]
     fn probe_only_reaches_this_computer() {
-        assert_eq!(loopback_origin("http://127.0.0.1:11434/v1").unwrap(), "http://127.0.0.1:11434");
-        assert_eq!(loopback_origin("http://localhost:1234/v1/").unwrap(), "http://localhost:1234");
+        assert_eq!(
+            loopback_origin("http://127.0.0.1:11434/v1").unwrap(),
+            "http://127.0.0.1:11434"
+        );
+        assert_eq!(
+            loopback_origin("http://localhost:1234/v1/").unwrap(),
+            "http://localhost:1234"
+        );
         assert!(loopback_origin("http://[::1]:1234/v1").is_ok());
         for bad in [
             "http://192.168.1.5:11434/v1",
@@ -492,13 +669,31 @@ mod tests {
 
     #[test]
     fn explains_unreachable_local_server_but_not_remote_errors() {
-        let e = explain("ollama", "http://127.0.0.1:11434/v1", "Запрос не удался: error sending request".into());
+        let e = explain(
+            "ollama",
+            "http://127.0.0.1:11434/v1",
+            "Запрос не удался: error sending request".into(),
+        );
         assert!(e.starts_with("Локальный сервер не отвечает") && e.contains("Ollama"));
-        let lm = explain("lmstudio", "http://127.0.0.1:1234/v1", "Запрос к http://x не удался: boom".into());
+        let lm = explain(
+            "lmstudio",
+            "http://127.0.0.1:1234/v1",
+            "Запрос к http://x не удался: boom".into(),
+        );
         assert!(lm.contains("Start Server"));
         // Не «не удался» (например, 404 «модель не найдена») и не локальный провайдер — без изменений.
-        assert_eq!(explain("ollama", "u", "Провайдер ошибка 404: model not found".into()), "Провайдер ошибка 404: model not found");
-        assert_eq!(explain("openai", "u", "Запрос не удался: x".into()), "Запрос не удался: x");
+        assert_eq!(
+            explain(
+                "ollama",
+                "u",
+                "Провайдер ошибка 404: model not found".into()
+            ),
+            "Провайдер ошибка 404: model not found"
+        );
+        assert_eq!(
+            explain("openai", "u", "Запрос не удался: x".into()),
+            "Запрос не удался: x"
+        );
     }
 
     #[test]
@@ -539,8 +734,14 @@ mod tests {
         ]});
         let m = parse_lmstudio(&v);
         assert_eq!(m.len(), 2);
-        assert_eq!((m[0].loaded, m[0].context, m[0].tools, m[0].context_running), (true, Some(4096), Some(true), true));
-        assert_eq!((m[1].loaded, m[1].context, m[1].tools, m[1].context_running), (false, Some(131072), None, false));
+        assert_eq!(
+            (m[0].loaded, m[0].context, m[0].tools, m[0].context_running),
+            (true, Some(4096), Some(true), true)
+        );
+        assert_eq!(
+            (m[1].loaded, m[1].context, m[1].tools, m[1].context_running),
+            (false, Some(131072), None, false)
+        );
     }
 
     #[test]

@@ -36,7 +36,11 @@ fn path() -> Option<PathBuf> {
 
 fn cut(s: &str, n: usize) -> String {
     let t: String = s.chars().take(n).collect();
-    if s.chars().count() > n { format!("{t}…") } else { t }
+    if s.chars().count() > n {
+        format!("{t}…")
+    } else {
+        t
+    }
 }
 
 /// Ссылка без параметров и фрагмента: в них бывают токены.
@@ -46,7 +50,11 @@ fn strip_query(target: &str) -> String {
 
 /// Короткое описание действия для журнала. Введённый текст не записывается, только его длина.
 pub fn summarize(tool: &str, args: &Value) -> String {
-    let num = |k: &str| args.get(k).and_then(Value::as_f64).map(|v| v.round() as i64);
+    let num = |k: &str| {
+        args.get(k)
+            .and_then(Value::as_f64)
+            .map(|v| v.round() as i64)
+    };
     let text = |k: &str| args.get(k).and_then(Value::as_str).unwrap_or("");
     let at = |xk: &str, yk: &str| match (num(xk), num(yk)) {
         (Some(x), Some(y)) => format!("({x}, {y})"),
@@ -54,7 +62,10 @@ pub fn summarize(tool: &str, args: &Value) -> String {
     };
     match tool {
         "computer_screenshot" => "снимок экрана".into(),
-        "computer_wait" => format!("пауза {} с", args.get("seconds").and_then(Value::as_f64).unwrap_or(1.0)),
+        "computer_wait" => format!(
+            "пауза {} с",
+            args.get("seconds").and_then(Value::as_f64).unwrap_or(1.0)
+        ),
         "computer_windows" => "список окон".into(),
         "computer_focus_window" => format!("окно «{}» вперёд", cut(text("title"), 60)),
         "computer_move" => format!("курсор в {}", at("x", "y")),
@@ -64,7 +75,12 @@ pub fn summarize(tool: &str, args: &Value) -> String {
             format!("клик {button} ×{count} в {}", at("x", "y"))
         }
         "computer_drag" => format!("перетаскивание {} → {}", at("x", "y"), at("to_x", "to_y")),
-        "computer_scroll" => format!("прокрутка в {} (dx={}, dy={})", at("x", "y"), num("dx").unwrap_or(0), num("dy").unwrap_or(0)),
+        "computer_scroll" => format!(
+            "прокрутка в {} (dx={}, dy={})",
+            at("x", "y"),
+            num("dx").unwrap_or(0),
+            num("dy").unwrap_or(0)
+        ),
         "computer_type" => format!("ввод текста, {} симв.", text("text").chars().count()),
         "computer_key" => format!("клавиши {}", cut(text("keys"), 40)),
         "computer_open" => {
@@ -78,9 +94,16 @@ pub fn summarize(tool: &str, args: &Value) -> String {
 /* ───────────── хранение ───────────── */
 
 fn load() -> VecDeque<Entry> {
-    let Some(p) = path() else { return VecDeque::new() };
-    let Ok(text) = fs::read_to_string(p) else { return VecDeque::new() };
-    let mut out: VecDeque<Entry> = text.lines().filter_map(|l| serde_json::from_str(l).ok()).collect();
+    let Some(p) = path() else {
+        return VecDeque::new();
+    };
+    let Ok(text) = fs::read_to_string(p) else {
+        return VecDeque::new();
+    };
+    let mut out: VecDeque<Entry> = text
+        .lines()
+        .filter_map(|l| serde_json::from_str(l).ok())
+        .collect();
     while out.len() > MAX_ENTRIES {
         out.pop_front();
     }
@@ -94,13 +117,24 @@ fn with_log<T>(f: impl FnOnce(&mut VecDeque<Entry>) -> T) -> T {
 }
 
 /// Записывает результат действия агента.
-pub fn record(tool: &str, summary: String, result: &Result<(String, Vec<crate::agent_service::AiScreenshot>), String>) {
+pub fn record(
+    tool: &str,
+    summary: String,
+    result: &Result<(String, Vec<crate::agent_service::AiScreenshot>), String>,
+) {
     let entry = Entry {
-        ts: std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0),
+        ts: std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_millis() as i64)
+            .unwrap_or(0),
         tool: tool.to_string(),
         summary,
         ok: result.is_ok(),
-        note: result.as_ref().err().map(|e| cut(e, 160)).unwrap_or_default(),
+        note: result
+            .as_ref()
+            .err()
+            .map(|e| cut(e, 160))
+            .unwrap_or_default(),
     };
     let line = serde_json::to_string(&entry).unwrap_or_default();
     let trim = with_log(|log| {
@@ -109,7 +143,13 @@ pub fn record(tool: &str, summary: String, result: &Result<(String, Vec<crate::a
         while log.len() > MAX_ENTRIES {
             log.pop_front();
         }
-        over.then(|| log.iter().filter_map(|e| serde_json::to_string(e).ok()).collect::<Vec<_>>().join("\n") + "\n")
+        over.then(|| {
+            log.iter()
+                .filter_map(|e| serde_json::to_string(e).ok())
+                .collect::<Vec<_>>()
+                .join("\n")
+                + "\n"
+        })
     });
     let Some(p) = path() else { return };
     if let Some(parent) = p.parent() {
@@ -159,21 +199,56 @@ mod tests {
 
     #[test]
     fn summaries_say_what_and_where() {
-        assert_eq!(summarize("computer_click", &json!({"x": 100.4, "y": 200.6, "button": "right", "count": 2})), "клик right ×2 в (100, 201)");
-        assert_eq!(summarize("computer_click", &json!({"x": 5, "y": 6})), "клик left ×1 в (5, 6)");
-        assert_eq!(summarize("computer_drag", &json!({"x": 1, "y": 2, "to_x": 3, "to_y": 4})), "перетаскивание (1, 2) → (3, 4)");
-        assert_eq!(summarize("computer_key", &json!({"keys": "ctrl+s"})), "клавиши ctrl+s");
-        assert_eq!(summarize("computer_screenshot", &json!({})), "снимок экрана");
-        assert_eq!(summarize("computer_click", &json!({})), "клик left ×1 в (?)");
-        assert!(summarize("computer_focus_window", &json!({"title": "я".repeat(200)})).chars().count() < 80);
+        assert_eq!(
+            summarize(
+                "computer_click",
+                &json!({"x": 100.4, "y": 200.6, "button": "right", "count": 2})
+            ),
+            "клик right ×2 в (100, 201)"
+        );
+        assert_eq!(
+            summarize("computer_click", &json!({"x": 5, "y": 6})),
+            "клик left ×1 в (5, 6)"
+        );
+        assert_eq!(
+            summarize(
+                "computer_drag",
+                &json!({"x": 1, "y": 2, "to_x": 3, "to_y": 4})
+            ),
+            "перетаскивание (1, 2) → (3, 4)"
+        );
+        assert_eq!(
+            summarize("computer_key", &json!({"keys": "ctrl+s"})),
+            "клавиши ctrl+s"
+        );
+        assert_eq!(
+            summarize("computer_screenshot", &json!({})),
+            "снимок экрана"
+        );
+        assert_eq!(
+            summarize("computer_click", &json!({})),
+            "клик left ×1 в (?)"
+        );
+        assert!(
+            summarize("computer_focus_window", &json!({"title": "я".repeat(200)}))
+                .chars()
+                .count()
+                < 80
+        );
     }
 
     #[test]
     fn links_lose_their_query_and_fragment() {
-        let s = summarize("computer_open", &json!({"target": "https://x.example/path?token=SECRET#frag"}));
+        let s = summarize(
+            "computer_open",
+            &json!({"target": "https://x.example/path?token=SECRET#frag"}),
+        );
         assert_eq!(s, "запуск https://x.example/path");
         assert!(!s.contains("SECRET"));
-        assert_eq!(summarize("computer_open", &json!({"app_name": "Telegram"})), "запуск Telegram");
+        assert_eq!(
+            summarize("computer_open", &json!({"app_name": "Telegram"})),
+            "запуск Telegram"
+        );
     }
 
     #[test]

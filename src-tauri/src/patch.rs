@@ -34,9 +34,17 @@ impl FilePatch {
 
 fn parse_range(s: &str) -> Result<(usize, usize), String> {
     let mut it = s.split(',');
-    let start: usize = it.next().ok_or("пустой диапазон")?.trim().parse().map_err(|_| format!("плохой диапазон «{s}»"))?;
+    let start: usize = it
+        .next()
+        .ok_or("пустой диапазон")?
+        .trim()
+        .parse()
+        .map_err(|_| format!("плохой диапазон «{s}»"))?;
     let count: usize = match it.next() {
-        Some(n) => n.trim().parse().map_err(|_| format!("плохой диапазон «{s}»"))?,
+        Some(n) => n
+            .trim()
+            .parse()
+            .map_err(|_| format!("плохой диапазон «{s}»"))?,
         None => 1,
     };
     Ok((start, count))
@@ -49,7 +57,10 @@ fn header_path(raw: &str) -> Option<String> {
     }
     // "a/path" or "b/path"; timestamps after a tab are dropped.
     let first = raw.split('\t').next().unwrap_or(raw).trim();
-    let stripped = first.strip_prefix("a/").or_else(|| first.strip_prefix("b/")).unwrap_or(first);
+    let stripped = first
+        .strip_prefix("a/")
+        .or_else(|| first.strip_prefix("b/"))
+        .unwrap_or(first);
     Some(stripped.replace('\\', "/"))
 }
 
@@ -63,7 +74,11 @@ pub fn parse_patch(diff: &str) -> Result<Vec<FilePatch>, String> {
             if let Some(prev) = cur.take() {
                 patches.push(prev);
             }
-            cur = Some(FilePatch { old_path: None, new_path: None, hunks: Vec::new() });
+            cur = Some(FilePatch {
+                old_path: None,
+                new_path: None,
+                hunks: Vec::new(),
+            });
             let parts: Vec<&str> = rest.split_whitespace().collect();
             if parts.len() >= 2 {
                 if let Some(c) = cur.as_mut() {
@@ -78,7 +93,11 @@ pub fn parse_patch(diff: &str) -> Result<Vec<FilePatch>, String> {
                 if let Some(prev) = cur.take() {
                     patches.push(prev);
                 }
-                cur = Some(FilePatch { old_path: None, new_path: None, hunks: Vec::new() });
+                cur = Some(FilePatch {
+                    old_path: None,
+                    new_path: None,
+                    hunks: Vec::new(),
+                });
             }
             if let Some(c) = cur.as_mut() {
                 c.old_path = header_path(rest);
@@ -86,12 +105,16 @@ pub fn parse_patch(diff: &str) -> Result<Vec<FilePatch>, String> {
             continue;
         }
         if let Some(rest) = line.strip_prefix("+++ ") {
-            let Some(c) = cur.as_mut() else { return Err("+++ без ---".into()) };
+            let Some(c) = cur.as_mut() else {
+                return Err("+++ без ---".into());
+            };
             c.new_path = header_path(rest);
             continue;
         }
         if line.starts_with("@@") {
-            let Some(c) = cur.as_mut() else { return Err("@@ без заголовков файла".into()) };
+            let Some(c) = cur.as_mut() else {
+                return Err("@@ без заголовков файла".into());
+            };
             // @@ -a[,b] +c[,d] @@
             let body = line.trim_start_matches('@').trim();
             let mut old_start = 0usize;
@@ -109,7 +132,10 @@ pub fn parse_patch(diff: &str) -> Result<Vec<FilePatch>, String> {
                     break;
                 }
             }
-            let mut hunk = Hunk { old_start, lines: Vec::new() };
+            let mut hunk = Hunk {
+                old_start,
+                lines: Vec::new(),
+            };
             let mut need_old = old_count;
             let mut need_new = new_count;
             while need_old > 0 || need_new > 0 {
@@ -141,17 +167,27 @@ pub fn parse_patch(diff: &str) -> Result<Vec<FilePatch>, String> {
             c.hunks.push(hunk);
             continue;
         }
-        if line.starts_with("index ") || line.starts_with("new file") || line.starts_with("deleted file") || line.is_empty() {
+        if line.starts_with("index ")
+            || line.starts_with("new file")
+            || line.starts_with("deleted file")
+            || line.is_empty()
+        {
             continue;
         }
         if cur.is_some() {
-            return Err(format!("неожиданная строка патча: «{l}»", l = line.chars().take(80).collect::<String>()));
+            return Err(format!(
+                "неожиданная строка патча: «{l}»",
+                l = line.chars().take(80).collect::<String>()
+            ));
         }
     }
     if let Some(prev) = cur.take() {
         patches.push(prev);
     }
-    let patches: Vec<FilePatch> = patches.into_iter().filter(|p| !p.hunks.is_empty()).collect();
+    let patches: Vec<FilePatch> = patches
+        .into_iter()
+        .filter(|p| !p.hunks.is_empty())
+        .collect();
     if patches.is_empty() {
         return Err("В патче нет ни одного файла с ханками".into());
     }
@@ -161,12 +197,21 @@ pub fn parse_patch(diff: &str) -> Result<Vec<FilePatch>, String> {
 /// Applies one file's hunks to its current content (lines without trailing newline kept as-is).
 pub fn apply_to_content(old: &str, patch: &FilePatch, label: &str) -> Result<String, String> {
     let trailing_nl = old.ends_with('\n');
-    let mut old_lines: Vec<String> = if old.is_empty() { Vec::new() } else { old.lines().map(String::from).collect() };
+    let mut old_lines: Vec<String> = if old.is_empty() {
+        Vec::new()
+    } else {
+        old.lines().map(String::from).collect()
+    };
     let mut out: Vec<String> = Vec::new();
     let mut cursor = 0usize; // next unconsumed old line
     for (hi, hunk) in patch.hunks.iter().enumerate() {
         let expected = hunk.old_start.saturating_sub(1);
-        let want: Vec<&str> = hunk.lines.iter().filter(|(k, _)| *k != '+').map(|(_, t)| t.as_str()).collect();
+        let want: Vec<&str> = hunk
+            .lines
+            .iter()
+            .filter(|(k, _)| *k != '+')
+            .map(|(_, t)| t.as_str())
+            .collect();
         // Find the expected position, allowing a modest drift like `git apply`.
         let lo = expected.saturating_sub(50).max(cursor);
         let hi_bound = (expected + 50).min(old_lines.len().saturating_sub(want.len()).max(lo));
@@ -302,7 +347,11 @@ fn diff_ops(old: &[String], new_: &[String]) -> Vec<Op> {
     let mut dp = vec![vec![0u32; m + 1]; n + 1];
     for i in (0..n).rev() {
         for j in (0..m).rev() {
-            dp[i][j] = if old[i] == new_[j] { dp[i + 1][j + 1] + 1 } else { dp[i + 1][j].max(dp[i][j + 1]) };
+            dp[i][j] = if old[i] == new_[j] {
+                dp[i + 1][j + 1] + 1
+            } else {
+                dp[i + 1][j].max(dp[i][j + 1])
+            };
         }
     }
     let mut ops = Vec::new();
@@ -337,7 +386,11 @@ pub fn unified_diff(old: &str, new_: &str, path: &str) -> String {
     let b: Vec<String> = new_.lines().map(String::from).collect();
     if a.len() > 800 || b.len() > 800 {
         // Too big for LCS: one whole-file hunk.
-        let mut s = format!("--- a/{path}\n+++ b/{path}\n@@ -1,{} +1,{} @@\n", a.len(), b.len());
+        let mut s = format!(
+            "--- a/{path}\n+++ b/{path}\n@@ -1,{} +1,{} @@\n",
+            a.len(),
+            b.len()
+        );
         for l in &a {
             s.push_str(&format!("-{l}\n"));
         }
@@ -359,7 +412,13 @@ pub fn unified_diff(old: &str, new_: &str, path: &str) -> String {
     let mut i = 0usize;
     while i < ops.len() {
         // Find the next change, then expand by CTX on both sides.
-        let Some(change) = ops[i..].iter().position(|op| !matches!(op, Op::Same(_))).map(|p| p + i) else { break };
+        let Some(change) = ops[i..]
+            .iter()
+            .position(|op| !matches!(op, Op::Same(_)))
+            .map(|p| p + i)
+        else {
+            break;
+        };
         let start = change.saturating_sub(CTX);
         let mut end = ops.len();
         let mut j = change;
@@ -378,9 +437,19 @@ pub fn unified_diff(old: &str, new_: &str, path: &str) -> String {
                 j += 1;
             }
         }
-        let old_count = (start..end).filter(|&k| matches!(ops[k], Op::Same(_) | Op::Del(_))).count();
-        let new_count = (start..end).filter(|&k| matches!(ops[k], Op::Same(_) | Op::Add(_))).count();
-        out.push_str(&format!("@@ -{},{} +{},{} @@\n", old_pos[start] + 1, old_count, new_pos[start] + 1, new_count));
+        let old_count = (start..end)
+            .filter(|&k| matches!(ops[k], Op::Same(_) | Op::Del(_)))
+            .count();
+        let new_count = (start..end)
+            .filter(|&k| matches!(ops[k], Op::Same(_) | Op::Add(_)))
+            .count();
+        out.push_str(&format!(
+            "@@ -{},{} +{},{} @@\n",
+            old_pos[start] + 1,
+            old_count,
+            new_pos[start] + 1,
+            new_count
+        ));
         for op in &ops[start..end] {
             match op {
                 Op::Same(l) => out.push_str(&format!(" {l}\n")),
@@ -404,7 +473,8 @@ mod tests {
     #[test]
     fn applies_context_change() {
         let diff = "--- a/src/a.rs\n+++ b/src/a.rs\n@@ -1,3 +1,3 @@\n fn main() {\n-    old();\n+    new();\n }\n";
-        let out = apply_to_content("fn main() {\n    old();\n}\n", &patch_of(diff), "a.rs").unwrap();
+        let out =
+            apply_to_content("fn main() {\n    old();\n}\n", &patch_of(diff), "a.rs").unwrap();
         assert_eq!(out, "fn main() {\n    new();\n}\n");
     }
 

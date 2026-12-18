@@ -20,23 +20,34 @@ const MAX_CONTROLS: usize = 30;
 /// Пускает localhost (проект пользователя) и публичные сайты. Внутренняя сеть, адреса
 /// облачных метаданных и т. п. закрыты (те же правила, что у «Сайт как пример»).
 pub fn validate_url(raw: &str) -> Result<Url, String> {
-    let url = Url::parse(raw.trim())
-        .map_err(|_| "Некорректный адрес. Пример: https://example.com или http://localhost:5173/".to_string())?;
+    let url = Url::parse(raw.trim()).map_err(|_| {
+        "Некорректный адрес. Пример: https://example.com или http://localhost:5173/".to_string()
+    })?;
     if url.scheme() != "http" && url.scheme() != "https" {
         return Err("Разрешены только http и https".into());
     }
     if !url.username().is_empty() || url.password().is_some() {
         return Err("Адрес с логином и паролем не поддерживается".into());
     }
-    let host = url.host_str().unwrap_or("").trim_matches(|c| c == '[' || c == ']').to_lowercase();
+    let host = url
+        .host_str()
+        .unwrap_or("")
+        .trim_matches(|c| c == '[' || c == ']')
+        .to_lowercase();
     if host == "localhost" || host == "127.0.0.1" || host == "::1" {
         return Ok(url); // собственный проект пользователя, любой порт
     }
-    let port = url.port_or_known_default().ok_or("Не удалось определить порт")?;
+    let port = url
+        .port_or_known_default()
+        .ok_or("Не удалось определить порт")?;
     if ![80u16, 443, 8080, 8443].contains(&port) {
         return Err("Для внешних сайтов доступны порты 80, 443, 8080, 8443".into());
     }
-    if host.is_empty() || host.ends_with(".localhost") || host.ends_with(".local") || host.ends_with(".internal") {
+    if host.is_empty()
+        || host.ends_with(".localhost")
+        || host.ends_with(".local")
+        || host.ends_with(".internal")
+    {
         return Err("Локальные и внутренние адреса недоступны".into());
     }
     let addrs: Vec<std::net::SocketAddr> = match url.host() {
@@ -89,7 +100,11 @@ fn uuid_like() -> String {
     format!("{nanos:x}-{}", std::process::id())
 }
 
-fn run_browser(browser: &PathBuf, profile: &PathBuf, url: &str) -> Result<(String, String), String> {
+fn run_browser(
+    browser: &PathBuf,
+    profile: &PathBuf,
+    url: &str,
+) -> Result<(String, String), String> {
     let mut child = Command::new(browser)
         .args([
             "--headless=new",
@@ -152,9 +167,14 @@ fn strip_blocks(html: &str, tags: &[&str]) -> String {
     for tag in tags {
         loop {
             let lower = s.to_ascii_lowercase();
-            let Some(start) = lower.find(&format!("<{tag}")) else { break };
+            let Some(start) = lower.find(&format!("<{tag}")) else {
+                break;
+            };
             let close = format!("</{tag}>");
-            let end = lower[start..].find(&close).map(|p| start + p + close.len()).unwrap_or(s.len());
+            let end = lower[start..]
+                .find(&close)
+                .map(|p| start + p + close.len())
+                .unwrap_or(s.len());
             s.replace_range(start..end, " ");
         }
     }
@@ -172,8 +192,15 @@ fn attr(tag: &str, name: &str) -> Option<String> {
             let rest = &tag[at + needle.len()..];
             let mut chars = rest.chars();
             return match chars.next() {
-                Some(q) if q == '"' || q == '\'' => Some(rest[1..].split(q).next().unwrap_or("").to_string()),
-                Some(_) => Some(rest.split(|c: char| c.is_whitespace() || c == '>').next().unwrap_or("").to_string()),
+                Some(q) if q == '"' || q == '\'' => {
+                    Some(rest[1..].split(q).next().unwrap_or("").to_string())
+                }
+                Some(_) => Some(
+                    rest.split(|c: char| c.is_whitespace() || c == '>')
+                        .next()
+                        .unwrap_or("")
+                        .to_string(),
+                ),
                 None => None,
             };
         }
@@ -205,7 +232,10 @@ fn text_of(html: &str) -> String {
             _ => {}
         }
     }
-    decode(&out).split_whitespace().collect::<Vec<_>>().join(" ")
+    decode(&out)
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 fn clip(s: &str, n: usize) -> String {
@@ -225,14 +255,22 @@ fn elements<'a>(html: &'a str, tag: &str) -> Vec<(&'a str, &'a str)> {
     let mut from = 0;
     while let Some(pos) = lower[from..].find(&open) {
         let start = from + pos;
-        let after = lower.as_bytes().get(start + open.len()).copied().unwrap_or(b'>');
+        let after = lower
+            .as_bytes()
+            .get(start + open.len())
+            .copied()
+            .unwrap_or(b'>');
         if !(after == b'>' || after == b' ' || after == b'\n' || after == b'\t' || after == b'/') {
             from = start + open.len();
             continue;
         }
-        let Some(gt) = lower[start..].find('>') else { break };
+        let Some(gt) = lower[start..].find('>') else {
+            break;
+        };
         let head_end = start + gt + 1;
-        let Some(end_rel) = lower[head_end..].find(&close) else { break };
+        let Some(end_rel) = lower[head_end..].find(&close) else {
+            break;
+        };
         res.push((&html[start..head_end], &html[head_end..head_end + end_rel]));
         from = head_end + end_rel + close.len();
     }
@@ -240,23 +278,38 @@ fn elements<'a>(html: &'a str, tag: &str) -> Vec<(&'a str, &'a str)> {
 }
 
 fn summarize(base: &Url, dom: &str, log: &str) -> String {
-    let title = elements(dom, "title").first().map(|(_, t)| text_of(t)).unwrap_or_default();
+    let title = elements(dom, "title")
+        .first()
+        .map(|(_, t)| text_of(t))
+        .unwrap_or_default();
     let body_start = dom.to_ascii_lowercase().find("<body").unwrap_or(0);
-    let body = strip_blocks(&dom[body_start..], &["script", "style", "svg", "noscript", "template"]);
+    let body = strip_blocks(
+        &dom[body_start..],
+        &["script", "style", "svg", "noscript", "template"],
+    );
 
-    let mut report = format!("URL: {base}\nЗаголовок: {}\n", if title.is_empty() { "(нет)" } else { &title });
+    let mut report = format!(
+        "URL: {base}\nЗаголовок: {}\n",
+        if title.is_empty() { "(нет)" } else { &title }
+    );
 
     // Ссылки
     let mut links: Vec<String> = Vec::new();
     for (open, inner) in elements(&body, "a") {
-        let Some(href) = attr(open, "href") else { continue };
+        let Some(href) = attr(open, "href") else {
+            continue;
+        };
         let href = decode(href.trim());
         if href.is_empty() || href.starts_with("javascript:") {
             continue;
         }
         let Ok(abs) = base.join(&href) else { continue };
         let label = clip(&text_of(inner), 60);
-        let label = if label.is_empty() { attr(open, "aria-label").unwrap_or_else(|| "(без текста)".into()) } else { label };
+        let label = if label.is_empty() {
+            attr(open, "aria-label").unwrap_or_else(|| "(без текста)".into())
+        } else {
+            label
+        };
         let line = format!("- «{label}» → {abs}");
         if !links.contains(&line) {
             links.push(line);
@@ -270,22 +323,38 @@ fn summarize(base: &Url, dom: &str, log: &str) -> String {
     let mut controls: Vec<String> = Vec::new();
     for (open, inner) in elements(&body, "button") {
         let label = clip(&text_of(inner), 50);
-        let label = if label.is_empty() { attr(open, "aria-label").unwrap_or_else(|| "(без текста)".into()) } else { label };
+        let label = if label.is_empty() {
+            attr(open, "aria-label").unwrap_or_else(|| "(без текста)".into())
+        } else {
+            label
+        };
         let disabled = open.to_ascii_lowercase().contains("disabled");
-        controls.push(format!("- кнопка «{label}»{}", if disabled { " (отключена)" } else { "" }));
+        controls.push(format!(
+            "- кнопка «{label}»{}",
+            if disabled {
+                " (отключена)"
+            } else {
+                ""
+            }
+        ));
     }
     let lower = body.to_ascii_lowercase();
     let mut from = 0;
     while let Some(pos) = lower[from..].find("<input") {
         let start = from + pos;
-        let Some(gt) = lower[start..].find('>') else { break };
+        let Some(gt) = lower[start..].find('>') else {
+            break;
+        };
         let tag = &body[start..start + gt + 1];
         from = start + gt + 1;
         let ty = attr(tag, "type").unwrap_or_else(|| "text".into());
         if ty == "hidden" {
             continue;
         }
-        let hint = attr(tag, "placeholder").or_else(|| attr(tag, "aria-label")).or_else(|| attr(tag, "name")).unwrap_or_default();
+        let hint = attr(tag, "placeholder")
+            .or_else(|| attr(tag, "aria-label"))
+            .or_else(|| attr(tag, "name"))
+            .unwrap_or_default();
         controls.push(format!("- поле [{ty}] {}", clip(&hint, 50)));
     }
     controls.truncate(MAX_CONTROLS);
@@ -294,10 +363,24 @@ fn summarize(base: &Url, dom: &str, log: &str) -> String {
     let forms = lower.matches("<form").count();
     let text = clip(&text_of(&body), MAX_TEXT_CHARS);
 
-    report.push_str(&format!("Элементов: ссылок {}, кнопок/полей {}, форм {forms}, картинок {images}\n", links.len(), controls.len()));
-    report.push_str(&format!("\nВидимый текст:\n{}\n", if text.is_empty() { "(страница пустая — возможно, приложение упало при запуске)" } else { &text }));
+    report.push_str(&format!(
+        "Элементов: ссылок {}, кнопок/полей {}, форм {forms}, картинок {images}\n",
+        links.len(),
+        controls.len()
+    ));
+    report.push_str(&format!(
+        "\nВидимый текст:\n{}\n",
+        if text.is_empty() {
+            "(страница пустая — возможно, приложение упало при запуске)"
+        } else {
+            &text
+        }
+    ));
     if !links.is_empty() {
-        report.push_str(&format!("\nСсылки (откройте нужную снова через browse_page):\n{}\n", links.join("\n")));
+        report.push_str(&format!(
+            "\nСсылки (откройте нужную снова через browse_page):\n{}\n",
+            links.join("\n")
+        ));
     }
     if !controls.is_empty() {
         report.push_str(&format!("\nКнопки и поля:\n{}\n", controls.join("\n")));

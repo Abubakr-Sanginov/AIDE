@@ -46,7 +46,11 @@ pub fn prepare_webview() {
         let name = product_name().unwrap_or_default();
         crate::startup_log::event(&format!(
             "отрисовка: {}, rdp={remote}, server={server}, система={name}",
-            if args.is_some() { "процессор" } else { "по умолчанию" }
+            if args.is_some() {
+                "процессор"
+            } else {
+                "по умолчанию"
+            }
         ));
         if let Some(args) = args {
             std::env::set_var(VAR, args);
@@ -57,7 +61,9 @@ pub fn prepare_webview() {
 /// Windows Server выдаёт себя строкой ProductName в реестре: «Windows Server 2019 Standard».
 #[cfg(windows)]
 fn is_server() -> bool {
-    product_name().map(|n| n.contains("Server")).unwrap_or(false)
+    product_name()
+        .map(|n| n.contains("Server"))
+        .unwrap_or(false)
 }
 
 #[cfg(windows)]

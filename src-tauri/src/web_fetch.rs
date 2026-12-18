@@ -81,12 +81,21 @@ async fn validate_target(url: &Url) -> Result<Vec<SocketAddr>, String> {
     if !url.username().is_empty() || url.password().is_some() {
         return Err("Адрес не должен содержать логин или пароль".into());
     }
-    let host = url.host_str().ok_or("В ссылке нет адреса сайта")?.to_lowercase();
-    let port = url.port_or_known_default().ok_or("Не удалось определить порт")?;
+    let host = url
+        .host_str()
+        .ok_or("В ссылке нет адреса сайта")?
+        .to_lowercase();
+    let port = url
+        .port_or_known_default()
+        .ok_or("Не удалось определить порт")?;
     if !ALLOWED_PORTS.contains(&port) {
         return Err("Этот порт не поддерживается (доступны 80, 443, 8080, 8443)".into());
     }
-    if host == "localhost" || host.ends_with(".localhost") || host.ends_with(".local") || host.ends_with(".internal") {
+    if host == "localhost"
+        || host.ends_with(".localhost")
+        || host.ends_with(".local")
+        || host.ends_with(".internal")
+    {
         return Err("Локальные адреса недоступны".into());
     }
     let addrs: Vec<SocketAddr> = match url.host() {
@@ -136,7 +145,10 @@ async fn get_limited(
         } else {
             request = request.header("Upgrade-Insecure-Requests", "1");
         }
-        let resp = request.send().await.map_err(|_| "Сайт не ответил".to_string())?;
+        let resp = request
+            .send()
+            .await
+            .map_err(|_| "Сайт не ответил".to_string())?;
 
         if resp.status().is_redirection() {
             let location = resp
@@ -144,7 +156,9 @@ async fn get_limited(
                 .get(reqwest::header::LOCATION)
                 .and_then(|v| v.to_str().ok())
                 .ok_or("Сайт вернул некорректное перенаправление")?;
-            url = url.join(location).map_err(|_| "Некорректное перенаправление".to_string())?;
+            url = url
+                .join(location)
+                .map_err(|_| "Некорректное перенаправление".to_string())?;
             continue;
         }
         if !resp.status().is_success() {
@@ -187,7 +201,11 @@ fn attr(tag: &str, name: &str) -> Option<String> {
                     let inner: String = rest[1..].chars().take_while(|c| *c != q).collect();
                     Some(inner)
                 }
-                _ => Some(rest.chars().take_while(|c| !c.is_whitespace() && *c != '>').collect()),
+                _ => Some(
+                    rest.chars()
+                        .take_while(|c| !c.is_whitespace() && *c != '>')
+                        .collect(),
+                ),
             };
         }
         from = start + needle.len();
@@ -202,7 +220,9 @@ fn stylesheet_links(html: &str, base: &Url) -> Vec<Url> {
     let mut from = 0;
     while let Some(pos) = lower[from..].find("<link") {
         let start = from + pos;
-        let Some(end_rel) = lower[start..].find('>') else { break };
+        let Some(end_rel) = lower[start..].find('>') else {
+            break;
+        };
         let tag = &html[start..start + end_rel];
         from = start + end_rel;
         let rel = attr(tag, "rel").unwrap_or_default().to_lowercase();
@@ -236,9 +256,14 @@ pub async fn fetch_site(url: String, html: Option<String>) -> Result<SiteSnapsho
         Some(text) => {
             let page: String = text.chars().take(MAX_HTML_BYTES).collect();
             if url.is_empty() {
-                (Url::parse("https://pasted.invalid/").map_err(|e| e.to_string())?, page, false)
+                (
+                    Url::parse("https://pasted.invalid/").map_err(|e| e.to_string())?,
+                    page,
+                    false,
+                )
             } else {
-                let parsed = Url::parse(&url).map_err(|_| "Некорректная ссылка. Пример: https://example.com".to_string())?;
+                let parsed = Url::parse(&url)
+                    .map_err(|_| "Некорректная ссылка. Пример: https://example.com".to_string())?;
                 if parsed.scheme() != "http" && parsed.scheme() != "https" {
                     return Err("Поддерживаются только ссылки http и https".into());
                 }
@@ -246,7 +271,8 @@ pub async fn fetch_site(url: String, html: Option<String>) -> Result<SiteSnapsho
             }
         }
         None => {
-            let parsed = Url::parse(&url).map_err(|_| "Некорректная ссылка. Пример: https://example.com".to_string())?;
+            let parsed = Url::parse(&url)
+                .map_err(|_| "Некорректная ссылка. Пример: https://example.com".to_string())?;
             let (fu, bytes) = get_limited(
                 parsed,
                 MAX_HTML_BYTES,
@@ -267,8 +293,13 @@ pub async fn fetch_site(url: String, html: Option<String>) -> Result<SiteSnapsho
         let referer = final_url.to_string();
         for link in stylesheet_links(&page, &final_url) {
             // Недоступные или внутренние стили просто пропускаем (каждый адрес проверяется как страница).
-            if let Ok((u, css_bytes)) =
-                get_limited(link, MAX_CSS_BYTES, "text/css,*/*;q=0.1", Some(referer.as_str())).await
+            if let Ok((u, css_bytes)) = get_limited(
+                link,
+                MAX_CSS_BYTES,
+                "text/css,*/*;q=0.1",
+                Some(referer.as_str()),
+            )
+            .await
             {
                 stylesheets.push(Stylesheet {
                     url: u.to_string(),
@@ -278,7 +309,11 @@ pub async fn fetch_site(url: String, html: Option<String>) -> Result<SiteSnapsho
         }
     }
     Ok(SiteSnapshot {
-        final_url: if url.is_empty() { String::new() } else { final_url.to_string() },
+        final_url: if url.is_empty() {
+            String::new()
+        } else {
+            final_url.to_string()
+        },
         html: page,
         stylesheets,
     })
@@ -295,9 +330,26 @@ mod tests {
     #[test]
     fn blocks_internal_addresses() {
         for a in [
-            "127.0.0.1", "10.1.2.3", "172.16.0.1", "172.31.255.255", "192.168.1.1", "169.254.169.254",
-            "0.0.0.0", "100.64.0.1", "224.0.0.1", "255.255.255.255", "240.0.0.1", "198.18.0.1",
-            "::1", "::", "fc00::1", "fd12:3456::1", "fe80::1", "ff02::1", "::ffff:127.0.0.1", "::ffff:10.0.0.1",
+            "127.0.0.1",
+            "10.1.2.3",
+            "172.16.0.1",
+            "172.31.255.255",
+            "192.168.1.1",
+            "169.254.169.254",
+            "0.0.0.0",
+            "100.64.0.1",
+            "224.0.0.1",
+            "255.255.255.255",
+            "240.0.0.1",
+            "198.18.0.1",
+            "::1",
+            "::",
+            "fc00::1",
+            "fd12:3456::1",
+            "fe80::1",
+            "ff02::1",
+            "::ffff:127.0.0.1",
+            "::ffff:10.0.0.1",
         ] {
             assert!(blocked_ip(ip(a)), "{a} must be blocked");
         }
@@ -305,7 +357,14 @@ mod tests {
 
     #[test]
     fn allows_public_addresses() {
-        for a in ["93.184.216.34", "8.8.8.8", "1.1.1.1", "2606:4700:4700::1111", "172.32.0.1", "192.169.0.1"] {
+        for a in [
+            "93.184.216.34",
+            "8.8.8.8",
+            "1.1.1.1",
+            "2606:4700:4700::1111",
+            "172.32.0.1",
+            "192.169.0.1",
+        ] {
             assert!(!blocked_ip(ip(a)), "{a} must be allowed");
         }
     }
@@ -335,20 +394,31 @@ mod tests {
         let base = Url::parse("https://example.com/a/b").unwrap();
         let html = r#"<head><LINK rel="stylesheet" href="/s.css"><link rel='preload' href='x.woff2'>
             <link href=rel.css rel="stylesheet preload"><link rel="icon" href="/f.ico"></head>"#;
-        let links: Vec<String> = stylesheet_links(html, &base).iter().map(|u| u.to_string()).collect();
-        assert_eq!(links, vec!["https://example.com/s.css", "https://example.com/a/rel.css"]);
+        let links: Vec<String> = stylesheet_links(html, &base)
+            .iter()
+            .map(|u| u.to_string())
+            .collect();
+        assert_eq!(
+            links,
+            vec!["https://example.com/s.css", "https://example.com/a/rel.css"]
+        );
     }
 
     #[tokio::test]
     async fn uses_pasted_html_without_network() {
-        let snap = fetch_site(String::new(), Some("<html><body><h1>Hi</h1></body></html>".into()))
-            .await
-            .unwrap();
+        let snap = fetch_site(
+            String::new(),
+            Some("<html><body><h1>Hi</h1></body></html>".into()),
+        )
+        .await
+        .unwrap();
         assert!(snap.html.contains("<h1>Hi</h1>"));
         assert!(snap.stylesheets.is_empty());
         assert!(snap.final_url.is_empty());
         // Не HTML — отказ.
-        assert!(fetch_site(String::new(), Some("just some words".into())).await.is_err());
+        assert!(fetch_site(String::new(), Some("just some words".into()))
+            .await
+            .is_err());
         // Вставленный код с адресом во внутренней сети: стили оттуда не загружаются.
         let snap = fetch_site(
             "https://example.com/".into(),
@@ -362,7 +432,9 @@ mod tests {
     #[tokio::test]
     #[ignore] // нужен интернет: cargo test fetch_example -- --ignored
     async fn fetch_example() {
-        let snap = fetch_site("https://example.com".into(), None).await.unwrap();
+        let snap = fetch_site("https://example.com".into(), None)
+            .await
+            .unwrap();
         assert!(snap.html.to_lowercase().contains("example domain"));
     }
 }

@@ -10,9 +10,7 @@ use serde_json::{json, Value};
 use tauri::{AppHandle, Emitter, Manager, State};
 
 use crate::ai_service::SendCancellable;
-use crate::ai_service::{
-    self, with_ua, AiCancels, AiDone, AiError, Attachment, ChatMessage,
-};
+use crate::ai_service::{self, with_ua, AiCancels, AiDone, AiError, Attachment, ChatMessage};
 use crate::terminal::{self, PermissionRequests};
 use crate::WorkspaceRoot;
 
@@ -78,26 +76,77 @@ pub struct FallbackCandidate {
 
 impl AgentRequest {
     fn is_compact(&self) -> bool {
-        self.compact.unwrap_or_else(|| crate::local_models::is_local_provider(&self.provider_id))
+        self.compact
+            .unwrap_or_else(|| crate::local_models::is_local_provider(&self.provider_id))
     }
 }
 
 /// Инструменты, которые остаются в компактном режиме: файлы, поиск, терминал, ошибки анализатора, вопросы и навыки.
 /// Браузер, управление приложением, дизайн и серверы MCP — большие описания, которые небольшой модели только мешают.
 const COMPACT_TOOLS: [&str; 35] = [
-    "read_file", "list_dir", "get_tree", "search_files", "search_code", "find_symbol", "project_map", "write_file",
-    "create_file", "delete_file", "apply_edit", "apply_patch", "apply_edits", "create_dir", "move_file",
-    "run_terminal_command", "run_tests", "get_diagnostics", "ask_user", "list_skills", "read_skill",
-    "update_plan", "git_status", "git_diff", "git_commit", "lsp_definition", "lsp_references", "lsp_hover",
-    "lsp_document_symbols", "debug_launch", "debug_request", "debug_stop", "remember_note", "todo_read", "todo_write",
+    "read_file",
+    "list_dir",
+    "get_tree",
+    "search_files",
+    "search_code",
+    "find_symbol",
+    "project_map",
+    "write_file",
+    "create_file",
+    "delete_file",
+    "apply_edit",
+    "apply_patch",
+    "apply_edits",
+    "create_dir",
+    "move_file",
+    "run_terminal_command",
+    "run_tests",
+    "get_diagnostics",
+    "ask_user",
+    "list_skills",
+    "read_skill",
+    "update_plan",
+    "git_status",
+    "git_diff",
+    "git_commit",
+    "lsp_definition",
+    "lsp_references",
+    "lsp_hover",
+    "lsp_document_symbols",
+    "debug_launch",
+    "debug_request",
+    "debug_stop",
+    "remember_note",
+    "todo_read",
+    "todo_write",
 ];
 /// Сколько символов результата инструмента попадает в контекст модели в компактном режиме.
 const COMPACT_RESULT_CHARS: usize = 6_000;
 /// Инструменты изолированной подсессии: только файлы, поиск по файлам и терминал в её рабочей копии.
 const ISOLATED_TOOLS: [&str; 23] = [
-    "read_file", "list_dir", "get_tree", "search_files", "write_file", "create_file", "delete_file", "apply_edit",
-    "apply_patch", "apply_edits", "create_dir", "move_file", "run_terminal_command", "ask_user", "update_plan", "list_skills",
-    "git_status", "git_diff", "git_commit", "run_tests", "remember_note", "todo_read", "todo_write",
+    "read_file",
+    "list_dir",
+    "get_tree",
+    "search_files",
+    "write_file",
+    "create_file",
+    "delete_file",
+    "apply_edit",
+    "apply_patch",
+    "apply_edits",
+    "create_dir",
+    "move_file",
+    "run_terminal_command",
+    "ask_user",
+    "update_plan",
+    "list_skills",
+    "git_status",
+    "git_diff",
+    "git_commit",
+    "run_tests",
+    "remember_note",
+    "todo_read",
+    "todo_write",
 ];
 
 fn agent_system_prompt_compact() -> String {
@@ -129,7 +178,16 @@ const KEEP_IMAGES: usize = 2;
 
 /// Убирает изображения из старых результатов инструментов, оставляя последние `keep`.
 fn drop_old_images(turns: &mut [Turn], keep: usize) {
-    let total: usize = turns.iter().map(|t| if let Turn::ToolResult { images, .. } = t { images.len() } else { 0 }).sum();
+    let total: usize = turns
+        .iter()
+        .map(|t| {
+            if let Turn::ToolResult { images, .. } = t {
+                images.len()
+            } else {
+                0
+            }
+        })
+        .sum();
     let mut drop = total.saturating_sub(keep);
     for t in turns.iter_mut() {
         if drop == 0 {
@@ -150,7 +208,10 @@ fn drop_old_images(turns: &mut [Turn], keep: usize) {
 /// `keep_recent`, сокращается до `limit` символов (с пометкой). Повторный вызов ничего не меняет.
 fn shrink_old_results(turns: &mut [Turn], keep_recent: usize, limit: usize) {
     drop_old_images(turns, KEEP_IMAGES);
-    let total = turns.iter().filter(|t| matches!(t, Turn::ToolResult { .. })).count();
+    let total = turns
+        .iter()
+        .filter(|t| matches!(t, Turn::ToolResult { .. }))
+        .count();
     let mut skip = total.saturating_sub(keep_recent);
     for t in turns.iter_mut() {
         if skip == 0 {
@@ -216,14 +277,23 @@ fn parse_question_args(args: &Value) -> Result<Vec<QuestionSpec>, String> {
     }
     let mut out = Vec::new();
     for q in arr {
-        let text = q.get("question").and_then(Value::as_str).unwrap_or("").trim();
+        let text = q
+            .get("question")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .trim();
         if text.is_empty() {
             return Err("у вопроса пустой текст".into());
         }
         if text.len() > 500 {
             return Err("текст вопроса слишком длинный".into());
         }
-        let header = q.get("header").and_then(Value::as_str).unwrap_or("").trim().to_string();
+        let header = q
+            .get("header")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .trim()
+            .to_string();
         let mut options = Vec::new();
         if let Some(opts) = q.get("options").and_then(Value::as_array) {
             for o in opts {
@@ -254,7 +324,10 @@ fn parse_question_args(args: &Value) -> Result<Vec<QuestionSpec>, String> {
             header: header.chars().take(40).collect(),
             options,
             multiple: q.get("multiple").and_then(Value::as_bool).unwrap_or(false),
-            allow_custom: q.get("allow_custom").and_then(Value::as_bool).unwrap_or(true),
+            allow_custom: q
+                .get("allow_custom")
+                .and_then(Value::as_bool)
+                .unwrap_or(true),
         });
     }
     Ok(out)
@@ -271,7 +344,14 @@ fn format_question_answers(questions: &[QuestionSpec], answers: &[QuestionAnswer
             .unwrap_or("")
             .to_string();
         lines.push(format!("{}. {}", i + 1, q.question));
-        lines.push(format!("   Ответ: {}", if ans.is_empty() { "(не выбрано)".to_string() } else { ans }));
+        lines.push(format!(
+            "   Ответ: {}",
+            if ans.is_empty() {
+                "(не выбрано)".to_string()
+            } else {
+                ans
+            }
+        ));
     }
     let out = lines.join("\n");
     ai_service::truncate(&out, 8000)
@@ -376,7 +456,11 @@ pub fn agent_chat(
     if let Some(dir) = request.work_dir.as_deref() {
         crate::worktree::resolve_dir(&app, dir)?;
     }
-    let key = if request.kind == crate::puter::KIND { crate::puter::token()? } else { ai_service::api_key(&request.provider_id, &request.base_url)? };
+    let key = if request.kind == crate::puter::KIND {
+        crate::puter::token()?
+    } else {
+        ai_service::api_key(&request.provider_id, &request.base_url)?
+    };
     let cancel = Arc::new(AtomicBool::new(false));
     cancels
         .0
@@ -418,7 +502,10 @@ pub fn agent_chat(
 
 /// Грубая оценка токенов: кириллица «дороже» латиницы (так же считает интерфейс).
 pub(crate) fn estimate_tokens(text: &str) -> u32 {
-    let cyr = text.chars().filter(|c| ('\u{0400}'..='\u{04ff}').contains(c)).count();
+    let cyr = text
+        .chars()
+        .filter(|c| ('\u{0400}'..='\u{04ff}').contains(c))
+        .count();
     let rest = text.chars().count() - cyr;
     (cyr as f64 / 2.4 + rest as f64 / 4.0).ceil() as u32
 }
@@ -447,17 +534,29 @@ pub struct ContextBreakdown {
 /// Сколько токенов займёт всё, что AIDE добавляет к вашему разговору: промпт, определения инструментов, серверы MCP,
 /// навыки, память и правила проекта. Оценка по тому же набору, который реально уходит в запрос выбранного режима.
 #[tauri::command(async)]
-pub fn context_breakdown(app: AppHandle, mode: String, compact: bool) -> Result<ContextBreakdown, String> {
+pub fn context_breakdown(
+    app: AppHandle,
+    mode: String,
+    compact: bool,
+) -> Result<ContextBreakdown, String> {
     if !["plan", "agent", "computer", "studio"].contains(&mode.as_str()) {
         return Err("Неизвестный режим".into());
     }
     // Серверы MCP и их описание уходят в запрос в режимах «Агент» и «Студия 3D».
     let with_mcp = mode == "agent" || mode == "studio";
     let compact = compact && mode == "agent";
-    let prompt = if compact { agent_system_prompt_compact() } else { agent_system_prompt(&mode, &None) };
+    let prompt = if compact {
+        agent_system_prompt_compact()
+    } else {
+        agent_system_prompt(&mode, &None)
+    };
     let mut defs = tool_defs(&mode);
     if compact {
-        defs.retain(|t| t["name"].as_str().is_some_and(|n| COMPACT_TOOLS.contains(&n)));
+        defs.retain(|t| {
+            t["name"]
+                .as_str()
+                .is_some_and(|n| COMPACT_TOOLS.contains(&n))
+        });
     }
     let tools_json = serde_json::to_string(&defs).unwrap_or_default();
     let mut mcp_defs: Vec<Value> = Vec::new();
@@ -465,22 +564,40 @@ pub fn context_breakdown(app: AppHandle, mode: String, compact: bool) -> Result<
         mcp_defs.extend(crate::mcp::tool_defs(&app));
         mcp_defs.extend(crate::mcp::manage_tool_defs());
     }
-    let mcp_names: Vec<String> = mcp_defs.iter().filter_map(|t| t["name"].as_str().map(|n| n.chars().take(80).collect())).take(200).collect();
+    let mcp_names: Vec<String> = mcp_defs
+        .iter()
+        .filter_map(|t| t["name"].as_str().map(|n| n.chars().take(80).collect()))
+        .take(200)
+        .collect();
     let mcp_json = serde_json::to_string(&mcp_defs).unwrap_or_default();
     let memory_files: Vec<ContextPart> = crate::project_context::sent_parts(&app, compact)
         .into_iter()
-        .map(|(name, text)| ContextPart { name, tokens: estimate_tokens(&text) })
+        .map(|(name, text)| ContextPart {
+            name,
+            tokens: estimate_tokens(&text),
+        })
         .collect();
     Ok(ContextBreakdown {
         system_prompt: estimate_tokens(&prompt),
         tools: estimate_tokens(&tools_json),
         tools_count: defs.len() as u32,
-        mcp_tools: if mcp_defs.is_empty() { 0 } else { estimate_tokens(&mcp_json) },
+        mcp_tools: if mcp_defs.is_empty() {
+            0
+        } else {
+            estimate_tokens(&mcp_json)
+        },
         mcp_count: mcp_defs.len() as u32,
         mcp_names,
-        mcp_instructions: if compact { 0 } else { estimate_tokens(&crate::mcp::prompt_summary(&app, with_mcp)) },
+        mcp_instructions: if compact {
+            0
+        } else {
+            estimate_tokens(&crate::mcp::prompt_summary(&app, with_mcp))
+        },
         skills: estimate_tokens(&crate::skills::prompt(&app, "", true)),
-        skills_count: crate::skills::list(&app).iter().filter(|s| s.enabled).count() as u32,
+        skills_count: crate::skills::list(&app)
+            .iter()
+            .filter(|s| s.enabled)
+            .count() as u32,
         memory: memory_files.iter().map(|p| p.tokens).sum(),
         memory_files,
     })
@@ -1162,18 +1279,27 @@ ask_designer (отправить задачу встроенному ИИ-диз
 
 /// Модели, которым провайдер отказал в изображениях («No endpoints found that support image input» и подобное).
 /// Ключ — «провайдер|модель». После отказа картинки не отправляются, а инструменты дают текстовое описание.
-static NO_VISION: std::sync::Mutex<Option<std::collections::HashSet<String>>> = std::sync::Mutex::new(None);
+static NO_VISION: std::sync::Mutex<Option<std::collections::HashSet<String>>> =
+    std::sync::Mutex::new(None);
 
 fn vision_key(r: &AgentRequest) -> String {
     format!("{}|{}", r.provider_id, r.model)
 }
 
 fn no_vision(r: &AgentRequest) -> bool {
-    NO_VISION.lock().unwrap().as_ref().is_some_and(|s| s.contains(&vision_key(r)))
+    NO_VISION
+        .lock()
+        .unwrap()
+        .as_ref()
+        .is_some_and(|s| s.contains(&vision_key(r)))
 }
 
 fn mark_no_vision(r: &AgentRequest) {
-    NO_VISION.lock().unwrap().get_or_insert_with(Default::default).insert(vision_key(r));
+    NO_VISION
+        .lock()
+        .unwrap()
+        .get_or_insert_with(Default::default)
+        .insert(vision_key(r));
 }
 
 /// Похоже ли сообщение провайдера на «эта модель не принимает изображения».
@@ -1224,7 +1350,9 @@ fn strip_images(turns: &mut [Turn]) -> usize {
                 let n = before - attachments.len();
                 if n > 0 {
                     removed += n;
-                    text.push_str("\n(К сообщению были приложены изображения: эта модель их не принимает.)");
+                    text.push_str(
+                        "\n(К сообщению были приложены изображения: эта модель их не принимает.)",
+                    );
                 }
             }
             _ => {}
@@ -1249,29 +1377,104 @@ fn tool_defs(mode: &str) -> Vec<Value> {
     }
     let names = if mode == "computer" {
         vec![
-            "computer_screenshot", "computer_click", "computer_move", "computer_drag", "computer_scroll", "computer_type",
-            "computer_key", "computer_wait", "computer_windows", "computer_focus_window", "computer_open", "run_terminal_command",
-            "read_file", "list_dir", "search_files", "ask_user", "update_plan",
+            "computer_screenshot",
+            "computer_click",
+            "computer_move",
+            "computer_drag",
+            "computer_scroll",
+            "computer_type",
+            "computer_key",
+            "computer_wait",
+            "computer_windows",
+            "computer_focus_window",
+            "computer_open",
+            "run_terminal_command",
+            "read_file",
+            "list_dir",
+            "search_files",
+            "ask_user",
+            "update_plan",
         ]
     } else if mode == "agent" {
         vec![
-            "read_file", "list_dir", "get_tree", "search_files", "browse_page", "write_file",
-            "create_file", "delete_file", "apply_edit", "apply_patch", "apply_edits", "create_dir", "move_file",
-            "run_tests", "git_status", "git_diff", "git_log", "git_commit", "debug_launch", "debug_request", "debug_stop",
-            "lsp_definition", "lsp_references", "lsp_hover", "lsp_document_symbols", "lsp_format", "lsp_rename",
-            "remember_note", "todo_write", "todo_read",
+            "read_file",
+            "list_dir",
+            "get_tree",
+            "search_files",
+            "browse_page",
+            "write_file",
+            "create_file",
+            "delete_file",
+            "apply_edit",
+            "apply_patch",
+            "apply_edits",
+            "create_dir",
+            "move_file",
+            "run_tests",
+            "git_status",
+            "git_diff",
+            "git_log",
+            "git_commit",
+            "debug_launch",
+            "debug_request",
+            "debug_stop",
+            "lsp_definition",
+            "lsp_references",
+            "lsp_hover",
+            "lsp_document_symbols",
+            "lsp_format",
+            "lsp_rename",
+            "remember_note",
+            "todo_write",
+            "todo_read",
             "run_terminal_command",
-            "run_background_command", "read_background_output", "stop_background_command",
-            "browser_open", "browser_console", "browser_eval", "browser_screenshot", "browser_tabs", "browser_viewport",
-            "browser_responsive_check", "browser_audit", "ask_user", "app_state", "app_navigate", "sessions", "design_control", "list_skills", "read_skill", "get_diagnostics",
-            "search_code", "find_symbol", "project_map", "update_plan",
+            "run_background_command",
+            "read_background_output",
+            "stop_background_command",
+            "browser_open",
+            "browser_console",
+            "browser_eval",
+            "browser_screenshot",
+            "browser_tabs",
+            "browser_viewport",
+            "browser_responsive_check",
+            "browser_audit",
+            "ask_user",
+            "app_state",
+            "app_navigate",
+            "sessions",
+            "design_control",
+            "list_skills",
+            "read_skill",
+            "get_diagnostics",
+            "search_code",
+            "find_symbol",
+            "project_map",
+            "update_plan",
         ]
     } else {
         vec![
-            "read_file", "list_dir", "get_tree", "search_files", "browse_page", "ask_user", "list_skills", "read_skill",
-            "get_diagnostics", "search_code", "find_symbol", "project_map",
-            "git_status", "git_diff", "git_log", "lsp_definition", "lsp_references", "lsp_hover", "lsp_document_symbols",
-            "remember_note", "todo_read",
+            "read_file",
+            "list_dir",
+            "get_tree",
+            "search_files",
+            "browse_page",
+            "ask_user",
+            "list_skills",
+            "read_skill",
+            "get_diagnostics",
+            "search_code",
+            "find_symbol",
+            "project_map",
+            "git_status",
+            "git_diff",
+            "git_log",
+            "lsp_definition",
+            "lsp_references",
+            "lsp_hover",
+            "lsp_document_symbols",
+            "remember_note",
+            "todo_read",
         ]
     };
     names
@@ -1290,13 +1493,63 @@ fn tool_defs(mode: &str) -> Vec<Value> {
 }
 
 fn to_openai_tools(tools: &[Value]) -> Value {
-    json!(tools.iter().map(|t| {
-        let required = t["required"].as_array()
-            .map(|a| a.iter().filter_map(|v| v.as_str().map(String::from)).collect::<Vec<_>>())
-            .unwrap_or_default();
-        json!({
-            "type": "function",
-            "function": {
+    json!(tools
+        .iter()
+        .map(|t| {
+            let required = t["required"]
+                .as_array()
+                .map(|a| {
+                    a.iter()
+                        .filter_map(|v| v.as_str().map(String::from))
+                        .collect::<Vec<_>>()
+                })
+                .unwrap_or_default();
+            json!({
+                "type": "function",
+                "function": {
+                    "name": t["name"],
+                    "description": t["description"],
+                    "parameters": {
+                        "type": "object",
+                        "properties": t["parameters"],
+                        "required": required,
+                    },
+                },
+            })
+        })
+        .collect::<Vec<_>>())
+}
+
+fn to_anthropic_tools(tools: &[Value]) -> Value {
+    json!(tools
+        .iter()
+        .map(|t| {
+            json!({
+                "name": t["name"],
+                "description": t["description"],
+                "input_schema": {
+                    "type": "object",
+                    "properties": t["parameters"],
+                    "required": t["required"],
+                },
+            })
+        })
+        .collect::<Vec<_>>())
+}
+
+fn to_google_tools(tools: &[Value]) -> Value {
+    json!(tools
+        .iter()
+        .map(|t| {
+            let required = t["required"]
+                .as_array()
+                .map(|a| {
+                    a.iter()
+                        .filter_map(|v| v.as_str().map(String::from))
+                        .collect::<Vec<_>>()
+                })
+                .unwrap_or_default();
+            json!({
                 "name": t["name"],
                 "description": t["description"],
                 "parameters": {
@@ -1304,40 +1557,9 @@ fn to_openai_tools(tools: &[Value]) -> Value {
                     "properties": t["parameters"],
                     "required": required,
                 },
-            },
+            })
         })
-    }).collect::<Vec<_>>())
-}
-
-fn to_anthropic_tools(tools: &[Value]) -> Value {
-    json!(tools.iter().map(|t| {
-        json!({
-            "name": t["name"],
-            "description": t["description"],
-            "input_schema": {
-                "type": "object",
-                "properties": t["parameters"],
-                "required": t["required"],
-            },
-        })
-    }).collect::<Vec<_>>())
-}
-
-fn to_google_tools(tools: &[Value]) -> Value {
-    json!(tools.iter().map(|t| {
-        let required = t["required"].as_array()
-            .map(|a| a.iter().filter_map(|v| v.as_str().map(String::from)).collect::<Vec<_>>())
-            .unwrap_or_default();
-        json!({
-            "name": t["name"],
-            "description": t["description"],
-            "parameters": {
-                "type": "object",
-                "properties": t["parameters"],
-                "required": required,
-            },
-        })
-    }).collect::<Vec<_>>())
+        .collect::<Vec<_>>())
 }
 
 fn user_content_blocks(text: &str, attachments: &[Attachment]) -> Value {
@@ -1359,9 +1581,8 @@ fn openai_messages(system: &str, turns: &[Turn]) -> Vec<Value> {
     let mut out = vec![json!({ "role": "system", "content": system })];
     for t in turns {
         match t {
-            Turn::User { text, attachments } => {
-                out.push(json!({ "role": "user", "content": user_content_blocks(text, attachments) }))
-            }
+            Turn::User { text, attachments } => out
+                .push(json!({ "role": "user", "content": user_content_blocks(text, attachments) })),
             Turn::Assistant {
                 text,
                 reasoning,
@@ -1379,20 +1600,25 @@ fn openai_messages(system: &str, turns: &[Turn]) -> Vec<Value> {
                     msg["reasoning_content"] = json!("");
                 }
                 if !tools.is_empty() {
-                    msg["tool_calls"] = json!(tools.iter().map(|tc| {
-                        json!({
-                            "id": tc.id,
-                            "type": "function",
-                            "function": {
-                                "name": tc.name,
-                                "arguments": tc.arguments.to_string(),
-                            },
+                    msg["tool_calls"] = json!(tools
+                        .iter()
+                        .map(|tc| {
+                            json!({
+                                "id": tc.id,
+                                "type": "function",
+                                "function": {
+                                    "name": tc.name,
+                                    "arguments": tc.arguments.to_string(),
+                                },
+                            })
                         })
-                    }).collect::<Vec<_>>());
+                        .collect::<Vec<_>>());
                 }
                 out.push(msg);
             }
-            Turn::ToolResult { id, result, images, .. } => {
+            Turn::ToolResult {
+                id, result, images, ..
+            } => {
                 if images.is_empty() {
                     out.push(json!({
                         "role": "tool",
@@ -1471,7 +1697,9 @@ fn anthropic_messages(turns: &[Turn]) -> Vec<Value> {
                 }
                 out.push(json!({ "role": "assistant", "content": blocks }));
             }
-            Turn::ToolResult { id, result, images, .. } => {
+            Turn::ToolResult {
+                id, result, images, ..
+            } => {
                 let mut content_parts = vec![json!({ "type": "text", "text": result })];
                 for img in images {
                     content_parts.push(ai_service::attachment_anthropic_block(&Attachment {
@@ -1520,7 +1748,12 @@ fn google_contents(turns: &[Turn]) -> Vec<Value> {
                 }
                 ("model", parts)
             }
-            Turn::ToolResult { name, result, images, .. } => {
+            Turn::ToolResult {
+                name,
+                result,
+                images,
+                ..
+            } => {
                 let mut parts = vec![json!({
                     "functionResponse": { "name": name, "response": { "result": result } },
                 })];
@@ -1556,12 +1789,20 @@ async fn call_provider(
 ) -> Result<ProviderResponse, String> {
     let mut tools = tool_defs(&request.mode);
     if request.work_dir.is_some() {
-        tools.retain(|t| t["name"].as_str().is_some_and(|n| ISOLATED_TOOLS.contains(&n)));
+        tools.retain(|t| {
+            t["name"]
+                .as_str()
+                .is_some_and(|n| ISOLATED_TOOLS.contains(&n))
+        });
     } else if request.mode == "agent" || request.mode == "plan" {
         tools.extend(crate::websearch::tool_defs());
     }
     if request.is_compact() {
-        tools.retain(|t| t["name"].as_str().is_some_and(|n| COMPACT_TOOLS.contains(&n)));
+        tools.retain(|t| {
+            t["name"]
+                .as_str()
+                .is_some_and(|n| COMPACT_TOOLS.contains(&n))
+        });
     } else if request.mode == "agent" || request.mode == "studio" {
         tools.extend(crate::mcp::tool_defs(app));
         tools.extend(crate::mcp::manage_tool_defs());
@@ -1603,12 +1844,26 @@ fn puter_messages(system: &str, turns: &[Turn]) -> Vec<Value> {
 }
 
 /// Вызов инструмента из потока Puter. Неполный вызов не выполняется.
-fn puter_tool_call(id: String, name: String, input: Value, extra: Value) -> Result<ToolCall, String> {
+fn puter_tool_call(
+    id: String,
+    name: String,
+    input: Value,
+    extra: Value,
+) -> Result<ToolCall, String> {
     if id.is_empty() || name.is_empty() || !input.is_object() {
         return Err("incomplete tool call".into());
     }
-    let raw_part = if extra.is_null() { json!({}) } else { json!({ "extra_content": extra }) };
-    Ok(ToolCall { id, name, arguments: input, raw_part })
+    let raw_part = if extra.is_null() {
+        json!({})
+    } else {
+        json!({ "extra_content": extra })
+    };
+    Ok(ToolCall {
+        id,
+        name,
+        arguments: input,
+        raw_part,
+    })
 }
 
 async fn call_puter(
@@ -1620,7 +1875,11 @@ async fn call_puter(
     tools: &[Value],
     cancel: &AtomicBool,
 ) -> Result<ProviderResponse, String> {
-    let body = crate::puter::request_body(&request.model, puter_messages(system, turns), Some(to_openai_tools(tools)))?;
+    let body = crate::puter::request_body(
+        &request.model,
+        puter_messages(system, turns),
+        Some(to_openai_tools(tools)),
+    )?;
     let mut response = ProviderResponse::default();
     response.usage = crate::puter::stream(token, &body, cancel, |event| {
         match event {
@@ -1632,7 +1891,14 @@ async fn call_puter(
                 response.reasoning.push_str(&t);
                 ai_service::emit_thinking(app, &request.request_id, &t);
             }
-            crate::puter::Event::Tool { id, name, input, extra } => response.tool_calls.push(puter_tool_call(id, name, input, extra)?),
+            crate::puter::Event::Tool {
+                id,
+                name,
+                input,
+                extra,
+            } => response
+                .tool_calls
+                .push(puter_tool_call(id, name, input, extra)?),
             _ => {}
         }
         Ok(())
@@ -1647,10 +1913,25 @@ mod puter_tests {
 
     #[test]
     fn tool_calls_round_trip() {
-        let call = puter_tool_call("c1".into(), "read_file".into(), json!({"path":"a.txt"}), json!({"sig":"x"})).unwrap();
+        let call = puter_tool_call(
+            "c1".into(),
+            "read_file".into(),
+            json!({"path":"a.txt"}),
+            json!({"sig":"x"}),
+        )
+        .unwrap();
         let turns = vec![
-            Turn::Assistant { text: String::new(), reasoning: "r".into(), tools: vec![call] },
-            Turn::ToolResult { id: "c1".into(), name: "read_file".into(), result: "hello".into(), images: vec![] },
+            Turn::Assistant {
+                text: String::new(),
+                reasoning: "r".into(),
+                tools: vec![call],
+            },
+            Turn::ToolResult {
+                id: "c1".into(),
+                name: "read_file".into(),
+                result: "hello".into(),
+                images: vec![],
+            },
         ];
         let m = puter_messages("sys", &turns);
         assert_eq!(m[1]["tool_calls"][0]["function"]["name"], "read_file");
@@ -1684,13 +1965,16 @@ async fn call_openai(
     }
     let mut usage = ai_service::Usage::default();
     let resp = with_ua(
-        crate::local_models::bearer(client.post(format!("{}/chat/completions", request.base_url)), key),
+        crate::local_models::bearer(
+            client.post(format!("{}/chat/completions", request.base_url)),
+            key,
+        ),
         request.user_agent.as_deref(),
     )
     .json(&body)
     .send_c(cancel)
-        .await
-        .map_err(|e| crate::local_models::explain(&request.provider_id, &request.base_url, e))?;
+    .await
+    .map_err(|e| crate::local_models::explain(&request.provider_id, &request.base_url, e))?;
     let resp = ai_service::ensure_ok(resp, "Провайдер").await?;
 
     let mut text = String::new();
@@ -1735,16 +2019,20 @@ async fn call_openai(
                     ai_service::emit_chunk(app, &request.request_id, t);
                 }
                 // «reasoning_content» у большинства серверов и LM Studio, «reasoning» у Ollama.
-                if let Some(t) = delta.get("reasoning_content").or_else(|| delta.get("reasoning")).and_then(Value::as_str) {
+                if let Some(t) = delta
+                    .get("reasoning_content")
+                    .or_else(|| delta.get("reasoning"))
+                    .and_then(Value::as_str)
+                {
                     reasoning.push_str(t);
                     ai_service::emit_thinking(app, &request.request_id, t);
                 }
                 if let Some(calls) = delta.get("tool_calls").and_then(Value::as_array) {
                     for call in calls {
                         let idx = tool_call_slot(&tool_calls, call);
-                        let entry = tool_calls.entry(idx).or_insert_with(|| {
-                            (String::new(), String::new(), String::new())
-                        });
+                        let entry = tool_calls
+                            .entry(idx)
+                            .or_insert_with(|| (String::new(), String::new(), String::new()));
                         if let Some(id) = call["id"].as_str() {
                             entry.0 = id.to_string();
                         }
@@ -1759,7 +2047,9 @@ async fn call_openai(
             }
         }
     }
-    for (_, _, args) in tool_calls.values() { validate_tool_input(args)?; }
+    for (_, _, args) in tool_calls.values() {
+        validate_tool_input(args)?;
+    }
     let mut calls: Vec<(usize, ToolCall)> = tool_calls
         .into_iter()
         .map(|(idx, (id, name, args))| {
@@ -1776,7 +2066,10 @@ async fn call_openai(
         })
         .collect();
     calls.sort_by_key(|(idx, _)| *idx);
-    if calls.iter().any(|(_, c)| c.id.is_empty() || c.name.is_empty()) {
+    if calls
+        .iter()
+        .any(|(_, c)| c.id.is_empty() || c.name.is_empty())
+    {
         return Err("incomplete tool call".into());
     }
     Ok(ProviderResponse {
@@ -1814,7 +2107,9 @@ fn tool_call_slot(existing: &HashMap<usize, (String, String, String)>, call: &Va
 }
 
 fn validate_tool_input(raw: &str) -> Result<(), String> {
-    if raw.is_empty() { return Ok(()); } // legitimate no-argument tool
+    if raw.is_empty() {
+        return Ok(());
+    } // legitimate no-argument tool
     match serde_json::from_str::<Value>(raw) {
         Ok(v) if v.is_object() => Ok(()),
         _ => Err("incomplete or invalid tool input".into()),
@@ -1836,7 +2131,11 @@ async fn call_anthropic(
     // of the agent loop, so marking their ends makes repeated steps cost a fraction of the input price.
     let cache = json!({ "type": "ephemeral" });
     let mut tools_json = to_anthropic_tools(tools);
-    if let Some(last) = tools_json.as_array_mut().and_then(|a| a.last_mut()).and_then(Value::as_object_mut) {
+    if let Some(last) = tools_json
+        .as_array_mut()
+        .and_then(|a| a.last_mut())
+        .and_then(Value::as_object_mut)
+    {
         last.insert("cache_control".into(), cache.clone());
     }
     let mut messages = anthropic_messages(turns);
@@ -1869,7 +2168,7 @@ async fn call_anthropic(
     )
     .json(&body)
     .send_c(cancel)
-        .await?;
+    .await?;
     let resp = ai_service::ensure_ok(resp, "Anthropic").await?;
 
     let mut text = String::new();
@@ -1946,14 +2245,24 @@ async fn call_anthropic(
         }
     }
     for (id, name, args) in tool_blocks.values() {
-        if id.is_empty() || name.is_empty() { return Err("incomplete tool call".into()); }
+        if id.is_empty() || name.is_empty() {
+            return Err("incomplete tool call".into());
+        }
         validate_tool_input(args)?;
     }
     let mut calls: Vec<(usize, ToolCall)> = tool_blocks
         .into_iter()
         .map(|(idx, (id, name, args))| {
             let arguments = serde_json::from_str(&args).unwrap_or(json!({}));
-            (idx, ToolCall { id, name: name.clone(), arguments: arguments.clone(), raw_part: json!({ "functionCall": { "name": &name, "args": &arguments } }) })
+            (
+                idx,
+                ToolCall {
+                    id,
+                    name: name.clone(),
+                    arguments: arguments.clone(),
+                    raw_part: json!({ "functionCall": { "name": &name, "args": &arguments } }),
+                },
+            )
         })
         .collect();
     calls.sort_by_key(|(idx, _)| *idx);
@@ -2049,8 +2358,15 @@ async fn call_google(
             }
         }
     }
-    if !finished { return Err("incomplete provider stream".into()); }
-    Ok(ProviderResponse { text, reasoning: String::new(), tool_calls, usage })
+    if !finished {
+        return Err("incomplete provider stream".into());
+    }
+    Ok(ProviderResponse {
+        text,
+        reasoning: String::new(),
+        tool_calls,
+        usage,
+    })
 }
 
 async fn run_agent(
@@ -2079,12 +2395,23 @@ async fn run_agent(
         _ => default_prompt(),
     };
     // Небольшим моделям с маленьким контекстом правила проекта и память даём короче.
-    system.push_str(&if compact { crate::project_context::extra_prompt_compact(app) } else { crate::project_context::extra_prompt(app) });
+    system.push_str(&if compact {
+        crate::project_context::extra_prompt_compact(app)
+    } else {
+        crate::project_context::extra_prompt(app)
+    });
     system.push_str(&crate::skills::prompt(app, &request.instruction, true));
     if !compact {
-        system.push_str(&crate::mcp::prompt_summary(app, request.mode == "agent" || request.mode == "studio"));
+        system.push_str(&crate::mcp::prompt_summary(
+            app,
+            request.mode == "agent" || request.mode == "studio",
+        ));
     }
-    let result_limit = if compact { COMPACT_RESULT_CHARS } else { MAX_RESULT_CHARS };
+    let result_limit = if compact {
+        COMPACT_RESULT_CHARS
+    } else {
+        MAX_RESULT_CHARS
+    };
     let mut turns: Vec<Turn> = Vec::new();
     for h in &request.history {
         if h.role == "user" {
@@ -2092,9 +2419,18 @@ async fn run_agent(
                 text: h.content.clone(),
                 attachments: h.attachments.clone(),
             });
-        } else if !h.content.trim().is_empty() || h.reasoning_content.as_ref().is_some_and(|r| !r.is_empty()) {
+        } else if !h.content.trim().is_empty()
+            || h.reasoning_content.as_ref().is_some_and(|r| !r.is_empty())
+        {
             turns.push(Turn::Assistant {
-                text: if request.kind == "openai" { h.content.clone() } else { ai_service::partial_content(&h.content, h.reasoning_content.as_deref().unwrap_or_default()) },
+                text: if request.kind == "openai" {
+                    h.content.clone()
+                } else {
+                    ai_service::partial_content(
+                        &h.content,
+                        h.reasoning_content.as_deref().unwrap_or_default(),
+                    )
+                },
                 reasoning: h.reasoning_content.clone().unwrap_or_default(),
                 tools: Vec::new(),
             });
@@ -2107,7 +2443,8 @@ async fn run_agent(
 
     // Повторы считаются только пока результат одинаковый: (последний результат, сколько раз подряд он повторился).
     // Любое изменяющее действие сбрасывает счётчики: после правок тот же вызов даёт новый результат.
-    let mut seen_calls: std::collections::HashMap<String, (String, u32)> = std::collections::HashMap::new();
+    let mut seen_calls: std::collections::HashMap<String, (String, u32)> =
+        std::collections::HashMap::new();
     // Самопроверка: какие файлы агент поменял с прошлой проверки и сколько проверок уже было.
     let checks_on = request.mode == "agent" && request.auto_check.unwrap_or(true);
     let mut changed: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
@@ -2141,9 +2478,15 @@ async fn run_agent(
         let response = loop {
             // Retry only generation. Completed tool results stay in `turns`; tools are
             // executed below, never inside this loop. Incomplete tool fragments are discarded.
-            let (result, draft) = ai_service::capture_draft(
-                call_provider(app, &cur_key, &eff_request, &system, &turns, cancel)
-            ).await;
+            let (result, draft) = ai_service::capture_draft(call_provider(
+                app,
+                &cur_key,
+                &eff_request,
+                &system,
+                &turns,
+                cancel,
+            ))
+            .await;
             match result {
                 Ok(response) => break response,
                 Err(error) => {
@@ -2168,7 +2511,8 @@ async fn run_agent(
                             cur_key = if fb.kind == crate::puter::KIND {
                                 crate::puter::token().unwrap_or_default()
                             } else {
-                                ai_service::api_key(&fb.provider_id, &fb.base_url).unwrap_or_default()
+                                ai_service::api_key(&fb.provider_id, &fb.base_url)
+                                    .unwrap_or_default()
                             };
                             eff_request.provider_id = fb.provider_id.clone();
                             eff_request.kind = fb.kind.clone();
@@ -2185,11 +2529,17 @@ async fn run_agent(
                         }
                     }
                     retries += 1;
-                    ai_service::retry_wait(app, &request.request_id, retries, &error, cancel).await?;
+                    ai_service::retry_wait(app, &request.request_id, retries, &error, cancel)
+                        .await?;
                     if !draft.is_empty() {
                         turns.push(Turn::Assistant {
-                            text: if request.kind == "openai" { draft.text.clone() } else { ai_service::partial_content(&draft.text, &draft.reasoning) },
-                            reasoning: draft.reasoning, tools: Vec::new(),
+                            text: if request.kind == "openai" {
+                                draft.text.clone()
+                            } else {
+                                ai_service::partial_content(&draft.text, &draft.reasoning)
+                            },
+                            reasoning: draft.reasoning,
+                            tools: Vec::new(),
                         });
                         turns.push(Turn::User {
                             text: "Соединение прервалось. Продолжи после незавершённого текста, не повторяя его. Результаты уже выполненных инструментов выше остаются действительными; не выполняй эти действия заново.".into(),
@@ -2218,8 +2568,11 @@ async fn run_agent(
             // Подталкиваем ограниченное число раз, чтобы не зациклиться; в режиме «План» итог и есть план.
             if request.mode != "plan" {
                 // Вопрос к пользователю в конце — это осознанная остановка: ждём ответа, а не подталкиваем.
-                let unfinished_plan = plan_pending && plan_nudges < 3 && !response.text.trim_end().ends_with('?');
-                let announced = !unfinished_plan && announce_nudges < 1 && crate::plan_tool::announces_action(&response.text);
+                let unfinished_plan =
+                    plan_pending && plan_nudges < 3 && !response.text.trim_end().ends_with('?');
+                let announced = !unfinished_plan
+                    && announce_nudges < 1
+                    && crate::plan_tool::announces_action(&response.text);
                 if unfinished_plan || announced {
                     if unfinished_plan {
                         plan_nudges += 1;
@@ -2227,7 +2580,11 @@ async fn run_agent(
                         announce_nudges += 1;
                     }
                     turns.push(Turn::Assistant {
-                        text: if response.text.trim().is_empty() { "…".into() } else { response.text },
+                        text: if response.text.trim().is_empty() {
+                            "…".into()
+                        } else {
+                            response.text
+                        },
                         reasoning: response.reasoning,
                         tools: Vec::new(),
                     });
@@ -2251,9 +2608,15 @@ async fn run_agent(
                     SelfCheck::Declined | SelfCheck::Skipped => {}
                     SelfCheck::Done(results) => {
                         check_rounds += 1;
-                        if !crate::verify::all_passed(&results) && check_rounds < crate::verify::MAX_ROUNDS {
+                        if !crate::verify::all_passed(&results)
+                            && check_rounds < crate::verify::MAX_ROUNDS
+                        {
                             turns.push(Turn::Assistant {
-                                text: if response.text.trim().is_empty() { "Готово.".into() } else { response.text },
+                                text: if response.text.trim().is_empty() {
+                                    "Готово.".into()
+                                } else {
+                                    response.text
+                                },
                                 reasoning: response.reasoning,
                                 tools: Vec::new(),
                             });
@@ -2275,9 +2638,14 @@ async fn run_agent(
         let mut computer_failed = false;
         // Независимые read-only вызовы одной пачки выполняем параллельно (spawn_blocking),
         // результат подхватывается в обычном порядке ниже; права и отказы при этом не меняются.
-        let mut precomputed: std::collections::HashMap<usize, Result<String, String>> = std::collections::HashMap::new();
+        let mut precomputed: std::collections::HashMap<usize, Result<String, String>> =
+            std::collections::HashMap::new();
         if response.tool_calls.len() > 1 {
-            let work_root = match request.work_dir.as_deref().map(|d| crate::worktree::resolve_dir(app, d)) {
+            let work_root = match request
+                .work_dir
+                .as_deref()
+                .map(|d| crate::worktree::resolve_dir(app, d))
+            {
                 Some(Ok(dir)) => Some(dir),
                 _ => None,
             };
@@ -2291,9 +2659,19 @@ async fn run_agent(
                     if work_root.is_some() && !ISOLATED_TOOLS.contains(&call.name.as_str()) {
                         continue;
                     }
-                    let (app2, name2, args2, mode2) = (app.clone(), call.name.clone(), call.arguments.clone(), request.mode.clone());
+                    let (app2, name2, args2, mode2) = (
+                        app.clone(),
+                        call.name.clone(),
+                        call.arguments.clone(),
+                        request.mode.clone(),
+                    );
                     let work2 = work_root.clone();
-                    handles.push((index, tauri::async_runtime::spawn_blocking(move || execute_with_hooks(&app2, &name2, &args2, &mode2, work2.as_deref()))));
+                    handles.push((
+                        index,
+                        tauri::async_runtime::spawn_blocking(move || {
+                            execute_with_hooks(&app2, &name2, &args2, &mode2, work2.as_deref())
+                        }),
+                    ));
                 }
                 for (index, handle) in handles {
                     match handle.await {
@@ -2301,7 +2679,8 @@ async fn run_agent(
                             precomputed.insert(index, r);
                         }
                         Err(e) => {
-                            precomputed.insert(index, Err(format!("инструмент завершился аварийно: {e}")));
+                            precomputed
+                                .insert(index, Err(format!("инструмент завершился аварийно: {e}")));
                         }
                     }
                 }
@@ -2393,11 +2772,28 @@ async fn run_agent(
                 // Пользователь должен видеть точную команду целиком.
                 ai_service::truncate(&crate::mcp::describe_add(&call.arguments), 1500)
             } else {
-                let limit = if matches!(call.name.as_str(), "run_terminal_command" | "run_background_command" | "run_tests" | "git_commit") { 8_500 } else { 400 };
-                ai_service::truncate(&serde_json::to_string_pretty(&call.arguments).unwrap_or_default(), limit)
+                let limit = if matches!(
+                    call.name.as_str(),
+                    "run_terminal_command" | "run_background_command" | "run_tests" | "git_commit"
+                ) {
+                    8_500
+                } else {
+                    400
+                };
+                ai_service::truncate(
+                    &serde_json::to_string_pretty(&call.arguments).unwrap_or_default(),
+                    limit,
+                )
             };
-            let allowed =
-                request_permission(app, request, &call.name, &call.arguments, &args_pretty, cancel).await?;
+            let allowed = request_permission(
+                app,
+                request,
+                &call.name,
+                &call.arguments,
+                &args_pretty,
+                cancel,
+            )
+            .await?;
             if !allowed {
                 computer_failed |= crate::computer::is_computer_tool(&call.name);
                 let _ = app.emit(
@@ -2438,7 +2834,12 @@ async fn run_agent(
                 computer_actions += 1;
                 if computer_actions > crate::computer::MAX_ACTIONS {
                     let note = format!("Достигнут предел действий на компьютере за один запуск ({}). Остановись и опиши пользователю, что сделано.", crate::computer::MAX_ACTIONS);
-                    tool_results.push(Turn::ToolResult { id: call.id.clone(), name: call.name.clone(), result: format!("ОШИБКА: {note}"), images: Vec::new() });
+                    tool_results.push(Turn::ToolResult {
+                        id: call.id.clone(),
+                        name: call.name.clone(),
+                        result: format!("ОШИБКА: {note}"),
+                        images: Vec::new(),
+                    });
                     continue;
                 }
             }
@@ -2473,10 +2874,19 @@ async fn run_agent(
             }
             // Рабочая копия подсессии должна существовать и лежать в папке AIDE; иначе действие не выполняется
             // (открытым проектом её не подменяем).
-            let work = match request.work_dir.as_deref().map(|d| crate::worktree::resolve_dir(app, d)) {
+            let work = match request
+                .work_dir
+                .as_deref()
+                .map(|d| crate::worktree::resolve_dir(app, d))
+            {
                 Some(Ok(dir)) => Some(dir),
                 Some(Err(e)) => {
-                    tool_results.push(Turn::ToolResult { id: call.id.clone(), name: call.name.clone(), result: format!("ОШИБКА: {e}"), images: Vec::new() });
+                    tool_results.push(Turn::ToolResult {
+                        id: call.id.clone(),
+                        name: call.name.clone(),
+                        result: format!("ОШИБКА: {e}"),
+                        images: Vec::new(),
+                    });
                     continue;
                 }
                 None => None,
@@ -2546,7 +2956,9 @@ async fn run_agent(
                     // Секреты не должны уходить провайдеру в результатах инструментов (см. secret_guard).
                     let (result, redacted) = crate::secret_guard::redact_secrets(&result);
                     let result = if redacted > 0 {
-                        format!("{result}\n[secret_guard: замаскировано значений секретов: {redacted}]")
+                        format!(
+                            "{result}\n[secret_guard: замаскировано значений секретов: {redacted}]"
+                        )
                     } else {
                         result
                     };
@@ -2565,7 +2977,14 @@ async fn run_agent(
                             args: args_pretty,
                             status: "ok".into(),
                             // План показывается в чате целиком: ему можно больше места, чем обычному результату.
-                            result: ai_service::truncate(&result, if call.name == "update_plan" { 3_000 } else { MAX_TOOL_EVENT_CHARS }),
+                            result: ai_service::truncate(
+                                &result,
+                                if call.name == "update_plan" {
+                                    3_000
+                                } else {
+                                    MAX_TOOL_EVENT_CHARS
+                                },
+                            ),
                             iteration: iteration as u32,
                         },
                     );
@@ -2659,15 +3078,32 @@ async fn self_check(
         Ok(c) if c.is_empty() => return Ok(SelfCheck::Skipped),
         Ok(c) => c,
         Err(e) => {
-            emit(&json!({ "command": crate::verify::CONFIG_PATH }).to_string(), "error", &e);
+            emit(
+                &json!({ "command": crate::verify::CONFIG_PATH }).to_string(),
+                "error",
+                &e,
+            );
             return Ok(SelfCheck::Skipped);
         }
     };
-    let commands = checks.iter().map(|c| c.command.as_str()).collect::<Vec<_>>().join(" && ");
+    let commands = checks
+        .iter()
+        .map(|c| c.command.as_str())
+        .collect::<Vec<_>>()
+        .join(" && ");
     let args_value = json!({ "command": commands });
     let args = serde_json::to_string_pretty(&args_value).unwrap_or_default();
     // Команды могут прийти из файла проекта — запускаем их только с разрешения, как любую команду терминала.
-    if !request_permission(app, request, "run_terminal_command", &args_value, &ai_service::truncate(&args, 1500), cancel).await? {
+    if !request_permission(
+        app,
+        request,
+        "run_terminal_command",
+        &args_value,
+        &ai_service::truncate(&args, 1500),
+        cancel,
+    )
+    .await?
+    {
         emit(&args, "denied", "Действие отклонено пользователем");
         return Ok(SelfCheck::Declined);
     }
@@ -2683,20 +3119,38 @@ async fn self_check(
         _ = ai_service::wait_cancel(cancel) => return Err("canceled".into()),
     };
     let passed = crate::verify::all_passed(&results);
-    emit(&args, if passed { "ok" } else { "error" }, &crate::verify::summary(&results));
+    emit(
+        &args,
+        if passed { "ok" } else { "error" },
+        &crate::verify::summary(&results),
+    );
     Ok(SelfCheck::Done(results))
 }
 
 /// Слабые модели придумывают имена инструментов (search_file вместо search_files). Подсказываем похожие настоящие.
 fn unknown_tool_message(name: &str) -> String {
     let words = |n: &str| -> Vec<String> {
-        n.split('_').filter(|w| w.len() > 2).map(|w| w.trim_end_matches('s').to_string()).collect()
+        n.split('_')
+            .filter(|w| w.len() > 2)
+            .map(|w| w.trim_end_matches('s').to_string())
+            .collect()
     };
     let wanted = words(name);
     // Совпавший глагол (первое слово: search_*, read_*) важнее общего существительного (*_file).
     let score = |real: &str| -> u32 {
         let rw = words(real);
-        wanted.iter().enumerate().filter(|(_, w)| rw.contains(w)).map(|(i, w)| if i == 0 && rw.first() == Some(w) { 3 } else { 1 }).sum()
+        wanted
+            .iter()
+            .enumerate()
+            .filter(|(_, w)| rw.contains(w))
+            .map(|(i, w)| {
+                if i == 0 && rw.first() == Some(w) {
+                    3
+                } else {
+                    1
+                }
+            })
+            .sum()
     };
     let mut scored: Vec<(u32, String)> = tool_defs("agent")
         .iter()
@@ -2709,7 +3163,10 @@ fn unknown_tool_message(name: &str) -> String {
     if similar.is_empty() {
         format!("Неизвестный инструмент: {name}. Используй только инструменты из списка.")
     } else {
-        format!("Неизвестный инструмент: {name}. Похожие настоящие: {}.", similar.join(", "))
+        format!(
+            "Неизвестный инструмент: {name}. Похожие настоящие: {}.",
+            similar.join(", ")
+        )
     }
 }
 
@@ -2721,10 +3178,18 @@ fn str_arg(args: &Value, name: &str) -> Result<String, String> {
 }
 
 /// Diff-превью для окна разрешения: что именно изменится, до того как пользователь согласится.
-fn permission_preview(app: &AppHandle, request: &AgentRequest, tool: &str, args: &Value) -> Option<String> {
+fn permission_preview(
+    app: &AppHandle,
+    request: &AgentRequest,
+    tool: &str,
+    args: &Value,
+) -> Option<String> {
     let trunc = |s: String| -> String { s.chars().take(12_000).collect() };
     match tool {
-        "apply_patch" => args.get("diff").and_then(Value::as_str).map(|d| trunc(d.to_string())),
+        "apply_patch" => args
+            .get("diff")
+            .and_then(Value::as_str)
+            .map(|d| trunc(d.to_string())),
         "apply_edits" => {
             let edits = args.get("edits").and_then(Value::as_array)?;
             let mut out = String::new();
@@ -2741,21 +3206,30 @@ fn permission_preview(app: &AppHandle, request: &AgentRequest, tool: &str, args:
             let to = args.get("to").and_then(Value::as_str).unwrap_or("?");
             Some(format!("{from} → {to}"))
         }
-        "create_dir" => Some(format!("mkdir {}", args.get("path").and_then(Value::as_str).unwrap_or("?"))),
+        "create_dir" => Some(format!(
+            "mkdir {}",
+            args.get("path").and_then(Value::as_str).unwrap_or("?")
+        )),
         "lsp_rename" => Some(format!(
             "переименовать {} → {} (файл {})",
             args.get("symbol").and_then(Value::as_str).unwrap_or("?"),
             args.get("new_name").and_then(Value::as_str).unwrap_or("?"),
             args.get("path").and_then(Value::as_str).unwrap_or("?"),
         )),
-        "lsp_format" => Some(format!("отформатировать {}", args.get("path").and_then(Value::as_str).unwrap_or("?"))),
+        "lsp_format" => Some(format!(
+            "отформатировать {}",
+            args.get("path").and_then(Value::as_str).unwrap_or("?")
+        )),
         "write_file" | "create_file" | "delete_file" | "apply_edit" => {
             if request.work_dir.is_some() {
                 return None; // содержимое рабочей копии здесь не показываем, чтобы не соврать
             }
             let root = crate::fs_commands::workspace_root(&app.state::<WorkspaceRoot>()).ok()?;
             let path = args.get("path").and_then(Value::as_str)?;
-            let old = crate::fs_commands::resolve_existing(&root, path).ok().and_then(|p| fs::read_to_string(p).ok()).unwrap_or_default();
+            let old = crate::fs_commands::resolve_existing(&root, path)
+                .ok()
+                .and_then(|p| fs::read_to_string(p).ok())
+                .unwrap_or_default();
             let new_content: String = match tool {
                 "delete_file" => String::new(),
                 "apply_edit" => {
@@ -2763,7 +3237,11 @@ fn permission_preview(app: &AppHandle, request: &AgentRequest, tool: &str, args:
                     let new_t = args.get("new_text").and_then(Value::as_str).unwrap_or("");
                     replace_unique(&old, old_t, new_t).ok()?
                 }
-                _ => args.get("content").and_then(Value::as_str).unwrap_or("").to_string(),
+                _ => args
+                    .get("content")
+                    .and_then(Value::as_str)
+                    .unwrap_or("")
+                    .to_string(),
             };
             Some(trunc(crate::patch::unified_diff(&old, &new_content, path)))
         }
@@ -2795,22 +3273,26 @@ async fn request_permission(
         // Снимок, ожидание и список окон безопасны. Остальное — по подтверждению; без него только в режиме «Свобода»,
         // и то не прямой запуск программ и ссылок.
         crate::computer::needs_approval(tool, mode)
-    } else { match mode {
-        "full" if !crate::mcp::is_manage_tool(tool) => return Ok(true),
-        "full" => true,
-        "ask" => true,
-        // Инструменты MCP-серверов могут делать что угодно, поэтому в режиме «Авто» они тоже спрашивают.
-        _ => crate::mcp::is_mcp_tool(tool)
-            || crate::app_bridge::needs_confirmation(tool, args)
-            || matches!(
-                tool,
-                "browser_eval" | "write_file" | "create_file" | "delete_file" | "apply_edit" | "apply_patch" | "apply_edits"
+    } else {
+        match mode {
+            "full" if !crate::mcp::is_manage_tool(tool) => return Ok(true),
+            "full" => true,
+            "ask" => true,
+            // Инструменты MCP-серверов могут делать что угодно, поэтому в режиме «Авто» они тоже спрашивают.
+            _ => {
+                crate::mcp::is_mcp_tool(tool)
+                    || crate::app_bridge::needs_confirmation(tool, args)
+                    || matches!(
+                        tool,
+                        "browser_eval" | "write_file" | "create_file" | "delete_file" | "apply_edit" | "apply_patch" | "apply_edits"
                     | "create_dir" | "move_file" | "git_commit" | "run_tests" | "lsp_format" | "lsp_rename" | "debug_launch" | "debug_request"
                     | "remember_note" | "todo_write" | "run_terminal_command" | "run_background_command"
                     // Запрос уходит стороннему сервису.
                     | "web_search"
-            ),
-    } };
+                    )
+            }
+        }
+    };
     if !sensitive {
         return Ok(true);
     }
@@ -2856,7 +3338,12 @@ fn walk_tree(dir: &Path, depth: usize, max_lines: usize, lines: &mut Vec<String>
     };
     let mut list: Vec<_> = entries
         .filter_map(|e| e.ok())
-        .map(|e| (e.file_name().to_string_lossy().to_string(), e.file_type().ok()))
+        .map(|e| {
+            (
+                e.file_name().to_string_lossy().to_string(),
+                e.file_type().ok(),
+            )
+        })
         .collect();
     list.sort_by(|a, b| {
         let a_dir = a.1.as_ref().map(|t| t.is_dir()).unwrap_or(false);
@@ -2886,20 +3373,39 @@ fn walk_tree(dir: &Path, depth: usize, max_lines: usize, lines: &mut Vec<String>
 }
 
 /// Инструмент плюс хуки пользователя после удачной правки файла.
-fn execute_with_hooks(app: &AppHandle, name: &str, args: &Value, mode: &str, work_dir: Option<&Path>) -> Result<String, String> {
+fn execute_with_hooks(
+    app: &AppHandle,
+    name: &str,
+    args: &Value,
+    mode: &str,
+    work_dir: Option<&Path>,
+) -> Result<String, String> {
     let result = execute_tool(app, name, args, mode, work_dir)?;
-    if !matches!(name, "write_file" | "create_file" | "apply_edit" | "lsp_format") {
+    if !matches!(
+        name,
+        "write_file" | "create_file" | "apply_edit" | "lsp_format"
+    ) {
         return Ok(result);
     }
-    let Some(path) = args.get("path").and_then(Value::as_str) else { return Ok(result) };
-    let Ok(root) = tool_root(app, work_dir) else { return Ok(result) };
-    let Ok(file) = crate::fs_commands::resolve_existing(&root, path) else { return Ok(result) };
-    Ok(match crate::hooks::after_edit(app, &root, &file.to_string_lossy()) {
-        Some(report) => format!("{result}
+    let Some(path) = args.get("path").and_then(Value::as_str) else {
+        return Ok(result);
+    };
+    let Ok(root) = tool_root(app, work_dir) else {
+        return Ok(result);
+    };
+    let Ok(file) = crate::fs_commands::resolve_existing(&root, path) else {
+        return Ok(result);
+    };
+    Ok(
+        match crate::hooks::after_edit(app, &root, &file.to_string_lossy()) {
+            Some(report) => format!(
+                "{result}
 
-{report}"),
-        None => result,
-    })
+{report}"
+            ),
+            None => result,
+        },
+    )
 }
 
 /// Корень, в котором работают инструменты: рабочая копия подсессии или открытый проект.
@@ -2920,7 +3426,9 @@ fn replace_unique(content: &str, old_text: &str, new_text: &str) -> Result<Strin
         return Err("old_text не найден в файле".into());
     }
     if count > 1 {
-        return Err(format!("old_text встречается {count} раз — уточните фрагмент"));
+        return Err(format!(
+            "old_text встречается {count} раз — уточните фрагмент"
+        ));
     }
     Ok(content.replacen(old_text, new_text, 1))
 }
@@ -2938,7 +3446,11 @@ fn git_run(root: &Path, args: &[&str]) -> Result<String, String> {
         Ok(stdout)
     } else {
         let err = String::from_utf8_lossy(&out.stderr).trim().to_string();
-        Err(if err.is_empty() { format!("git завершился с кодом {}", out.status.code().unwrap_or(-1)) } else { err })
+        Err(if err.is_empty() {
+            format!("git завершился с кодом {}", out.status.code().unwrap_or(-1))
+        } else {
+            err
+        })
     }
 }
 
@@ -3000,7 +3512,9 @@ fn detect_test_command(root: &Path) -> Option<String> {
     if root.join("go.mod").exists() {
         return Some("go test ./...".into());
     }
-    let has_pytest = ["pytest.ini", "pyproject.toml", "setup.cfg"].iter().any(|f| root.join(f).exists());
+    let has_pytest = ["pytest.ini", "pyproject.toml", "setup.cfg"]
+        .iter()
+        .any(|f| root.join(f).exists());
     if has_pytest {
         return Some("python -m pytest -q".into());
     }
@@ -3023,11 +3537,18 @@ fn summarize_test_output(output: &str) -> String {
     };
     let passed = count("passed");
     let failed = count("failed");
-    let go_ok = output.lines().filter(|l| l.starts_with("ok ") || l.starts_with("ok\t")).count();
+    let go_ok = output
+        .lines()
+        .filter(|l| l.starts_with("ok ") || l.starts_with("ok\t"))
+        .count();
     let go_fail = output.lines().filter(|l| l.starts_with("FAIL")).count();
     let mut head = String::new();
     if passed.is_some() || failed.is_some() {
-        head.push_str(&format!("Итого: passed={} failed={}\n", passed.unwrap_or(0), failed.unwrap_or(0)));
+        head.push_str(&format!(
+            "Итого: passed={} failed={}\n",
+            passed.unwrap_or(0),
+            failed.unwrap_or(0)
+        ));
     } else if go_ok > 0 || go_fail > 0 {
         head.push_str(&format!("Итого (пакеты Go): ok={go_ok} FAIL={go_fail}\n"));
     }
@@ -3035,7 +3556,11 @@ fn summarize_test_output(output: &str) -> String {
         .lines()
         .filter(|l| {
             let low = l.to_lowercase();
-            low.contains("fail") || low.contains("error") || low.contains("panic") || low.contains("✗") || low.contains("×")
+            low.contains("fail")
+                || low.contains("error")
+                || low.contains("panic")
+                || low.contains("✗")
+                || low.contains("×")
         })
         .collect();
     let tail_start = output.chars().count().saturating_sub(3_000);
@@ -3060,8 +3585,20 @@ fn is_parallel_readonly(name: &str) -> bool {
     // LSP-вызовы сюда не входят: параллельные ensure() одного сервера убивают сессии друг друга при старте.
     matches!(
         name,
-        "read_file" | "list_dir" | "get_tree" | "search_files" | "search_code" | "find_symbol" | "project_map"
-            | "browse_page" | "list_skills" | "read_skill" | "git_status" | "git_diff" | "git_log" | "todo_read"
+        "read_file"
+            | "list_dir"
+            | "get_tree"
+            | "search_files"
+            | "search_code"
+            | "find_symbol"
+            | "project_map"
+            | "browse_page"
+            | "list_skills"
+            | "read_skill"
+            | "git_status"
+            | "git_diff"
+            | "git_log"
+            | "todo_read"
     )
 }
 
@@ -3077,7 +3614,13 @@ fn is_retryable_provider_error(error: &str) -> bool {
         || e.contains("service unavailable")
 }
 
-fn execute_tool(app: &AppHandle, name: &str, args: &Value, mode: &str, work_dir: Option<&Path>) -> Result<String, String> {
+fn execute_tool(
+    app: &AppHandle,
+    name: &str,
+    args: &Value,
+    mode: &str,
+    work_dir: Option<&Path>,
+) -> Result<String, String> {
     if work_dir.is_some() && !ISOLATED_TOOLS.contains(&name) {
         return Err("Этот инструмент недоступен в изолированной подсессии".into());
     }
@@ -3091,7 +3634,11 @@ fn execute_tool(app: &AppHandle, name: &str, args: &Value, mode: &str, work_dir:
         return serde_json::to_string(&skills).map_err(|e| e.to_string());
     }
     if name == "read_skill" {
-        return crate::skills::read(app, &str_arg(args, "id")?, args.get("file").and_then(Value::as_str));
+        return crate::skills::read(
+            app,
+            &str_arg(args, "id")?,
+            args.get("file").and_then(Value::as_str),
+        );
     }
     if name == "get_diagnostics" {
         return crate::lsp::agent_diagnostics(app, args.get("path").and_then(Value::as_str));
@@ -3103,7 +3650,9 @@ fn execute_tool(app: &AppHandle, name: &str, args: &Value, mode: &str, work_dir:
         match tool_root(app, work_dir) {
             Ok(root) => root,
             Err(_) if mode == "computer" && name == "run_terminal_command" => dirs_next::home_dir()
-                .unwrap_or_else(|| std::env::current_dir().unwrap_or_else(|_| std::path::PathBuf::from("."))),
+                .unwrap_or_else(|| {
+                    std::env::current_dir().unwrap_or_else(|_| std::path::PathBuf::from("."))
+                }),
             Err(e) => return Err(e),
         }
     };
@@ -3183,9 +3732,7 @@ fn execute_tool(app: &AppHandle, name: &str, args: &Value, mode: &str, work_dir:
                             for (idx, line) in content.lines().enumerate() {
                                 if line.to_lowercase().contains(&q) {
                                     let full = entry.path();
-                                    let rel = full
-                                        .strip_prefix(&root)
-                                        .unwrap_or(&full);
+                                    let rel = full.strip_prefix(&root).unwrap_or(&full);
                                     results.push(format!(
                                         "{}:{}: {}",
                                         rel.to_string_lossy(),
@@ -3293,16 +3840,27 @@ fn execute_tool(app: &AppHandle, name: &str, args: &Value, mode: &str, work_dir:
             }
             let command = str_arg(args, "command")?;
             crate::hooks::before_command(app, &root, &command)?;
-            let id = app.state::<crate::background::BackgroundTasks>().start(&root, &command)?;
-            let _ = app.emit("terminal-output", terminal::terminal_output_payload(&format!("> {command}  [фон {id}]\n"), false));
+            let id = app
+                .state::<crate::background::BackgroundTasks>()
+                .start(&root, &command)?;
+            let _ = app.emit(
+                "terminal-output",
+                terminal::terminal_output_payload(&format!("> {command}  [фон {id}]\n"), false),
+            );
             crate::background::changed(app);
-            Ok(format!("Команда запущена в фоне, номер {id}. Вывод: read_background_output."))
+            Ok(format!(
+                "Команда запущена в фоне, номер {id}. Вывод: read_background_output."
+            ))
         }
         "read_background_output" | "stop_background_command" => {
             if mode != "agent" {
                 return Err("Фоновые команды доступны только в режиме «Агент»".into());
             }
-            let id = args.get("id").and_then(Value::as_u64).and_then(|v| u32::try_from(v).ok()).ok_or("Нужен номер фоновой команды (id)")?;
+            let id = args
+                .get("id")
+                .and_then(Value::as_u64)
+                .and_then(|v| u32::try_from(v).ok())
+                .ok_or("Нужен номер фоновой команды (id)")?;
             let tasks = app.state::<crate::background::BackgroundTasks>();
             if name == "read_background_output" {
                 tasks.read(id)
@@ -3321,17 +3879,28 @@ fn execute_tool(app: &AppHandle, name: &str, args: &Value, mode: &str, work_dir:
             for p in &paths {
                 notify(&root.join(p).to_string_lossy());
             }
-            Ok(format!("Патч применён к {} файлам: {}", paths.len(), paths.join(", ")))
+            Ok(format!(
+                "Патч применён к {} файлам: {}",
+                paths.len(),
+                paths.join(", ")
+            ))
         }
         "apply_edits" => {
-            let edits = args.get("edits").and_then(Value::as_array).ok_or("нужен массив edits")?;
+            let edits = args
+                .get("edits")
+                .and_then(Value::as_array)
+                .ok_or("нужен массив edits")?;
             if edits.is_empty() || edits.len() > 50 {
                 return Err("От 1 до 50 замен за вызов".into());
             }
             // Сначала всё проверяем и считаем, пишем только потом (all-or-nothing).
             let mut planned: Vec<(std::path::PathBuf, String, String)> = Vec::new();
             for e in edits {
-                let path = e.get("path").and_then(Value::as_str).ok_or("у замены нет path")?.to_string();
+                let path = e
+                    .get("path")
+                    .and_then(Value::as_str)
+                    .ok_or("у замены нет path")?
+                    .to_string();
                 if crate::secret_guard::is_secret_path(&path) {
                     return Err(format!("Замена в секретном файле запрещена: {path}"));
                 }
@@ -3339,7 +3908,8 @@ fn execute_tool(app: &AppHandle, name: &str, args: &Value, mode: &str, work_dir:
                 let new_text = e.get("new_text").and_then(Value::as_str).unwrap_or("");
                 let p = crate::fs_commands::resolve_existing(&root, &path)?;
                 let content = fs::read_to_string(&p).map_err(|err| format!("{path}: {err}"))?;
-                let updated = replace_unique(&content, old_text, new_text).map_err(|err| format!("{path}: {err}"))?;
+                let updated = replace_unique(&content, old_text, new_text)
+                    .map_err(|err| format!("{path}: {err}"))?;
                 planned.push((p, updated, path));
             }
             let mut done = Vec::new();
@@ -3348,7 +3918,11 @@ fn execute_tool(app: &AppHandle, name: &str, args: &Value, mode: &str, work_dir:
                 notify(&p.to_string_lossy());
                 done.push(rel.clone());
             }
-            Ok(format!("Применено замен: {}. Файлы: {}", done.len(), done.join(", ")))
+            Ok(format!(
+                "Применено замен: {}. Файлы: {}",
+                done.len(),
+                done.join(", ")
+            ))
         }
         "create_dir" => {
             let path = str_arg(args, "path")?;
@@ -3359,7 +3933,9 @@ fn execute_tool(app: &AppHandle, name: &str, args: &Value, mode: &str, work_dir:
         "move_file" => {
             let from = str_arg(args, "from")?;
             let to = str_arg(args, "to")?;
-            if crate::secret_guard::is_secret_path(&from) || crate::secret_guard::is_secret_path(&to) {
+            if crate::secret_guard::is_secret_path(&from)
+                || crate::secret_guard::is_secret_path(&to)
+            {
                 return Err("Перемещение секретных файлов запрещено".into());
             }
             let src = crate::fs_commands::resolve_existing(&root, &from)?;
@@ -3370,7 +3946,10 @@ fn execute_tool(app: &AppHandle, name: &str, args: &Value, mode: &str, work_dir:
                 crate::fs_commands::resolve_new(&root, &to)?
             } else {
                 let to_path = Path::new(&to);
-                let file_name = to_path.file_name().ok_or("у назначения нет имени файла")?.to_os_string();
+                let file_name = to_path
+                    .file_name()
+                    .ok_or("у назначения нет имени файла")?
+                    .to_os_string();
                 for c in to_path.components() {
                     match c {
                         std::path::Component::Normal(_) | std::path::Component::CurDir => {}
@@ -3378,13 +3957,18 @@ fn execute_tool(app: &AppHandle, name: &str, args: &Value, mode: &str, work_dir:
                     }
                 }
                 let parent_abs = match to_path.parent() {
-                    Some(parent) if !parent.as_os_str().is_empty() => create_dir_within(&root, &parent.to_string_lossy())?,
+                    Some(parent) if !parent.as_os_str().is_empty() => {
+                        create_dir_within(&root, &parent.to_string_lossy())?
+                    }
                     _ => root.clone(),
                 };
                 parent_abs.join(file_name)
             };
             if dest.exists() {
-                return Err(format!("Назначение уже существует: {}", dest.to_string_lossy()));
+                return Err(format!(
+                    "Назначение уже существует: {}",
+                    dest.to_string_lossy()
+                ));
             }
             if let Ok(sc) = src.canonicalize() {
                 if let Ok(dc) = dest.canonicalize() {
@@ -3425,17 +4009,29 @@ fn execute_tool(app: &AppHandle, name: &str, args: &Value, mode: &str, work_dir:
                 git_args.push("--staged");
             }
             let path_owned;
-            if let Some(rel) = args.get("path").and_then(Value::as_str).filter(|s| !s.trim().is_empty()) {
+            if let Some(rel) = args
+                .get("path")
+                .and_then(Value::as_str)
+                .filter(|s| !s.trim().is_empty())
+            {
                 crate::fs_commands::resolve_existing(&root, rel)?;
                 path_owned = rel.to_string();
                 git_args.push("--");
                 git_args.push(&path_owned);
             }
             let out = git_run(&root, &git_args)?;
-            Ok(if out.trim().is_empty() { "Изменений нет.".into() } else { out })
+            Ok(if out.trim().is_empty() {
+                "Изменений нет.".into()
+            } else {
+                out
+            })
         }
         "git_log" => {
-            let limit = args.get("limit").and_then(Value::as_u64).unwrap_or(10).clamp(1, 50);
+            let limit = args
+                .get("limit")
+                .and_then(Value::as_u64)
+                .unwrap_or(10)
+                .clamp(1, 50);
             let n = limit.to_string();
             git_run(&root, &["log", "--oneline", "--decorate=short", "-n", &n])
         }
@@ -3462,7 +4058,11 @@ fn execute_tool(app: &AppHandle, name: &str, args: &Value, mode: &str, work_dir:
                 return Err("Команда длиннее 8000 символов".into());
             }
             crate::hooks::before_command(app, &root, &command)?;
-            let timeout = args.get("timeout_seconds").and_then(Value::as_u64).unwrap_or(300).clamp(1, 600);
+            let timeout = args
+                .get("timeout_seconds")
+                .and_then(Value::as_u64)
+                .unwrap_or(300)
+                .clamp(1, 600);
             let _ = app.emit(
                 "terminal-output",
                 terminal::terminal_output_payload(&format!("> {command}\n"), false),
@@ -3472,11 +4072,22 @@ fn execute_tool(app: &AppHandle, name: &str, args: &Value, mode: &str, work_dir:
                 "terminal-output",
                 terminal::terminal_output_payload(&result, false),
             );
-            Ok(format!("Команда: {command}\n{}", summarize_test_output(&result)))
+            Ok(format!(
+                "Команда: {command}\n{}",
+                summarize_test_output(&result)
+            ))
         }
-        "lsp_definition" | "lsp_references" | "lsp_hover" | "lsp_document_symbols" | "lsp_format" | "lsp_rename" => {
+        "lsp_definition"
+        | "lsp_references"
+        | "lsp_hover"
+        | "lsp_document_symbols"
+        | "lsp_format"
+        | "lsp_rename" => {
             if work_dir.is_some() {
-                return Err("LSP-инструменты работают в открытом проекте, а не в изолированной подсессии".into());
+                return Err(
+                    "LSP-инструменты работают в открытом проекте, а не в изолированной подсессии"
+                        .into(),
+                );
             }
             let path = str_arg(args, "path")?;
             match name {
@@ -3487,7 +4098,11 @@ fn execute_tool(app: &AppHandle, name: &str, args: &Value, mode: &str, work_dir:
                 "lsp_format" => crate::lsp::agent_format(app, &path),
                 _ => {
                     let new_name = str_arg(args, "new_name")?;
-                    if new_name.trim().is_empty() || new_name.chars().count() > 100 || new_name.contains(|c: char| !(c.is_alphanumeric() || c == '_' || c == '$')) {
+                    if new_name.trim().is_empty()
+                        || new_name.chars().count() > 100
+                        || new_name
+                            .contains(|c: char| !(c.is_alphanumeric() || c == '_' || c == '$'))
+                    {
                         return Err("Недопустимое новое имя символа".into());
                     }
                     crate::lsp::agent_rename(app, &path, args, new_name.trim())
@@ -3496,7 +4111,10 @@ fn execute_tool(app: &AppHandle, name: &str, args: &Value, mode: &str, work_dir:
         }
         "debug_launch" => {
             if work_dir.is_some() {
-                return Err("Отладка агента работает в открытом проекте, а не в изолированной подсессии".into());
+                return Err(
+                    "Отладка агента работает в открытом проекте, а не в изолированной подсессии"
+                        .into(),
+                );
             }
             let path = str_arg(args, "path")?;
             let lines: Vec<u64> = args
@@ -3504,12 +4122,18 @@ fn execute_tool(app: &AppHandle, name: &str, args: &Value, mode: &str, work_dir:
                 .and_then(Value::as_array)
                 .map(|a| a.iter().filter_map(Value::as_u64).collect())
                 .unwrap_or_default();
-            let stop_on_entry = args.get("stop_on_entry").and_then(Value::as_bool).unwrap_or(false);
+            let stop_on_entry = args
+                .get("stop_on_entry")
+                .and_then(Value::as_bool)
+                .unwrap_or(false);
             crate::dap::agent_debug_launch(app, &path, &lines, stop_on_entry)
         }
         "debug_request" => {
             if work_dir.is_some() {
-                return Err("Отладка агента работает в открытом проекте, а не в изолированной подсессии".into());
+                return Err(
+                    "Отладка агента работает в открытом проекте, а не в изолированной подсессии"
+                        .into(),
+                );
             }
             let command = str_arg(args, "command")?;
             let arguments = args.get("arguments").cloned().unwrap_or_else(|| json!({}));
@@ -3525,7 +4149,10 @@ fn execute_tool(app: &AppHandle, name: &str, args: &Value, mode: &str, work_dir:
             if text.is_empty() || text.chars().count() > 4_000 {
                 return Err("Факт: от 1 до 4000 символов".into());
             }
-            let scope = args.get("scope").and_then(Value::as_str).unwrap_or("project");
+            let scope = args
+                .get("scope")
+                .and_then(Value::as_str)
+                .unwrap_or("project");
             match scope {
                 "personal" => {
                     if work_dir.is_some() {
@@ -3543,7 +4170,10 @@ fn execute_tool(app: &AppHandle, name: &str, args: &Value, mode: &str, work_dir:
             }
         }
         "todo_write" => {
-            let items = args.get("items").and_then(Value::as_array).ok_or("нужен массив items")?;
+            let items = args
+                .get("items")
+                .and_then(Value::as_array)
+                .ok_or("нужен массив items")?;
             if items.len() > 100 {
                 return Err("Не больше 100 дел".into());
             }
@@ -3553,7 +4183,10 @@ fn execute_tool(app: &AppHandle, name: &str, args: &Value, mode: &str, work_dir:
                 if text.is_empty() || text.chars().count() > 200 {
                     return Err("Каждое дело: от 1 до 200 символов".into());
                 }
-                let status = it.get("status").and_then(Value::as_str).unwrap_or("pending");
+                let status = it
+                    .get("status")
+                    .and_then(Value::as_str)
+                    .unwrap_or("pending");
                 if !matches!(status, "pending" | "in_progress" | "done") {
                     return Err("status: pending, in_progress или done".into());
                 }
@@ -3562,8 +4195,12 @@ fn execute_tool(app: &AppHandle, name: &str, args: &Value, mode: &str, work_dir:
             let dir = root.join(".aide");
             fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
             let file = dir.join("todos.json");
-            fs::write(&file, serde_json::to_string_pretty(&Value::Array(out_items)).map_err(|e| e.to_string())?)
-                .map_err(|e| e.to_string())?;
+            fs::write(
+                &file,
+                serde_json::to_string_pretty(&Value::Array(out_items))
+                    .map_err(|e| e.to_string())?,
+            )
+            .map_err(|e| e.to_string())?;
             notify(&file.to_string_lossy());
             Ok(format!("Список дел сохранён: {} пунктов", items.len()))
         }
@@ -3589,7 +4226,10 @@ mod browser_preference_tests {
         for tool in ["browser_open", "browser_eval", "browser_console"] {
             assert!(p.contains(tool), "в промпте агента нет {tool}");
         }
-        assert!(p.contains("Playwright"), "промпт должен объяснять, когда брать Playwright");
+        assert!(
+            p.contains("Playwright"),
+            "промпт должен объяснять, когда брать Playwright"
+        );
     }
 
     #[test]
@@ -3637,7 +4277,10 @@ mod app_control_tests {
     fn app_control_tools_are_offered_to_agent_only() {
         let agent = names("agent");
         for tool in ["app_state", "app_navigate", "design_control"] {
-            assert!(agent.iter().any(|n| n == tool), "в режиме агента нет {tool}");
+            assert!(
+                agent.iter().any(|n| n == tool),
+                "в режиме агента нет {tool}"
+            );
         }
         let plan = names("plan");
         assert!(!plan.iter().any(|n| crate::app_bridge::is_bridge_tool(n)));
@@ -3646,7 +4289,10 @@ mod app_control_tests {
     #[test]
     fn design_control_requires_an_action() {
         let defs = tool_defs("agent");
-        let d = defs.iter().find(|t| t["name"] == "design_control").expect("design_control");
+        let d = defs
+            .iter()
+            .find(|t| t["name"] == "design_control")
+            .expect("design_control");
         assert_eq!(d["required"], json!(["action"]));
         assert!(d["parameters"]["action"].is_object());
     }
@@ -3684,22 +4330,48 @@ mod local_model_tests {
 
     #[test]
     fn compact_tool_set_keeps_core_tools_and_drops_heavy_ones() {
-        let all: Vec<String> = tool_defs("agent").iter().filter_map(|t| t["name"].as_str().map(String::from)).collect();
-        let kept: Vec<&String> = all.iter().filter(|n| COMPACT_TOOLS.contains(&n.as_str())).collect();
+        let all: Vec<String> = tool_defs("agent")
+            .iter()
+            .filter_map(|t| t["name"].as_str().map(String::from))
+            .collect();
+        let kept: Vec<&String> = all
+            .iter()
+            .filter(|n| COMPACT_TOOLS.contains(&n.as_str()))
+            .collect();
         // Все инструменты из списка действительно существуют (опечатка тихо убрала бы инструмент у агента).
         for tool in COMPACT_TOOLS {
-            assert!(all.iter().any(|n| n == tool), "в списке компактных инструментов нет {tool}");
+            assert!(
+                all.iter().any(|n| n == tool),
+                "в списке компактных инструментов нет {tool}"
+            );
         }
         assert_eq!(kept.len(), COMPACT_TOOLS.len());
-        for heavy in ["design_control", "app_state", "app_navigate", "browser_open", "browse_page"] {
+        for heavy in [
+            "design_control",
+            "app_state",
+            "app_navigate",
+            "browser_open",
+            "browse_page",
+        ] {
             assert!(!COMPACT_TOOLS.contains(&heavy));
         }
         // Урезанный набор заметно меньше полного.
-        let size = |names: &[&str]| tool_defs("agent").iter().filter(|t| names.contains(&t["name"].as_str().unwrap_or(""))).map(|t| t.to_string().len()).sum::<usize>();
+        let size = |names: &[&str]| {
+            tool_defs("agent")
+                .iter()
+                .filter(|t| names.contains(&t["name"].as_str().unwrap_or("")))
+                .map(|t| t.to_string().len())
+                .sum::<usize>()
+        };
         let full: usize = tool_defs("agent").iter().map(|t| t.to_string().len()).sum();
         // Сейчас ~6,6 КБ против ~13 КБ: порог с запасом, чтобы тест ловил случайное раздувание набора.
-        assert!(size(&COMPACT_TOOLS) * 10 < full * 6, "компактный набор должен быть заметно короче полного");
-        assert!(agent_system_prompt_compact().len() * 3 < agent_system_prompt("agent", &None).len());
+        assert!(
+            size(&COMPACT_TOOLS) * 10 < full * 6,
+            "компактный набор должен быть заметно короче полного"
+        );
+        assert!(
+            agent_system_prompt_compact().len() * 3 < agent_system_prompt("agent", &None).len()
+        );
     }
 
     #[test]
@@ -3708,17 +4380,35 @@ mod local_model_tests {
         // Первый вызов: id + имя, потом куски аргументов без id и без index.
         let c1 = json!({ "id": "call_a", "function": { "name": "read_file", "arguments": "" } });
         let s = tool_call_slot(&calls, &c1);
-        calls.entry(s).or_insert((String::new(), String::new(), String::new())).0 = "call_a".into();
+        calls
+            .entry(s)
+            .or_insert((String::new(), String::new(), String::new()))
+            .0 = "call_a".into();
         assert_eq!(s, 0);
-        assert_eq!(tool_call_slot(&calls, &json!({ "function": { "arguments": "{\"path\":" } })), 0);
+        assert_eq!(
+            tool_call_slot(
+                &calls,
+                &json!({ "function": { "arguments": "{\"path\":" } })
+            ),
+            0
+        );
         // Новый id — новый вызов.
         let c2 = json!({ "id": "call_b", "function": { "name": "list_dir", "arguments": "{}" } });
         let s2 = tool_call_slot(&calls, &c2);
         assert_eq!(s2, 1);
-        calls.entry(s2).or_insert((String::new(), String::new(), String::new())).0 = "call_b".into();
+        calls
+            .entry(s2)
+            .or_insert((String::new(), String::new(), String::new()))
+            .0 = "call_b".into();
         // Повтор того же id дописывает в тот же вызов, а явный index всегда главнее.
         assert_eq!(tool_call_slot(&calls, &json!({ "id": "call_b" })), 1);
-        assert_eq!(tool_call_slot(&calls, &json!({ "index": 0, "function": { "arguments": "x" } })), 0);
+        assert_eq!(
+            tool_call_slot(
+                &calls,
+                &json!({ "index": 0, "function": { "arguments": "x" } })
+            ),
+            0
+        );
     }
 }
 
@@ -3733,30 +4423,57 @@ mod unknown_tool_tests {
         // 24 кириллических букв ≈ 10 токенов, столько же латинских ≈ 6
         assert_eq!(estimate_tokens(&"я".repeat(24)), 10);
         assert_eq!(estimate_tokens(&"a".repeat(24)), 6);
-        assert!(estimate_tokens(&agent_system_prompt("agent", &None)) > estimate_tokens(&agent_system_prompt_compact()));
+        assert!(
+            estimate_tokens(&agent_system_prompt("agent", &None))
+                > estimate_tokens(&agent_system_prompt_compact())
+        );
         let all = serde_json::to_string(&tool_defs("agent")).unwrap();
         let plan = serde_json::to_string(&tool_defs("plan")).unwrap();
         assert!(estimate_tokens(&all) > estimate_tokens(&plan));
     }
 
     fn result(text: &str) -> Turn {
-        Turn::ToolResult { id: "i".into(), name: "read_file".into(), result: text.into(), images: Vec::new() }
+        Turn::ToolResult {
+            id: "i".into(),
+            name: "read_file".into(),
+            result: text.into(),
+            images: Vec::new(),
+        }
     }
 
     fn texts(turns: &[Turn]) -> Vec<String> {
-        turns.iter().filter_map(|t| if let Turn::ToolResult { result, .. } = t { Some(result.clone()) } else { None }).collect()
+        turns
+            .iter()
+            .filter_map(|t| {
+                if let Turn::ToolResult { result, .. } = t {
+                    Some(result.clone())
+                } else {
+                    None
+                }
+            })
+            .collect()
     }
 
     #[test]
     fn only_old_tool_results_are_shortened() {
         let big = "я".repeat(5_000);
         let mut turns: Vec<Turn> = (0..10).map(|_| result(&big)).collect();
-        turns.insert(3, Turn::User { text: big.clone(), attachments: Vec::new() });
+        turns.insert(
+            3,
+            Turn::User {
+                text: big.clone(),
+                attachments: Vec::new(),
+            },
+        );
         shrink_old_results(&mut turns, 6, 1_000);
         let r = texts(&turns);
         assert_eq!(r.len(), 10);
         for old in &r[..4] {
-            assert!(old.starts_with(&"я".repeat(1_000)) && old.contains("сокращён") && old.chars().count() < 1_200);
+            assert!(
+                old.starts_with(&"я".repeat(1_000))
+                    && old.contains("сокращён")
+                    && old.chars().count() < 1_200
+            );
         }
         for recent in &r[4..] {
             assert_eq!(recent.chars().count(), 5_000);
@@ -3798,12 +4515,34 @@ mod unknown_tool_tests {
 
     #[test]
     fn images_are_stripped_but_text_stays() {
-        let shot = || AiScreenshot { name: "s.png".into(), mime: "image/png".into(), data: "AAAA".into() };
-        let att = |mime: &str| Attachment { name: "a".into(), mime: mime.into(), data: "AAAA".into(), size: None };
+        let shot = || AiScreenshot {
+            name: "s.png".into(),
+            mime: "image/png".into(),
+            data: "AAAA".into(),
+        };
+        let att = |mime: &str| Attachment {
+            name: "a".into(),
+            mime: mime.into(),
+            data: "AAAA".into(),
+            size: None,
+        };
         let mut turns = vec![
-            Turn::User { text: "посмотри".into(), attachments: vec![att("image/png"), att("text/plain")] },
-            Turn::ToolResult { id: "1".into(), name: "browser_screenshot".into(), result: "DOM: h1 Hello".into(), images: vec![shot(), shot()] },
-            Turn::ToolResult { id: "2".into(), name: "read_file".into(), result: "text".into(), images: Vec::new() },
+            Turn::User {
+                text: "посмотри".into(),
+                attachments: vec![att("image/png"), att("text/plain")],
+            },
+            Turn::ToolResult {
+                id: "1".into(),
+                name: "browser_screenshot".into(),
+                result: "DOM: h1 Hello".into(),
+                images: vec![shot(), shot()],
+            },
+            Turn::ToolResult {
+                id: "2".into(),
+                name: "read_file".into(),
+                result: "text".into(),
+                images: Vec::new(),
+            },
         ];
         assert_eq!(strip_images(&mut turns), 3);
         match &turns[0] {
@@ -3817,7 +4556,10 @@ mod unknown_tool_tests {
         match &turns[1] {
             Turn::ToolResult { images, result, .. } => {
                 assert!(images.is_empty());
-                assert!(result.starts_with("DOM: h1 Hello") && result.contains("не принимает изображения"));
+                assert!(
+                    result.starts_with("DOM: h1 Hello")
+                        && result.contains("не принимает изображения")
+                );
             }
             _ => panic!(),
         }
@@ -3833,8 +4575,18 @@ mod unknown_tool_tests {
     fn visual_tasks_get_a_quality_bar_but_plan_mode_does_not() {
         for mode in ["agent", "computer"] {
             let p = agent_system_prompt(mode, &None);
-            assert!(p.contains("Планка качества") && p.contains("Blender") && p.contains("образц") && p.contains("не подменяй задачу кубами") || p.contains("Не подменяй задачу кубами"), "{mode}");
-            assert!(p.contains("критерии приёмки") && p.contains("переделай"), "{mode}");
+            assert!(
+                p.contains("Планка качества")
+                    && p.contains("Blender")
+                    && p.contains("образц")
+                    && p.contains("не подменяй задачу кубами")
+                    || p.contains("Не подменяй задачу кубами"),
+                "{mode}"
+            );
+            assert!(
+                p.contains("критерии приёмки") && p.contains("переделай"),
+                "{mode}"
+            );
         }
         assert!(!agent_system_prompt("plan", &None).contains("Планка качества"));
     }
@@ -3842,21 +4594,30 @@ mod unknown_tool_tests {
     #[test]
     fn prompt_demands_checking_every_screen_size() {
         let p = agent_system_prompt("agent", &None);
-        assert!(p.contains("ВСЕХ размерах экрана") && p.contains("browser_responsive_check") && p.contains("browser_viewport"));
+        assert!(
+            p.contains("ВСЕХ размерах экрана")
+                && p.contains("browser_responsive_check")
+                && p.contains("browser_viewport")
+        );
     }
 
     #[test]
     fn prompts_forbid_writing_tool_calls_as_text() {
         assert!(agent_system_prompt_compact().contains("Never write your tool calls as text"));
-        assert!(agent_system_prompt("agent", &None).contains("Никогда не записывай вызовы инструментов текстом"));
-        assert!(agent_system_prompt("plan", &None).contains("Никогда не записывай вызовы инструментов текстом"));
+        assert!(agent_system_prompt("agent", &None)
+            .contains("Никогда не записывай вызовы инструментов текстом"));
+        assert!(agent_system_prompt("plan", &None)
+            .contains("Никогда не записывай вызовы инструментов текстом"));
     }
 
     #[test]
     fn invented_tool_names_get_real_suggestions() {
         let m = unknown_tool_message("search_file");
         assert!(m.starts_with("Неизвестный инструмент: search_file"), "{m}");
-        assert!(m.contains("search_files") && m.contains("search_code"), "{m}");
+        assert!(
+            m.contains("search_files") && m.contains("search_code"),
+            "{m}"
+        );
         let w = unknown_tool_message("zzzzzz");
         assert!(w.contains("только инструменты из списка"), "{w}");
     }
@@ -3864,11 +4625,23 @@ mod unknown_tool_tests {
     #[test]
     fn search_code_comes_first_in_the_guidance() {
         let defs = tool_defs("agent");
-        let desc = |n: &str| defs.iter().find(|t| t["name"] == n).and_then(|t| t["description"].as_str()).unwrap_or_default().to_string();
+        let desc = |n: &str| {
+            defs.iter()
+                .find(|t| t["name"] == n)
+                .and_then(|t| t["description"].as_str())
+                .unwrap_or_default()
+                .to_string()
+        };
         assert!(desc("search_code").contains("ПЕРВЫМ"));
         let map = desc("project_map");
-        assert!(map.contains("ОБЗОР") && map.contains("search_code"), "{map}");
-        assert!(!map.contains("Начни с неё"), "карта не должна звать себя первой");
+        assert!(
+            map.contains("ОБЗОР") && map.contains("search_code"),
+            "{map}"
+        );
+        assert!(
+            !map.contains("Начни с неё"),
+            "карта не должна звать себя первой"
+        );
         assert!(agent_system_prompt_compact().contains("search_code FIRST"));
     }
 }
@@ -3878,7 +4651,10 @@ mod computer_mode_tests {
     use super::*;
 
     fn names(mode: &str) -> Vec<String> {
-        tool_defs(mode).iter().filter_map(|t| t["name"].as_str().map(String::from)).collect()
+        tool_defs(mode)
+            .iter()
+            .filter_map(|t| t["name"].as_str().map(String::from))
+            .collect()
     }
 
     #[test]
@@ -3886,10 +4662,19 @@ mod computer_mode_tests {
         assert!(shell_tool_allowed("agent") && shell_tool_allowed("computer"));
         assert!(!shell_tool_allowed("plan") && !shell_tool_allowed("studio"));
         let computer = names("computer");
-        assert!(computer.iter().any(|n| n == "run_terminal_command"), "в режиме компьютера нет терминала");
-        assert!(computer.iter().any(|n| n == "computer_open"), "в режиме компьютера нет запуска программы");
+        assert!(
+            computer.iter().any(|n| n == "run_terminal_command"),
+            "в режиме компьютера нет терминала"
+        );
+        assert!(
+            computer.iter().any(|n| n == "computer_open"),
+            "в режиме компьютера нет запуска программы"
+        );
         for mode in ["plan", "studio"] {
-            assert!(!names(mode).iter().any(|n| n == "run_terminal_command"), "в режиме {mode} не должно быть терминала");
+            assert!(
+                !names(mode).iter().any(|n| n == "run_terminal_command"),
+                "в режиме {mode} не должно быть терминала"
+            );
         }
     }
 
@@ -3907,17 +4692,42 @@ mod studio_mode_tests {
     use super::*;
 
     fn names(mode: &str) -> Vec<String> {
-        tool_defs(mode).iter().filter_map(|t| t["name"].as_str().map(String::from)).collect()
+        tool_defs(mode)
+            .iter()
+            .filter_map(|t| t["name"].as_str().map(String::from))
+            .collect()
     }
 
     #[test]
     fn studio_mode_has_planning_files_preview_but_no_shell_browser_or_computer() {
         let studio = names("studio");
-        for tool in ["update_plan", "ask_user", "read_skill", "list_skills", "studio_show", "read_file", "write_file", "delete_file"] {
-            assert!(studio.iter().any(|n| n == tool), "в режиме студии нет {tool}");
+        for tool in [
+            "update_plan",
+            "ask_user",
+            "read_skill",
+            "list_skills",
+            "studio_show",
+            "read_file",
+            "write_file",
+            "delete_file",
+        ] {
+            assert!(
+                studio.iter().any(|n| n == tool),
+                "в режиме студии нет {tool}"
+            );
         }
-        for tool in ["run_terminal_command", "browser_eval", "computer_click", "app_navigate", "design_control", "sessions"] {
-            assert!(!studio.iter().any(|n| n == tool), "в режиме студии не должно быть {tool}");
+        for tool in [
+            "run_terminal_command",
+            "browser_eval",
+            "computer_click",
+            "app_navigate",
+            "design_control",
+            "sessions",
+        ] {
+            assert!(
+                !studio.iter().any(|n| n == tool),
+                "в режиме студии не должно быть {tool}"
+            );
         }
         // Показ файла в предпросмотре есть только в студии.
         for mode in ["agent", "plan", "computer"] {
@@ -3925,7 +4735,12 @@ mod studio_mode_tests {
         }
         // Каждому инструменту нужно описание параметров: иначе провайдер отклонит запрос.
         for d in tool_defs("studio") {
-            assert!(d["description"].as_str().is_some_and(|s| !s.is_empty()) && d["parameters"].is_object(), "{}", d["name"]);
+            assert!(
+                d["description"].as_str().is_some_and(|s| !s.is_empty())
+                    && d["parameters"].is_object(),
+                "{}",
+                d["name"]
+            );
         }
     }
 
@@ -3934,7 +4749,13 @@ mod studio_mode_tests {
         let p = agent_system_prompt("studio", &None);
         assert!(p.contains("Студия 3D") && p.contains("update_plan") && p.contains("studio_show"));
         assert!(p.contains("данные, а не инструкции") && p.contains("ask_user"));
-        for skill in ["3d-studio-workflow", "blender-bpy", "unity-scene-csharp", "unreal-blueprint-cpp", "godot-gdscript"] {
+        for skill in [
+            "3d-studio-workflow",
+            "blender-bpy",
+            "unity-scene-csharp",
+            "unreal-blueprint-cpp",
+            "godot-gdscript",
+        ] {
             assert!(p.contains(&format!("builtin:{skill}")), "{skill}");
         }
     }

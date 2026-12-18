@@ -25,7 +25,10 @@ fn status_of(raw: Option<&str>) -> Status {
 }
 
 fn clean(text: &str) -> String {
-    let flat: String = text.chars().map(|c| if c.is_control() { ' ' } else { c }).collect();
+    let flat: String = text
+        .chars()
+        .map(|c| if c.is_control() { ' ' } else { c })
+        .collect();
     let flat = flat.split_whitespace().collect::<Vec<_>>().join(" ");
     flat.chars().take(MAX_STEP_CHARS).collect()
 }
@@ -36,8 +39,13 @@ fn steps_of(args: &Value) -> Option<Vec<Value>> {
     fn as_list(v: &Value, depth: u8) -> Option<Vec<Value>> {
         match v {
             Value::Array(a) => Some(a.clone()),
-            Value::String(s) if depth < 2 => serde_json::from_str::<Value>(s.trim()).ok().and_then(|inner| as_list(&inner, depth + 1)),
-            Value::Object(o) if depth < 2 => ["steps", "plan", "items", "tasks", "todos"].iter().find_map(|k| o.get(*k)).and_then(|inner| as_list(inner, depth + 1)),
+            Value::String(s) if depth < 2 => serde_json::from_str::<Value>(s.trim())
+                .ok()
+                .and_then(|inner| as_list(&inner, depth + 1)),
+            Value::Object(o) if depth < 2 => ["steps", "plan", "items", "tasks", "todos"]
+                .iter()
+                .find_map(|k| o.get(*k))
+                .and_then(|inner| as_list(inner, depth + 1)),
             _ => None,
         }
     }
@@ -46,25 +54,57 @@ fn steps_of(args: &Value) -> Option<Vec<Value>> {
 
 /// Остались ли в результате `update_plan` невыполненные шаги (строки «[ ]» или «[~]»).
 pub fn has_pending(result: &str) -> bool {
-    result.lines().any(|l| l.starts_with("[ ] ") || l.starts_with("[~] "))
+    result
+        .lines()
+        .any(|l| l.starts_with("[ ] ") || l.starts_with("[~] "))
 }
 
 /// Ответ без вызова инструмента, который лишь объявляет следующее действие («Проверю файл и соберу таймлайн.»):
 /// работа на самом деле не закончена. Смотрим на последнюю строку: короткая, не вопрос и без слов о завершении.
 pub fn announces_action(text: &str) -> bool {
-    let Some(last) = text.lines().map(str::trim).rev().find(|l| !l.is_empty()) else { return false };
+    let Some(last) = text.lines().map(str::trim).rev().find(|l| !l.is_empty()) else {
+        return false;
+    };
     if last.chars().count() > 300 || last.ends_with('?') || last.ends_with("```") {
         return false;
     }
     let l = last.to_lowercase();
-    const DONE: [&str; 12] = ["готово", "сделано", "выполнено", "завершено", "завершил", "завершила", "исправил", "добавил", "создал", "done", "completed", "finished"];
+    const DONE: [&str; 12] = [
+        "готово",
+        "сделано",
+        "выполнено",
+        "завершено",
+        "завершил",
+        "завершила",
+        "исправил",
+        "добавил",
+        "создал",
+        "done",
+        "completed",
+        "finished",
+    ];
     if DONE.iter().any(|w| l.contains(w)) {
         return false;
     }
     // Только глаголы будущего времени от первого лица: «сейчас», «теперь», «далее» бывают и в рассказе о готовом.
     const FUTURE: [&str; 17] = [
-        "проверю", "соберу", "сделаю", "добавлю", "запущу", "исправлю", "создам", "начну", "напишу", "изменю", "обновлю", "прочитаю",
-        "посмотрю", "открою", "i'll ", "i will ", "let me ",
+        "проверю",
+        "соберу",
+        "сделаю",
+        "добавлю",
+        "запущу",
+        "исправлю",
+        "создам",
+        "начну",
+        "напишу",
+        "изменю",
+        "обновлю",
+        "прочитаю",
+        "посмотрю",
+        "открою",
+        "i'll ",
+        "i will ",
+        "let me ",
     ];
     l.ends_with(':') || FUTURE.iter().any(|w| l.contains(w))
 }
@@ -77,13 +117,18 @@ pub fn run(args: &Value) -> Result<String, String> {
         return Err("План пуст: укажи хотя бы один шаг".into());
     }
     if steps.len() > MAX_STEPS {
-        return Err(format!("В плане не больше {MAX_STEPS} шагов: объедини мелкие"));
+        return Err(format!(
+            "В плане не больше {MAX_STEPS} шагов: объедини мелкие"
+        ));
     }
     let mut parsed: Vec<(Status, String)> = Vec::new();
     for s in steps {
         let (text, status) = match s {
             Value::String(t) => (clean(t), Status::Pending),
-            Value::Object(o) => (clean(o.get("text").and_then(Value::as_str).unwrap_or("")), status_of(o.get("status").and_then(Value::as_str))),
+            Value::Object(o) => (
+                clean(o.get("text").and_then(Value::as_str).unwrap_or("")),
+                status_of(o.get("status").and_then(Value::as_str)),
+            ),
             _ => return Err("Шаг плана — строка или объект {text, status}".into()),
         };
         if text.is_empty() {
@@ -117,7 +162,9 @@ pub fn run(args: &Value) -> Result<String, String> {
     if done == parsed.len() {
         out.push_str("\nВсе шаги выполнены: можно давать итоговый ответ.");
     } else {
-        out.push_str("\nПродолжай по плану; после каждого шага вызывай update_plan с новыми статусами.");
+        out.push_str(
+            "\nПродолжай по плану; после каждого шага вызывай update_plan с новыми статусами.",
+        );
     }
     Ok(out)
 }
@@ -137,7 +184,14 @@ mod tests {
         .unwrap();
         let lines: Vec<&str> = r.lines().collect();
         assert_eq!(lines[0], "План обновлён: 1/3 выполнено.");
-        assert_eq!(&lines[1..4], ["[x] Прочитать Menu.tsx", "[~] Добавить карточки", "[ ] Запустить тесты"]);
+        assert_eq!(
+            &lines[1..4],
+            [
+                "[x] Прочитать Menu.tsx",
+                "[~] Добавить карточки",
+                "[ ] Запустить тесты"
+            ]
+        );
         assert!(lines[4].contains("update_plan"));
     }
 
@@ -167,7 +221,10 @@ mod tests {
             json!("[{\"text\": \"a\"}, {\"text\": \"b\", \"status\": \"done\"}]"),
         ] {
             let r = run(&args).unwrap_or_else(|e| panic!("{args}: {e}"));
-            assert!(r.contains("1/2") && r.contains("[ ] a") && r.contains("[x] b"), "{args}: {r}");
+            assert!(
+                r.contains("1/2") && r.contains("[ ] a") && r.contains("[x] b"),
+                "{args}: {r}"
+            );
         }
         assert!(run(&json!({ "steps": "not json" })).is_err());
         assert!(run(&json!(5)).is_err());
@@ -177,8 +234,12 @@ mod tests {
 
     #[test]
     fn unfinished_plans_are_detected_in_the_result() {
-        assert!(has_pending("План обновлён: 1/3 выполнено.\n[x] a\n[~] b\n[ ] c"));
-        assert!(has_pending("План обновлён: 2/3 выполнено.\n[x] a\n[x] b\n[ ] c"));
+        assert!(has_pending(
+            "План обновлён: 1/3 выполнено.\n[x] a\n[~] b\n[ ] c"
+        ));
+        assert!(has_pending(
+            "План обновлён: 2/3 выполнено.\n[x] a\n[x] b\n[ ] c"
+        ));
         assert!(!has_pending("План обновлён: 2/2 выполнено.\n[x] a\n[x] b\nВсе шаги выполнены: можно давать итоговый ответ."));
         assert!(!has_pending("ОШИБКА: план пуст"));
     }
@@ -186,15 +247,24 @@ mod tests {
     #[test]
     fn an_announced_action_without_a_tool_call_is_noticed() {
         // фраза из жизни: модель пообещала и остановилась
-        assert!(announces_action("Проверю текущий файл и соберу непрерывный таймлайн с автопереключением клипов."));
+        assert!(announces_action(
+            "Проверю текущий файл и соберу непрерывный таймлайн с автопереключением клипов."
+        ));
         assert!(announces_action("Нашёл проблему. Исправлю её сейчас:"));
         assert!(announces_action("Хорошо.\n\nI'll update the config next."));
         assert!(announces_action("Let me check the file first"));
         // итог, вопрос, длинный абзац и пустота — не обещание
-        assert!(!announces_action("Готово: добавил карточки, тесты проходят."));
+        assert!(!announces_action(
+            "Готово: добавил карточки, тесты проходят."
+        ));
         assert!(!announces_action("Какой стиль выбрать?"));
-        assert!(!announces_action("Теперь всё работает, проверено на трёх экранах."));
-        assert!(!announces_action(&format!("{} проверю", "слово ".repeat(80))));
+        assert!(!announces_action(
+            "Теперь всё работает, проверено на трёх экранах."
+        ));
+        assert!(!announces_action(&format!(
+            "{} проверю",
+            "слово ".repeat(80)
+        )));
         assert!(!announces_action(""));
         assert!(!announces_action("Результат:\n\n```\nok\n```"));
     }
@@ -208,9 +278,14 @@ mod tests {
         let many: Vec<Value> = (0..13).map(|i| json!(format!("шаг {i}"))).collect();
         assert!(run(&json!({ "steps": many })).is_err());
         // переводы строк и управляющие символы не ломают строки результата, длина ограничена
-        let r = run(&json!({ "steps": [{ "text": format!("первая\nстрока\u{0}{}", "я".repeat(500)) }] })).unwrap();
+        let r = run(
+            &json!({ "steps": [{ "text": format!("первая\nстрока\u{0}{}", "я".repeat(500)) }] }),
+        )
+        .unwrap();
         let body = r.lines().nth(1).unwrap();
-        assert!(body.starts_with("[ ] первая строка") && body.chars().count() <= 4 + MAX_STEP_CHARS);
+        assert!(
+            body.starts_with("[ ] первая строка") && body.chars().count() <= 4 + MAX_STEP_CHARS
+        );
         assert_eq!(r.lines().filter(|l| l.starts_with("[ ]")).count(), 1);
     }
 }

@@ -32,7 +32,11 @@ fn read_key() -> Option<String> {
 /// Свой ключ из «Настройки → Голос», иначе ключ провайдера Groq из настроек агента. Второй отдаётся только если
 /// он привязан к адресу Groq: ключ, сохранённый для прокси, сюда не подойдёт.
 fn speech_key() -> Option<String> {
-    read_key().or_else(|| crate::ai_service::api_key("groq", ENDPOINT).ok().filter(|k| !k.trim().is_empty()))
+    read_key().or_else(|| {
+        crate::ai_service::api_key("groq", ENDPOINT)
+            .ok()
+            .filter(|k| !k.trim().is_empty())
+    })
 }
 
 #[tauri::command(async)]
@@ -44,7 +48,11 @@ pub fn stt_has_key() -> bool {
 pub fn stt_save_key(key: String) -> Result<(), String> {
     let key = key.trim();
     // Ключи Groq выглядят как gsk_…; жёстко отсекаем явный мусор и пробелы внутри.
-    if key.len() < 20 || key.len() > 200 || !key.starts_with("gsk_") || key.chars().any(|c| c.is_whitespace() || c.is_control()) {
+    if key.len() < 20
+        || key.len() > 200
+        || !key.starts_with("gsk_")
+        || key.chars().any(|c| c.is_whitespace() || c.is_control())
+    {
         return Err("Это не похоже на ключ Groq (он начинается с gsk_)".into());
     }
     entry()?.set_password(key).map_err(|e| e.to_string())
@@ -65,7 +73,11 @@ struct Transcription {
 
 /// `audio_b64` — запись из микрофона (webm/ogg/mp4/wav), `lang` — код языка или "auto" (Whisper определит сам).
 #[tauri::command]
-pub async fn stt_transcribe(audio_b64: String, mime: String, lang: String) -> Result<String, String> {
+pub async fn stt_transcribe(
+    audio_b64: String,
+    mime: String,
+    lang: String,
+) -> Result<String, String> {
     let key = speech_key().ok_or("Ключ Groq не задан: Настройки → Голос")?;
     let language = match lang.as_str() {
         "auto" => None,
@@ -127,6 +139,15 @@ pub async fn stt_transcribe(audio_b64: String, mime: String, lang: String) -> Re
             code => format!("Groq вернул ошибку {code}"),
         });
     }
-    let data: Transcription = resp.json().await.map_err(|_| "Неожиданный ответ Groq".to_string())?;
-    Ok(data.text.unwrap_or_default().trim().chars().take(MAX_TEXT_CHARS).collect())
+    let data: Transcription = resp
+        .json()
+        .await
+        .map_err(|_| "Неожиданный ответ Groq".to_string())?;
+    Ok(data
+        .text
+        .unwrap_or_default()
+        .trim()
+        .chars()
+        .take(MAX_TEXT_CHARS)
+        .collect())
 }

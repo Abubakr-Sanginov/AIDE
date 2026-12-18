@@ -35,7 +35,16 @@ use auth::{cookie_value, host_allowed_with_lan, Auth, PairError};
 const COOKIE: &str = "aide_rc";
 const MAX_SNAPSHOT_BYTES: usize = 2 * 1024 * 1024;
 const MAX_TEXT_CHARS: usize = 8_000;
-const FORWARDED: [&str; 8] = ["ai-chunk", "ai-thinking", "ai-tool", "ai-done", "ai-error", "ai-permission", "ai-question", "ai-retry"];
+const FORWARDED: [&str; 8] = [
+    "ai-chunk",
+    "ai-thinking",
+    "ai-tool",
+    "ai-done",
+    "ai-error",
+    "ai-permission",
+    "ai-question",
+    "ai-retry",
+];
 
 const INDEX: &str = include_str!("web/index.html");
 const SCRIPT: &str = include_str!("web/app.js");
@@ -95,7 +104,14 @@ fn qr_of(url: &str) -> Option<QrCodeData> {
     let code = qrcode::QrCode::new(url.as_bytes()).ok()?;
     let size = code.width();
     let colors = code.to_colors();
-    let rows = colors.chunks(size).map(|row| row.iter().map(|c| if *c == qrcode::Color::Dark { '1' } else { '0' }).collect()).collect();
+    let rows = colors
+        .chunks(size)
+        .map(|row| {
+            row.iter()
+                .map(|c| if *c == qrcode::Color::Dark { '1' } else { '0' })
+                .collect()
+        })
+        .collect();
     Some(QrCodeData { size, rows })
 }
 
@@ -107,7 +123,9 @@ fn detect_lan_host() -> Option<String> {
     let socket = UdpSocket::bind("0.0.0.0:0").ok()?;
     socket.connect("8.8.8.8:80").ok()?;
     let ip = socket.local_addr().ok()?.ip();
-    let std::net::IpAddr::V4(v4) = ip else { return None };
+    let std::net::IpAddr::V4(v4) = ip else {
+        return None;
+    };
     let [a, b, ..] = v4.octets();
     // В QR имеет смысл только адрес, достижимый из домашней/офисной сети.
     if v4.is_private() || v4.is_loopback() {
@@ -122,14 +140,28 @@ fn detect_lan_host() -> Option<String> {
 fn status_of(running: &Running) -> RemoteStatus {
     let code = running.code.lock().unwrap().clone();
     let tunnel_url = running.tunnel.url();
-    let lan_host = running.shared.lan_host.lock().unwrap().clone().unwrap_or_else(|| "127.0.0.1".into());
-    let local_url = code.as_ref().map(|c| format!("http://{lan_host}:{}/#{c}", running.shared.port));
-    let remote_url = tunnel_url.as_ref().zip(code.as_ref()).map(|(u, c)| format!("{u}/#{c}"));
+    let lan_host = running
+        .shared
+        .lan_host
+        .lock()
+        .unwrap()
+        .clone()
+        .unwrap_or_else(|| "127.0.0.1".into());
+    let local_url = code
+        .as_ref()
+        .map(|c| format!("http://{lan_host}:{}/#{c}", running.shared.port));
+    let remote_url = tunnel_url
+        .as_ref()
+        .zip(code.as_ref())
+        .map(|(u, c)| format!("{u}/#{c}"));
     let auth = running.shared.auth.lock().unwrap();
     RemoteStatus {
         running: true,
         tunnel: running.tunnel.state(),
-        qr: remote_url.as_deref().or(local_url.as_deref()).and_then(qr_of),
+        qr: remote_url
+            .as_deref()
+            .or(local_url.as_deref())
+            .and_then(qr_of),
         local_url,
         remote_url,
         device: auth.device().map(String::from),
@@ -162,7 +194,10 @@ fn harden(mut response: Response) -> Response {
 
 async fn guard(State(s): State<Shared>, req: Request, next: Next) -> Response {
     let headers = req.headers();
-    let host = headers.get(header::HOST).and_then(|v| v.to_str().ok()).unwrap_or("");
+    let host = headers
+        .get(header::HOST)
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("");
     let tunnel_host = s.tunnel_host.lock().unwrap().clone();
     let lan_host = s.lan_host.lock().unwrap().clone();
     // Чужой хост: подмена DNS или прямое обращение по другому имени.
@@ -177,14 +212,21 @@ async fn guard(State(s): State<Shared>, req: Request, next: Next) -> Response {
                 return harden(forbidden("header"));
             }
             if let Some(origin) = headers.get(header::ORIGIN).and_then(|v| v.to_str().ok()) {
-                let ours = origin.strip_prefix("https://").or_else(|| origin.strip_prefix("http://")).unwrap_or("");
+                let ours = origin
+                    .strip_prefix("https://")
+                    .or_else(|| origin.strip_prefix("http://"))
+                    .unwrap_or("");
                 if !ours.eq_ignore_ascii_case(host) {
                     return harden(forbidden("origin"));
                 }
             }
         }
         if path != "/api/pair" {
-            let token = headers.get(header::COOKIE).and_then(|v| v.to_str().ok()).and_then(|c| cookie_value(c, COOKIE)).unwrap_or("");
+            let token = headers
+                .get(header::COOKIE)
+                .and_then(|v| v.to_str().ok())
+                .and_then(|c| cookie_value(c, COOKIE))
+                .unwrap_or("");
             if !s.auth.lock().unwrap().check(token, Instant::now()) {
                 return harden((StatusCode::UNAUTHORIZED, "login").into_response());
             }
@@ -220,7 +262,10 @@ async fn ask_computer(app: &AppHandle, device: String, extra: String) -> bool {
             .buttons(MessageDialogButtons::OkCancelCustom("Разрешить".into(), "Отклонить".into()))
             .blocking_show()
     });
-    matches!(tokio::time::timeout(Duration::from_secs(120), asked).await, Ok(Ok(true)))
+    matches!(
+        tokio::time::timeout(Duration::from_secs(120), asked).await,
+        Ok(Ok(true))
+    )
 }
 
 async fn pair(State(s): State<Shared>, headers: HeaderMap, Json(body): Json<PairBody>) -> Response {
@@ -237,57 +282,99 @@ async fn pair(State(s): State<Shared>, headers: HeaderMap, Json(body): Json<Pair
     if s.asking.swap(true, Ordering::SeqCst) {
         return (StatusCode::TOO_MANY_REQUESTS, "busy").into_response();
     }
-    let text = |name: &str, max| headers.get(name).and_then(|v| v.to_str().ok()).map(|v| clean_line(v, max)).unwrap_or_default();
-    let device = format!("{}\nадрес: {}", text("user-agent", 100), text("cf-connecting-ip", 45));
+    let text = |name: &str, max| {
+        headers
+            .get(name)
+            .and_then(|v| v.to_str().ok())
+            .map(|v| clean_line(v, max))
+            .unwrap_or_default()
+    };
+    let device = format!(
+        "{}\nадрес: {}",
+        text("user-agent", 100),
+        text("cf-connecting-ip", 45)
+    );
     let mut extra = String::new();
     if s.files.load(Ordering::SeqCst) {
         extra.push_str("\nЧтение файлов проекта разрешено.");
     }
     if s.terminal.load(Ordering::SeqCst) {
-        extra.push_str("\nТЕРМИНАЛ ВКЛЮЧЁН: устройство сможет выполнять любые команды на этом компьютере.");
+        extra.push_str(
+            "\nТЕРМИНАЛ ВКЛЮЧЁН: устройство сможет выполнять любые команды на этом компьютере.",
+        );
     }
     let approved = ask_computer(&s.app, device.clone(), extra).await;
     s.asking.store(false, Ordering::SeqCst);
     if !approved {
         return (StatusCode::FORBIDDEN, "denied").into_response();
     }
-    let Ok(token) = s.auth.lock().unwrap().grant(&device.replace('\n', " · "), Instant::now()) else {
+    let Ok(token) = s
+        .auth
+        .lock()
+        .unwrap()
+        .grant(&device.replace('\n', " · "), Instant::now())
+    else {
         return (StatusCode::INTERNAL_SERVER_ERROR, "token").into_response();
     };
     // Туннель идёт по https — cookie защищена. Локальный адрес идёт по plain http,
     // и браузер/приложение такой cookie не примет: для него Secure нельзя ставить.
-    let secure = if s.tunnel_host.lock().unwrap().is_some() { "; Secure" } else { "" };
-    let cookie = format!("{COOKIE}={token}; HttpOnly{secure}; SameSite=Strict; Path=/; Max-Age={}", auth::SESSION_MAX.as_secs());
+    let secure = if s.tunnel_host.lock().unwrap().is_some() {
+        "; Secure"
+    } else {
+        ""
+    };
+    let cookie = format!(
+        "{COOKIE}={token}; HttpOnly{secure}; SameSite=Strict; Path=/; Max-Age={}",
+        auth::SESSION_MAX.as_secs()
+    );
     ([(header::SET_COOKIE, cookie)], "ok").into_response()
 }
 
 async fn state(State(s): State<Shared>) -> Response {
     let snapshot = s.snapshot.lock().unwrap().clone();
-    ([(header::CONTENT_TYPE, "application/json")], if snapshot.is_empty() { "{}".to_string() } else { snapshot }).into_response()
+    (
+        [(header::CONTENT_TYPE, "application/json")],
+        if snapshot.is_empty() {
+            "{}".to_string()
+        } else {
+            snapshot
+        },
+    )
+        .into_response()
 }
 
 async fn events(State(s): State<Shared>, headers: HeaderMap) -> Response {
-    let token = headers.get(header::COOKIE).and_then(|v| v.to_str().ok()).and_then(|c| cookie_value(c, COOKIE)).unwrap_or("").to_string();
+    let token = headers
+        .get(header::COOKIE)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|c| cookie_value(c, COOKIE))
+        .unwrap_or("")
+        .to_string();
     let rx = s.events.subscribe();
     let tick = tokio::time::interval(Duration::from_secs(15));
-    let stream = futures_util::stream::unfold((rx, tick, s.auth.clone(), token), |(mut rx, mut tick, auth, token)| async move {
-        loop {
-            tokio::select! {
-                message = rx.recv() => match message {
-                    Ok(m) => return Some((Ok::<_, Infallible>(Event::default().data(m)), (rx, tick, auth, token))),
-                    Err(broadcast::error::RecvError::Lagged(_)) => continue,
-                    Err(_) => return None,
-                },
-                _ = tick.tick() => {
-                    // Отозванная или просроченная сессия закрывает и открытый поток.
-                    if !auth.lock().unwrap().check(&token, Instant::now()) {
-                        return None;
+    let stream = futures_util::stream::unfold(
+        (rx, tick, s.auth.clone(), token),
+        |(mut rx, mut tick, auth, token)| async move {
+            loop {
+                tokio::select! {
+                    message = rx.recv() => match message {
+                        Ok(m) => return Some((Ok::<_, Infallible>(Event::default().data(m)), (rx, tick, auth, token))),
+                        Err(broadcast::error::RecvError::Lagged(_)) => continue,
+                        Err(_) => return None,
+                    },
+                    _ = tick.tick() => {
+                        // Отозванная или просроченная сессия закрывает и открытый поток.
+                        if !auth.lock().unwrap().check(&token, Instant::now()) {
+                            return None;
+                        }
                     }
                 }
             }
-        }
-    });
-    Sse::new(stream).keep_alive(KeepAlive::default()).into_response()
+        },
+    );
+    Sse::new(stream)
+        .keep_alive(KeepAlive::default())
+        .into_response()
 }
 
 #[derive(Deserialize)]
@@ -333,7 +420,9 @@ async fn chat(State(s): State<Shared>, Json(body): Json<ChatBody>) -> Response {
     if action != "new" && !valid_id(&body.id) {
         return (StatusCode::BAD_REQUEST, "id").into_response();
     }
-    let _ = s.app.emit("remote-chat", json!({ "action": action, "id": body.id }));
+    let _ = s
+        .app
+        .emit("remote-chat", json!({ "action": action, "id": body.id }));
     StatusCode::ACCEPTED.into_response()
 }
 
@@ -345,7 +434,10 @@ struct ProjectBody {
 async fn project(State(s): State<Shared>, Json(body): Json<ProjectBody>) -> Response {
     let root = body.root.trim();
     // Сам по себе путь ничего не разрешает: окно откроет только папку из списка недавних.
-    if root.is_empty() || root.chars().count() > MAX_ROOT_CHARS || root.chars().any(char::is_control) {
+    if root.is_empty()
+        || root.chars().count() > MAX_ROOT_CHARS
+        || root.chars().any(char::is_control)
+    {
         return (StatusCode::BAD_REQUEST, "root").into_response();
     }
     let _ = s.app.emit("remote-project", json!({ "root": root }));
@@ -401,7 +493,11 @@ struct PermissionBody {
 }
 
 fn valid_id(id: &str) -> bool {
-    !id.is_empty() && id.len() <= 80 && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+    !id.is_empty()
+        && id.len() <= 80
+        && id
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
 }
 
 async fn permission(State(s): State<Shared>, Json(body): Json<PermissionBody>) -> Response {
@@ -410,7 +506,9 @@ async fn permission(State(s): State<Shared>, Json(body): Json<PermissionBody>) -
     }
     let _ = crate::terminal::respond_permission(s.app.state(), body.request_id.clone(), body.allow);
     // Окно на компьютере убирает свою карточку.
-    let _ = s.app.emit("remote-resolved", json!({ "requestId": body.request_id }));
+    let _ = s
+        .app
+        .emit("remote-resolved", json!({ "requestId": body.request_id }));
     StatusCode::ACCEPTED.into_response()
 }
 
@@ -424,15 +522,21 @@ async fn answer(State(s): State<Shared>, Json(body): Json<AnswerBody>) -> Respon
     if !valid_id(&body.request_id) {
         return (StatusCode::BAD_REQUEST, "id").into_response();
     }
-    if crate::terminal::respond_question(s.app.state(), body.request_id.clone(), body.answers).is_err() {
+    if crate::terminal::respond_question(s.app.state(), body.request_id.clone(), body.answers)
+        .is_err()
+    {
         return (StatusCode::BAD_REQUEST, "answers").into_response();
     }
-    let _ = s.app.emit("remote-resolved", json!({ "requestId": body.request_id }));
+    let _ = s
+        .app
+        .emit("remote-resolved", json!({ "requestId": body.request_id }));
     StatusCode::ACCEPTED.into_response()
 }
 
 async fn access(State(s): State<Shared>) -> Json<Value> {
-    Json(json!({ "files": s.files.load(Ordering::SeqCst), "terminal": s.terminal.load(Ordering::SeqCst) }))
+    Json(
+        json!({ "files": s.files.load(Ordering::SeqCst), "terminal": s.terminal.load(Ordering::SeqCst) }),
+    )
 }
 
 #[derive(Deserialize)]
@@ -445,10 +549,14 @@ fn open_root(s: &Shared) -> Result<std::path::PathBuf, Response> {
     if !s.files.load(Ordering::SeqCst) {
         return Err(forbidden("files are off"));
     }
-    crate::fs_commands::workspace_root(&s.app.state::<crate::WorkspaceRoot>()).map_err(|_| (StatusCode::NOT_FOUND, "no project").into_response())
+    crate::fs_commands::workspace_root(&s.app.state::<crate::WorkspaceRoot>())
+        .map_err(|_| (StatusCode::NOT_FOUND, "no project").into_response())
 }
 
-async fn list_files(State(s): State<Shared>, axum::extract::Query(q): axum::extract::Query<PathQuery>) -> Response {
+async fn list_files(
+    State(s): State<Shared>,
+    axum::extract::Query(q): axum::extract::Query<PathQuery>,
+) -> Response {
     let root = match open_root(&s) {
         Ok(r) => r,
         Err(e) => return e,
@@ -459,13 +567,18 @@ async fn list_files(State(s): State<Shared>, axum::extract::Query(q): axum::extr
     }
 }
 
-async fn read_file(State(s): State<Shared>, axum::extract::Query(q): axum::extract::Query<PathQuery>) -> Response {
+async fn read_file(
+    State(s): State<Shared>,
+    axum::extract::Query(q): axum::extract::Query<PathQuery>,
+) -> Response {
     let root = match open_root(&s) {
         Ok(r) => r,
         Err(e) => return e,
     };
     match tokio::task::spawn_blocking(move || files::read(&root, &q.path)).await {
-        Ok(Ok(text)) => ([(header::CONTENT_TYPE, "text/plain; charset=utf-8")], text).into_response(),
+        Ok(Ok(text)) => {
+            ([(header::CONTENT_TYPE, "text/plain; charset=utf-8")], text).into_response()
+        }
         Ok(Err(why)) => (StatusCode::UNPROCESSABLE_ENTITY, why).into_response(),
         Err(_) => (StatusCode::INTERNAL_SERVER_ERROR, "read").into_response(),
     }
@@ -487,37 +600,63 @@ async fn run_command(State(s): State<Shared>, Json(body): Json<RunBody>) -> Resp
     if s.running_command.swap(true, Ordering::SeqCst) {
         return (StatusCode::TOO_MANY_REQUESTS, "busy").into_response();
     }
-    let Ok(root) = crate::fs_commands::workspace_root(&s.app.state::<crate::WorkspaceRoot>()) else {
+    let Ok(root) = crate::fs_commands::workspace_root(&s.app.state::<crate::WorkspaceRoot>())
+    else {
         s.running_command.store(false, Ordering::SeqCst);
         return (StatusCode::NOT_FOUND, "no project").into_response();
     };
     // Каждая удалённая команда видна в терминале на компьютере.
-    let _ = s.app.emit("terminal-output", crate::terminal::terminal_output_payload(&format!("> {command}  [удалённо]\n"), false));
+    let _ = s.app.emit(
+        "terminal-output",
+        crate::terminal::terminal_output_payload(&format!("> {command}  [удалённо]\n"), false),
+    );
     let shown = command.clone();
-    let result = tokio::task::spawn_blocking(move || crate::terminal::run_shell_command(&root, &shown, 60)).await;
+    let result =
+        tokio::task::spawn_blocking(move || crate::terminal::run_shell_command(&root, &shown, 60))
+            .await;
     s.running_command.store(false, Ordering::SeqCst);
     let output = match result {
         Ok(Ok(text)) => text,
         Ok(Err(e)) => e,
         Err(_) => "команда завершилась аварийно".to_string(),
     };
-    let _ = s.app.emit("terminal-output", crate::terminal::terminal_output_payload(&output, false));
-    ([(header::CONTENT_TYPE, "text/plain; charset=utf-8")], files::clip(&output)).into_response()
+    let _ = s.app.emit(
+        "terminal-output",
+        crate::terminal::terminal_output_payload(&output, false),
+    );
+    (
+        [(header::CONTENT_TYPE, "text/plain; charset=utf-8")],
+        files::clip(&output),
+    )
+        .into_response()
 }
 
 async fn logout(State(s): State<Shared>) -> Response {
     s.auth.lock().unwrap().revoke();
     // Сброс cookie должен совпадать с установкой: у туннеля с Secure, у локального адреса без.
-    let secure = if s.tunnel_host.lock().unwrap().is_some() { "; Secure" } else { "" };
+    let secure = if s.tunnel_host.lock().unwrap().is_some() {
+        "; Secure"
+    } else {
+        ""
+    };
     let clear = format!("{COOKIE}=; HttpOnly{secure}; SameSite=Strict; Path=/; Max-Age=0");
     ([(header::SET_COOKIE, clear)], "bye").into_response()
 }
 
 fn router(shared: Shared) -> Router {
     Router::new()
-        .route("/", get(|| async { page(INDEX, "text/html; charset=utf-8") }))
-        .route("/app.js", get(|| async { page(SCRIPT, "text/javascript; charset=utf-8") }))
-        .route("/app.css", get(|| async { page(STYLE, "text/css; charset=utf-8") }))
+        .route(
+            "/",
+            get(|| async { page(INDEX, "text/html; charset=utf-8") }),
+        )
+        .route(
+            "/app.js",
+            get(|| async { page(SCRIPT, "text/javascript; charset=utf-8") }),
+        )
+        .route(
+            "/app.css",
+            get(|| async { page(STYLE, "text/css; charset=utf-8") }),
+        )
         .route("/api/pair", post(pair))
         .route("/api/state", get(state))
         .route("/api/events", get(events))
@@ -541,7 +680,10 @@ fn router(shared: Shared) -> Router {
 /* ───────────── Команды для окна AIDE ───────────── */
 
 #[tauri::command]
-pub async fn remote_start(app: AppHandle, remote: TauriState<'_, Remote>) -> Result<RemoteStatus, String> {
+pub async fn remote_start(
+    app: AppHandle,
+    remote: TauriState<'_, Remote>,
+) -> Result<RemoteStatus, String> {
     {
         let mut guard = remote.0.lock().unwrap();
         if let Some(running) = guard.as_mut() {
@@ -557,7 +699,9 @@ pub async fn remote_start(app: AppHandle, remote: TauriState<'_, Remote>) -> Res
             return Ok(status_of(running));
         }
     }
-    let listener = tokio::net::TcpListener::bind(("0.0.0.0", 0)).await.map_err(|e| format!("Не удалось запустить сервер: {e}"))?;
+    let listener = tokio::net::TcpListener::bind(("0.0.0.0", 0))
+        .await
+        .map_err(|e| format!("Не удалось запустить сервер: {e}"))?;
     let port = listener.local_addr().map_err(|e| e.to_string())?.port();
     let (events, _) = broadcast::channel::<String>(256);
     let mut auth = Auth::new();
@@ -578,7 +722,11 @@ pub async fn remote_start(app: AppHandle, remote: TauriState<'_, Remote>) -> Res
     let (stop_tx, stop_rx) = oneshot::channel::<()>();
     let served = router(shared.clone());
     tauri::async_runtime::spawn(async move {
-        let _ = axum::serve(listener, served).with_graceful_shutdown(async { let _ = stop_rx.await; }).await;
+        let _ = axum::serve(listener, served)
+            .with_graceful_shutdown(async {
+                let _ = stop_rx.await;
+            })
+            .await;
     });
 
     // События агента идут на удалённый экран. Их приносит окно AIDE: Rust только пересылает.
@@ -596,7 +744,13 @@ pub async fn remote_start(app: AppHandle, remote: TauriState<'_, Remote>) -> Res
         .collect();
 
     let tunnel = tunnel::Tunnel::start(port, shared.tunnel_host.clone());
-    let running = Running { shared, code: Arc::new(Mutex::new(Some(code))), shutdown: Some(stop_tx), tunnel, listeners };
+    let running = Running {
+        shared,
+        code: Arc::new(Mutex::new(Some(code))),
+        shutdown: Some(stop_tx),
+        tunnel,
+        listeners,
+    };
     let status = status_of(&running);
     *remote.0.lock().unwrap() = Some(running);
     Ok(status)
@@ -629,7 +783,13 @@ pub fn shutdown(app: &AppHandle) {
 
 #[tauri::command]
 pub fn remote_status(remote: TauriState<Remote>) -> RemoteStatus {
-    remote.0.lock().unwrap().as_ref().map(status_of).unwrap_or_default()
+    remote
+        .0
+        .lock()
+        .unwrap()
+        .as_ref()
+        .map(status_of)
+        .unwrap_or_default()
 }
 
 /// Новый одноразовый код (старый перестаёт работать, блокировка после неудачных попыток снимается).
@@ -637,14 +797,23 @@ pub fn remote_status(remote: TauriState<Remote>) -> RemoteStatus {
 pub fn remote_new_code(remote: TauriState<Remote>) -> Result<RemoteStatus, String> {
     let guard = remote.0.lock().unwrap();
     let running = guard.as_ref().ok_or("Удалённое управление выключено")?;
-    let code = running.shared.auth.lock().unwrap().issue_code(Instant::now())?;
+    let code = running
+        .shared
+        .auth
+        .lock()
+        .unwrap()
+        .issue_code(Instant::now())?;
     *running.code.lock().unwrap() = Some(code);
     Ok(status_of(running))
 }
 
 /// Выключатели доступа к файлам и терминалу. Действуют сразу, в том числе для уже подключённого устройства.
 #[tauri::command]
-pub fn remote_set_access(remote: TauriState<Remote>, files: bool, terminal: bool) -> Result<RemoteStatus, String> {
+pub fn remote_set_access(
+    remote: TauriState<Remote>,
+    files: bool,
+    terminal: bool,
+) -> Result<RemoteStatus, String> {
     let guard = remote.0.lock().unwrap();
     let running = guard.as_ref().ok_or("Удалённое управление выключено")?;
     running.shared.files.store(files, Ordering::SeqCst);
@@ -662,7 +831,11 @@ pub fn remote_disconnect(remote: TauriState<Remote>) {
 /// Окно присылает снимок чата для удалённого экрана. Хранится только в памяти и только пока включено.
 #[tauri::command]
 pub fn remote_push_state(remote: TauriState<Remote>, snapshot: String) -> Result<(), String> {
-    if snapshot.len() > MAX_SNAPSHOT_BYTES || serde_json::from_str::<Value>(&snapshot).map(|v| !v.is_object()).unwrap_or(true) {
+    if snapshot.len() > MAX_SNAPSHOT_BYTES
+        || serde_json::from_str::<Value>(&snapshot)
+            .map(|v| !v.is_object())
+            .unwrap_or(true)
+    {
         return Err("Некорректный снимок чата".into());
     }
     if let Some(running) = remote.0.lock().unwrap().as_ref() {

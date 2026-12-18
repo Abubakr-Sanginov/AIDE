@@ -25,12 +25,19 @@ pub struct TerminalSession {
 
 /// Ожидающие запросы разрешений от агента: request_id -> ответ пользователя.
 #[derive(Default)]
-pub struct PermissionRequests(pub Mutex<std::collections::HashMap<String, tokio::sync::oneshot::Sender<bool>>>);
+pub struct PermissionRequests(
+    pub Mutex<std::collections::HashMap<String, tokio::sync::oneshot::Sender<bool>>>,
+);
 
 /// Ожидающие опросы агента (ask_user): request_id -> готовые ответы [{ question_id, answer }].
 #[derive(Default)]
 pub struct QuestionRequests(
-    pub Mutex<std::collections::HashMap<String, tokio::sync::oneshot::Sender<Vec<crate::agent_service::QuestionAnswer>>>>,
+    pub  Mutex<
+        std::collections::HashMap<
+            String,
+            tokio::sync::oneshot::Sender<Vec<crate::agent_service::QuestionAnswer>>,
+        >,
+    >,
 );
 
 #[derive(Serialize, Clone)]
@@ -57,7 +64,9 @@ struct TerminalExit {
 /// Разрешённые оболочки (allowlist): имя -> (программа, аргументы). Произвольные пути с клиента не принимаются.
 fn find_in_path(exe: &str) -> Option<std::path::PathBuf> {
     let path = std::env::var_os("PATH")?;
-    std::env::split_paths(&path).map(|d| d.join(exe)).find(|p| p.is_file())
+    std::env::split_paths(&path)
+        .map(|d| d.join(exe))
+        .find(|p| p.is_file())
 }
 
 fn system32(exe: &str) -> Option<std::path::PathBuf> {
@@ -72,14 +81,20 @@ fn git_bash() -> Option<std::path::PathBuf> {
         .filter_map(|v| std::env::var_os(v))
         .flat_map(|base| {
             let b = std::path::PathBuf::from(base);
-            [b.join("Git").join("bin").join("bash.exe"), b.join("Programs").join("Git").join("bin").join("bash.exe")]
+            [
+                b.join("Git").join("bin").join("bash.exe"),
+                b.join("Programs").join("Git").join("bin").join("bash.exe"),
+            ]
         })
         .find(|p| p.is_file())
 }
 
 fn resolve_shell(name: &str) -> Option<(std::path::PathBuf, Vec<&'static str>)> {
     match name {
-        "cmd" => Some((system32("cmd.exe").unwrap_or_else(|| "cmd.exe".into()), vec![])),
+        "cmd" => Some((
+            system32("cmd.exe").unwrap_or_else(|| "cmd.exe".into()),
+            vec![],
+        )),
         "powershell" => system32("WindowsPowerShell\\v1.0\\powershell.exe")
             .or_else(|| find_in_path("powershell.exe"))
             .map(|p| (p, vec!["-NoLogo"])),
@@ -121,7 +136,14 @@ fn reader_loop(app: AppHandle, id: String, mut reader: Box<dyn Read + Send>) {
                 let data = String::from_utf8_lossy(&carry[..valid]).to_string();
                 carry.drain(..valid);
                 if !data.is_empty() {
-                    let _ = app.emit("terminal-output", TerminalOutput { id: id.clone(), data, is_err: false });
+                    let _ = app.emit(
+                        "terminal-output",
+                        TerminalOutput {
+                            id: id.clone(),
+                            data,
+                            is_err: false,
+                        },
+                    );
                 }
             }
         }
@@ -130,11 +152,20 @@ fn reader_loop(app: AppHandle, id: String, mut reader: Box<dyn Read + Send>) {
 }
 
 fn valid_id(id: &str) -> bool {
-    !id.is_empty() && id.len() <= 64 && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+    !id.is_empty()
+        && id.len() <= 64
+        && id
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
 }
 
 fn pty_size(cols: u16, rows: u16) -> PtySize {
-    PtySize { rows: rows.clamp(2, 500), cols: cols.clamp(2, 1000), pixel_width: 0, pixel_height: 0 }
+    PtySize {
+        rows: rows.clamp(2, 500),
+        cols: cols.clamp(2, 1000),
+        pixel_width: 0,
+        pixel_height: 0,
+    }
 }
 
 /// Убивает шелл вместе с дочерними процессами (иначе `npm run dev` переживёт вкладку).
@@ -170,24 +201,33 @@ pub fn terminal_spawn(
     if !valid_id(&id) {
         return Err("Некорректный id терминала".into());
     }
-    let (program, args) = resolve_shell(&shell).ok_or_else(|| format!("Оболочка недоступна: {shell}"))?;
+    let (program, args) =
+        resolve_shell(&shell).ok_or_else(|| format!("Оболочка недоступна: {shell}"))?;
     let mut guard = term.0.lock().unwrap();
     if guard.contains_key(&id) {
         return Ok(());
     }
     if guard.len() >= MAX_SESSIONS {
-        return Err(format!("Достигнут предел: {MAX_SESSIONS} вкладок терминала"));
+        return Err(format!(
+            "Достигнут предел: {MAX_SESSIONS} вкладок терминала"
+        ));
     }
-    let cwd = crate::fs_commands::workspace_root(&root)
-        .unwrap_or_else(|_| std::env::current_dir().unwrap_or_else(|_| std::path::PathBuf::from(".")));
+    let cwd = crate::fs_commands::workspace_root(&root).unwrap_or_else(|_| {
+        std::env::current_dir().unwrap_or_else(|_| std::path::PathBuf::from("."))
+    });
 
-    let pair = native_pty_system().openpty(pty_size(cols, rows)).map_err(|e| format!("Не удалось создать терминал: {e}"))?;
+    let pair = native_pty_system()
+        .openpty(pty_size(cols, rows))
+        .map_err(|e| format!("Не удалось создать терминал: {e}"))?;
     let mut cmd = CommandBuilder::new(program);
     cmd.args(args);
     cmd.cwd(cwd);
     cmd.env("TERM", "xterm-256color");
     cmd.env("COLORTERM", "truecolor");
-    let child = pair.slave.spawn_command(cmd).map_err(|e| format!("Не удалось запустить терминал: {e}"))?;
+    let child = pair
+        .slave
+        .spawn_command(cmd)
+        .map_err(|e| format!("Не удалось запустить терминал: {e}"))?;
     drop(pair.slave);
     let reader = pair.master.try_clone_reader().map_err(|e| e.to_string())?;
     let writer = pair.master.take_writer().map_err(|e| e.to_string())?;
@@ -195,7 +235,14 @@ pub fn terminal_spawn(
         let (app, id) = (app.clone(), id.clone());
         std::thread::spawn(move || reader_loop(app, id, reader));
     }
-    guard.insert(id, TerminalSession { master: pair.master, writer, child });
+    guard.insert(
+        id,
+        TerminalSession {
+            master: pair.master,
+            writer,
+            child,
+        },
+    );
     Ok(())
 }
 
@@ -207,15 +254,26 @@ pub fn terminal_write(term: State<Terminal>, id: String, data: String) -> Result
     }
     let mut guard = term.0.lock().unwrap();
     let session = guard.get_mut(&id).ok_or("Терминал не запущен")?;
-    session.writer.write_all(data.as_bytes()).map_err(|e| e.to_string())?;
+    session
+        .writer
+        .write_all(data.as_bytes())
+        .map_err(|e| e.to_string())?;
     session.writer.flush().map_err(|e| e.to_string())
 }
 
 #[tauri::command]
-pub fn terminal_resize(term: State<Terminal>, id: String, cols: u16, rows: u16) -> Result<(), String> {
+pub fn terminal_resize(
+    term: State<Terminal>,
+    id: String,
+    cols: u16,
+    rows: u16,
+) -> Result<(), String> {
     let guard = term.0.lock().unwrap();
     let session = guard.get(&id).ok_or("Терминал не запущен")?;
-    session.master.resize(pty_size(cols, rows)).map_err(|e| e.to_string())
+    session
+        .master
+        .resize(pty_size(cols, rows))
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -256,7 +314,12 @@ pub fn respond_question(
         if a.answer.chars().count() > 1000 {
             return Err("ответ слишком длинный".into());
         }
-        if a.question_id.len() > 32 || !a.question_id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_') {
+        if a.question_id.len() > 32
+            || !a
+                .question_id
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+        {
             return Err("некорректный идентификатор вопроса".into());
         }
     }
@@ -268,7 +331,14 @@ pub fn respond_question(
 }
 
 pub(crate) fn kill_on_exit(app: &AppHandle) {
-    let sessions: Vec<TerminalSession> = app.state::<Terminal>().0.lock().unwrap().drain().map(|(_, s)| s).collect();
+    let sessions: Vec<TerminalSession> = app
+        .state::<Terminal>()
+        .0
+        .lock()
+        .unwrap()
+        .drain()
+        .map(|(_, s)| s)
+        .collect();
     for s in sessions {
         kill_session(s);
     }
@@ -301,7 +371,11 @@ fn pump_pipe<R: Read + Send + 'static>(
 
 /// Разовый запуск команды в shell (инструмент агента run_terminal_command).
 /// Выполняется в рабочей области. Вывод обрезается до MAX_COMMAND_OUTPUT.
-pub(crate) fn run_shell_command(cwd: &Path, command: &str, timeout_secs: u64) -> Result<String, String> {
+pub(crate) fn run_shell_command(
+    cwd: &Path,
+    command: &str,
+    timeout_secs: u64,
+) -> Result<String, String> {
     run_shell_status(cwd, command, timeout_secs, &[]).map(|(_, out)| out)
 }
 
@@ -393,9 +467,12 @@ pub(crate) fn run_shell_status(
     // После выхода команды даём читателям дочитать остаток, но не ждём закрытия каналов: если вывод затих
     // (каналы держит запущенная фоновая программа), заканчиваем сразу.
     let grace = std::time::Instant::now();
-    let size = || out_buf.lock().map(|b| b.len()).unwrap_or(0) + err_buf.lock().map(|b| b.len()).unwrap_or(0);
+    let size = || {
+        out_buf.lock().map(|b| b.len()).unwrap_or(0) + err_buf.lock().map(|b| b.len()).unwrap_or(0)
+    };
     let (mut seen, mut quiet_since) = (size(), std::time::Instant::now());
-    while !readers.iter().all(|h| h.is_finished()) && grace.elapsed() < Duration::from_millis(1500) {
+    while !readers.iter().all(|h| h.is_finished()) && grace.elapsed() < Duration::from_millis(1500)
+    {
         std::thread::sleep(Duration::from_millis(20));
         let now = size();
         if now != seen {
@@ -478,7 +555,10 @@ mod tests {
 
     #[test]
     fn strips_ansi_sequences() {
-        assert_eq!(strip_ansi("\u{1b}[36mvite\u{1b}[39m built \u{1b}[32m✓\u{1b}[0m"), "vite built ✓");
+        assert_eq!(
+            strip_ansi("\u{1b}[36mvite\u{1b}[39m built \u{1b}[32m✓\u{1b}[0m"),
+            "vite built ✓"
+        );
         assert_eq!(strip_ansi("a\u{1b}]0;title\u{7}b"), "ab");
     }
 
@@ -490,7 +570,8 @@ mod tests {
         assert!(out.contains("\"a  b\""), "вывод: {out}");
         assert!(out.contains("done"));
         // start с пустым заголовком в кавычках не должен порождать окно ошибки и возвращается сразу
-        let started = run_shell_command(Path::new("."), r#"start /B "" cmd /c exit 0"#, 20).unwrap();
+        let started =
+            run_shell_command(Path::new("."), r#"start /B "" cmd /c exit 0"#, 20).unwrap();
         assert!(!started.contains("не удаётся найти"), "вывод: {started}");
     }
 
@@ -506,8 +587,15 @@ mod tests {
             30,
         )
         .unwrap();
-        assert!(out.contains("before") && out.contains("after"), "вывод: {out}");
-        assert!(started.elapsed() < Duration::from_secs(6), "команда ждала фоновый процесс: {:?}", started.elapsed());
+        assert!(
+            out.contains("before") && out.contains("after"),
+            "вывод: {out}"
+        );
+        assert!(
+            started.elapsed() < Duration::from_secs(6),
+            "команда ждала фоновый процесс: {:?}",
+            started.elapsed()
+        );
     }
 
     /// ConPTY действительно запускает шелл и отдаёт его вывод (нужна Windows с ConPTY).
@@ -525,17 +613,27 @@ mod tests {
         std::thread::spawn(move || {
             let mut buf = [0u8; 4096];
             while let Ok(n) = reader.read(&mut buf) {
-                if n == 0 || tx.send(buf[..n].to_vec()).is_err() { break; }
+                if n == 0 || tx.send(buf[..n].to_vec()).is_err() {
+                    break;
+                }
             }
         });
         let mut out = Vec::new();
         let mut answered = false;
         let deadline = std::time::Instant::now() + Duration::from_secs(20);
         while std::time::Instant::now() < deadline {
-            if let Ok(chunk) = rx.recv_timeout(Duration::from_millis(500)) { out.extend(chunk); }
+            if let Ok(chunk) = rx.recv_timeout(Duration::from_millis(500)) {
+                out.extend(chunk);
+            }
             // ConPTY спрашивает позицию курсора (ESC[6n) и ждёт ответа терминала; в приложении отвечает xterm.js.
-            if String::from_utf8_lossy(&out).contains("[6n") && !answered { let _ = writer.write_all(b"[1;1R"); let _ = writer.flush(); answered = true; }
-            if String::from_utf8_lossy(&out).contains("aide-pty-ok") { break; }
+            if String::from_utf8_lossy(&out).contains("[6n") && !answered {
+                let _ = writer.write_all(b"[1;1R");
+                let _ = writer.flush();
+                answered = true;
+            }
+            if String::from_utf8_lossy(&out).contains("aide-pty-ok") {
+                break;
+            }
         }
         let _ = child.kill();
         let out = String::from_utf8_lossy(&out).to_string();

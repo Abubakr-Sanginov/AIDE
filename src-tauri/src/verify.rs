@@ -58,7 +58,10 @@ pub fn track(changed: &mut BTreeSet<String>, tool: &str, args: &Value) {
             changed.insert(p);
         }
     };
-    if matches!(tool, "write_file" | "create_file" | "apply_edit" | "delete_file" | "lsp_format" | "lsp_rename") {
+    if matches!(
+        tool,
+        "write_file" | "create_file" | "apply_edit" | "delete_file" | "lsp_format" | "lsp_rename"
+    ) {
         if let Some(p) = args.get("path").and_then(Value::as_str) {
             add(p);
         }
@@ -98,14 +101,17 @@ struct Config {
 
 fn valid_command(c: &str) -> bool {
     let c = c.trim();
-    !c.is_empty() && c.len() <= MAX_COMMAND_LEN && !c.chars().any(|ch| ch == '\n' || ch == '\r' || ch == '\0')
+    !c.is_empty()
+        && c.len() <= MAX_COMMAND_LEN
+        && !c.chars().any(|ch| ch == '\n' || ch == '\r' || ch == '\0')
 }
 
 /// Проверки для этого проекта и этих изменений. Пустой список — проверять нечего.
 pub fn plan(root: &Path, changed: &BTreeSet<String>) -> Result<Vec<Check>, String> {
     let config_file = root.join(CONFIG_PATH);
     if config_file.is_file() {
-        let text = std::fs::read_to_string(&config_file).map_err(|e| format!("{CONFIG_PATH}: {e}"))?;
+        let text =
+            std::fs::read_to_string(&config_file).map_err(|e| format!("{CONFIG_PATH}: {e}"))?;
         if text.len() > 64 * 1024 {
             return Err(format!("{CONFIG_PATH}: файл слишком большой"));
         }
@@ -113,22 +119,39 @@ pub fn plan(root: &Path, changed: &BTreeSet<String>) -> Result<Vec<Check>, Strin
         if cfg.enabled == Some(false) {
             return Ok(Vec::new());
         }
-        let timeout = cfg.timeout_seconds.unwrap_or(DEFAULT_TIMEOUT_SECS).clamp(5, MAX_TIMEOUT_SECS);
+        let timeout = cfg
+            .timeout_seconds
+            .unwrap_or(DEFAULT_TIMEOUT_SECS)
+            .clamp(5, MAX_TIMEOUT_SECS);
         if !cfg.commands.is_empty() {
             if cfg.commands.len() > MAX_COMMANDS {
                 return Err(format!("{CONFIG_PATH}: не больше {MAX_COMMANDS} команд"));
             }
             if let Some(bad) = cfg.commands.iter().find(|c| !valid_command(c)) {
-                return Err(format!("{CONFIG_PATH}: недопустимая команда «{}»", bad.chars().take(60).collect::<String>()));
+                return Err(format!(
+                    "{CONFIG_PATH}: недопустимая команда «{}»",
+                    bad.chars().take(60).collect::<String>()
+                ));
             }
-            return Ok(cfg.commands.iter().map(|c| Check { command: c.trim().to_string(), timeout }).collect());
+            return Ok(cfg
+                .commands
+                .iter()
+                .map(|c| Check {
+                    command: c.trim().to_string(),
+                    timeout,
+                })
+                .collect());
         }
     }
     Ok(detect(root, changed))
 }
 
 fn ext_of(p: &str) -> String {
-    Path::new(p).extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase()
+    Path::new(p)
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or("")
+        .to_ascii_lowercase()
 }
 fn file_name(p: &str) -> &str {
     p.rsplit('/').next().unwrap_or(p)
@@ -140,7 +163,8 @@ fn shell_safe_path(p: &str) -> bool {
         && !p.starts_with('/')
         && !p.starts_with('-')
         && !p.split('/').any(|s| s == "..")
-        && p.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-' | '/'))
+        && p.chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-' | '/'))
 }
 
 fn package_manager(root: &Path) -> &'static str {
@@ -157,29 +181,42 @@ fn package_manager(root: &Path) -> &'static str {
 
 /// Автоопределение: только быстрые проверки, без полной сборки и без серверов.
 fn detect(root: &Path, changed: &BTreeSet<String>) -> Vec<Check> {
-    let check = |command: String| Check { command, timeout: DEFAULT_TIMEOUT_SECS };
+    let check = |command: String| Check {
+        command,
+        timeout: DEFAULT_TIMEOUT_SECS,
+    };
     let mut out = Vec::new();
     let exts: BTreeSet<String> = changed.iter().map(|p| ext_of(p)).collect();
     let names: BTreeSet<&str> = changed.iter().map(|p| file_name(p)).collect();
     let any_ext = |list: &[&str]| list.iter().any(|e| exts.contains(*e));
 
     // JavaScript / TypeScript
-    let js_changed = any_ext(&["js", "jsx", "ts", "tsx", "mjs", "cjs", "mts", "cts", "vue", "svelte", "astro"])
-        || names.contains("package.json")
+    let js_changed = any_ext(&[
+        "js", "jsx", "ts", "tsx", "mjs", "cjs", "mts", "cts", "vue", "svelte", "astro",
+    ]) || names.contains("package.json")
         || names.iter().any(|n| n.starts_with("tsconfig"));
     if js_changed && root.join("package.json").is_file() {
         let pm = package_manager(root);
-        let scripts: serde_json::Map<String, Value> = std::fs::read_to_string(root.join("package.json"))
-            .ok()
-            .and_then(|t| serde_json::from_str::<Value>(&t).ok())
-            .and_then(|v| v.get("scripts").and_then(Value::as_object).cloned())
-            .unwrap_or_default();
-        let script = |name: &str| scripts.get(name).and_then(Value::as_str).map(str::trim).filter(|s| !s.is_empty());
+        let scripts: serde_json::Map<String, Value> =
+            std::fs::read_to_string(root.join("package.json"))
+                .ok()
+                .and_then(|t| serde_json::from_str::<Value>(&t).ok())
+                .and_then(|v| v.get("scripts").and_then(Value::as_object).cloned())
+                .unwrap_or_default();
+        let script = |name: &str| {
+            scripts
+                .get(name)
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+        };
         if script("typecheck").is_some() {
             out.push(check(format!("{pm} run typecheck")));
         } else if script("type-check").is_some() {
             out.push(check(format!("{pm} run type-check")));
-        } else if root.join("tsconfig.json").is_file() && root.join("node_modules").join("typescript").is_dir() {
+        } else if root.join("tsconfig.json").is_file()
+            && root.join("node_modules").join("typescript").is_dir()
+        {
             out.push(check(match pm {
                 "pnpm" => "pnpm exec tsc --noEmit".into(),
                 "yarn" => "yarn tsc --noEmit".into(),
@@ -203,7 +240,9 @@ fn detect(root: &Path, changed: &BTreeSet<String>) -> Vec<Check> {
         if root.join("Cargo.toml").is_file() {
             out.push(check("cargo check".into()));
         } else if root.join("src-tauri").join("Cargo.toml").is_file() {
-            out.push(check("cargo check --manifest-path src-tauri/Cargo.toml".into()));
+            out.push(check(
+                "cargo check --manifest-path src-tauri/Cargo.toml".into(),
+            ));
         }
     }
 
@@ -236,13 +275,24 @@ fn head_tail(s: &str, max: usize) -> String {
     }
     let half = max / 2;
     let head: String = s.chars().take(half).collect();
-    let tail: String = s.chars().rev().take(half).collect::<Vec<_>>().into_iter().rev().collect();
+    let tail: String = s
+        .chars()
+        .rev()
+        .take(half)
+        .collect::<Vec<_>>()
+        .into_iter()
+        .rev()
+        .collect();
     format!("{head}\n…[вывод сокращён]…\n{tail}")
 }
 
 /// Запускает проверки по очереди (блокирующе — вызывать из spawn_blocking). Останавливается на первой упавшей:
 /// следующие проверки после ошибки типов обычно только повторяют её.
-pub fn run(root: &Path, checks: &[Check], mut on_output: impl FnMut(&str, &str)) -> Vec<CheckResult> {
+pub fn run(
+    root: &Path,
+    checks: &[Check],
+    mut on_output: impl FnMut(&str, &str),
+) -> Vec<CheckResult> {
     let mut results = Vec::new();
     for c in checks {
         on_output(&c.command, "");
@@ -256,7 +306,11 @@ pub fn run(root: &Path, checks: &[Check], mut on_output: impl FnMut(&str, &str))
         };
         on_output(&c.command, &output);
         let stop = outcome != Outcome::Passed;
-        results.push(CheckResult { command: c.command.clone(), outcome, output });
+        results.push(CheckResult {
+            command: c.command.clone(),
+            outcome,
+            output,
+        });
         if stop {
             break;
         }
@@ -327,8 +381,16 @@ mod tests {
     #[test]
     fn tracks_only_editing_tools() {
         let mut c = BTreeSet::new();
-        track(&mut c, "write_file", &serde_json::json!({ "path": "src\\a.ts" }));
-        track(&mut c, "read_file", &serde_json::json!({ "path": "src/b.ts" }));
+        track(
+            &mut c,
+            "write_file",
+            &serde_json::json!({ "path": "src\\a.ts" }),
+        );
+        track(
+            &mut c,
+            "read_file",
+            &serde_json::json!({ "path": "src/b.ts" }),
+        );
         track(&mut c, "apply_edit", &serde_json::json!({ "path": "  " }));
         assert_eq!(c, set(&["src/a.ts"]));
     }
@@ -346,7 +408,11 @@ mod tests {
     #[test]
     fn nothing_to_check_for_docs_only() {
         let root = tmp("docs");
-        fs::write(root.join("package.json"), r#"{"scripts":{"lint":"eslint ."}}"#).unwrap();
+        fs::write(
+            root.join("package.json"),
+            r#"{"scripts":{"lint":"eslint ."}}"#,
+        )
+        .unwrap();
         assert!(plan(&root, &set(&["README.md"])).unwrap().is_empty());
     }
 
@@ -357,7 +423,11 @@ mod tests {
         fs::write(root.join("src-tauri/Cargo.toml"), "[package]").unwrap();
         fs::write(root.join("ok.py"), "x = 1").unwrap();
         fs::write(root.join("bad name.py"), "x = 1").unwrap();
-        let checks = plan(&root, &set(&["src-tauri/src/lib.rs", "ok.py", "bad name.py", "../evil.py"])).unwrap();
+        let checks = plan(
+            &root,
+            &set(&["src-tauri/src/lib.rs", "ok.py", "bad name.py", "../evil.py"]),
+        )
+        .unwrap();
         let cmds: Vec<_> = checks.iter().map(|c| c.command.clone()).collect();
         assert_eq!(cmds[0], "cargo check --manifest-path src-tauri/Cargo.toml");
         assert!(cmds[1].ends_with("-m py_compile ok.py"), "{cmds:?}");
@@ -368,21 +438,39 @@ mod tests {
     fn config_overrides_and_validates() {
         let root = tmp("cfg");
         fs::create_dir_all(root.join(".aide")).unwrap();
-        fs::write(root.join(CONFIG_PATH), r#"{"commands":["make check"],"timeoutSeconds":99999}"#).unwrap();
+        fs::write(
+            root.join(CONFIG_PATH),
+            r#"{"commands":["make check"],"timeoutSeconds":99999}"#,
+        )
+        .unwrap();
         let checks = plan(&root, &set(&["a.c"])).unwrap();
-        assert_eq!(checks, vec![Check { command: "make check".into(), timeout: MAX_TIMEOUT_SECS }]);
+        assert_eq!(
+            checks,
+            vec![Check {
+                command: "make check".into(),
+                timeout: MAX_TIMEOUT_SECS
+            }]
+        );
 
         fs::write(root.join(CONFIG_PATH), r#"{"commands":["a\nb"]}"#).unwrap();
         assert!(plan(&root, &set(&["a.c"])).is_err());
 
-        fs::write(root.join(CONFIG_PATH), r#"{"enabled":false,"commands":["make check"]}"#).unwrap();
+        fs::write(
+            root.join(CONFIG_PATH),
+            r#"{"enabled":false,"commands":["make check"]}"#,
+        )
+        .unwrap();
         assert!(plan(&root, &set(&["a.c"])).unwrap().is_empty());
     }
 
     #[test]
     fn prompt_keeps_head_and_tail() {
         let long = format!("FIRST {}\nLAST", "x".repeat(20_000));
-        let r = vec![CheckResult { command: "npm test".into(), outcome: Outcome::Failed, output: long }];
+        let r = vec![CheckResult {
+            command: "npm test".into(),
+            outcome: Outcome::Failed,
+            output: long,
+        }];
         let p = failure_prompt(&r, 1);
         assert!(p.contains("FIRST") && p.contains("LAST") && p.contains("сокращён"));
         assert!(p.len() < 12_000);

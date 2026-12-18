@@ -76,7 +76,11 @@ fn package_runners(root: &Path) -> Vec<TestRunner> {
     let has_dep = |name: &str| {
         ["dependencies", "devDependencies", "peerDependencies"]
             .iter()
-            .any(|key| json.get(key).and_then(|v| v.as_object()).is_some_and(|deps| deps.contains_key(name)))
+            .any(|key| {
+                json.get(key)
+                    .and_then(|v| v.as_object())
+                    .is_some_and(|deps| deps.contains_key(name))
+            })
     };
     let script = json
         .get("scripts")
@@ -182,13 +186,21 @@ fn command_for_file(id: &str, file: &str) -> Option<String> {
         "mocha" => format!("npx --no-install mocha \"{path}\""),
         "pytest" => format!("python -m pytest -q \"{path}\""),
         "go" => {
-            let dir = path.rsplit_once('/').map(|(d, _)| d).filter(|d| !d.is_empty()).unwrap_or(".");
+            let dir = path
+                .rsplit_once('/')
+                .map(|(d, _)| d)
+                .filter(|d| !d.is_empty())
+                .unwrap_or(".");
             format!("go test ./{dir}/...")
         }
         // cargo не принимает файл: имя файла интеграционных тестов совпадает с именем
         // теста-крейта, а для src/*.rs подходит имя модуля.
         "cargo" => {
-            let stem = path.rsplit('/').next().unwrap_or(path).trim_end_matches(".rs");
+            let stem = path
+                .rsplit('/')
+                .next()
+                .unwrap_or(path)
+                .trim_end_matches(".rs");
             format!("cargo test --color never \"{stem}\"")
         }
         _ => return None,
@@ -202,9 +214,14 @@ fn safe_filter(raw: &str) -> Result<Option<String>, String> {
         return Ok(None);
     }
     if trimmed.chars().count() > MAX_FILTER_CHARS {
-        return Err(format!("Слишком длинный фильтр: не больше {MAX_FILTER_CHARS} символов"));
+        return Err(format!(
+            "Слишком длинный фильтр: не больше {MAX_FILTER_CHARS} символов"
+        ));
     }
-    if !trimmed.chars().all(|c| c.is_alphanumeric() || FILTER_EXTRA.contains(c)) {
+    if !trimmed
+        .chars()
+        .all(|c| c.is_alphanumeric() || FILTER_EXTRA.contains(c))
+    {
         return Err("В фильтре допустимы только буквы, цифры и знаки _-.:/,#+@".into());
     }
     Ok(Some(trimmed.to_string()))
@@ -235,7 +252,9 @@ pub fn tests_run(
         None => None,
     };
     let command = match target.filter(|_| runner.file) {
-        Some(path) => command_for_file(&runner.id, &path).ok_or("Этот раннер не умеет гонять один файл")?,
+        Some(path) => {
+            command_for_file(&runner.id, &path).ok_or("Этот раннер не умеет гонять один файл")?
+        }
         None => {
             let needle = match filter {
                 Some(raw) => safe_filter(&raw)?,
@@ -269,7 +288,10 @@ mod tests {
 
     #[test]
     fn filter_keeps_plain_names_and_rejects_shell_metacharacters() {
-        assert_eq!(safe_filter("  login works ").unwrap(), Some("login works".into()));
+        assert_eq!(
+            safe_filter("  login works ").unwrap(),
+            Some("login works".into())
+        );
         assert_eq!(safe_filter("").unwrap(), None);
         assert!(safe_filter("name && rm -rf /").is_err());
         assert!(safe_filter("name\"|calc").is_err());
@@ -280,8 +302,14 @@ mod tests {
     #[test]
     fn commands_come_from_the_allowlist_only() {
         assert!(command_for("rm -rf /", None).is_none());
-        assert_eq!(command_for("cargo", None).unwrap(), "cargo test --color never");
-        assert_eq!(command_for("npm-test-node", Some("login")).unwrap(), "npm test -- --test-name-pattern \"login\"");
+        assert_eq!(
+            command_for("cargo", None).unwrap(),
+            "cargo test --color never"
+        );
+        assert_eq!(
+            command_for("npm-test-node", Some("login")).unwrap(),
+            "npm test -- --test-name-pattern \"login\""
+        );
     }
 
     #[test]
@@ -313,7 +341,10 @@ mod tests {
             command_for_file("pytest", "tests/test_a.py").unwrap(),
             "python -m pytest -q \"tests/test_a.py\""
         );
-        assert_eq!(command_for_file("go", "pkg/a_test.go").unwrap(), "go test ./pkg/...");
+        assert_eq!(
+            command_for_file("go", "pkg/a_test.go").unwrap(),
+            "go test ./pkg/..."
+        );
         assert_eq!(
             command_for_file("cargo", "tests/a.rs").unwrap(),
             "cargo test --color never \"a\""

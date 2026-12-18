@@ -34,20 +34,82 @@ const W_BODY: u16 = 2;
 const W_SYMBOL: u16 = 6;
 const W_PATH: u16 = 3;
 const SKIP_DIRS: [&str; 22] = [
-    "node_modules", "target", "dist", "build", "out", "coverage", "vendor", "venv", "__pycache__", "bower_components",
-    "Pods", "obj", "bin", "packages", "site-packages", "tmp", "temp", "logs", "release", "artifacts", "deps", "third_party",
+    "node_modules",
+    "target",
+    "dist",
+    "build",
+    "out",
+    "coverage",
+    "vendor",
+    "venv",
+    "__pycache__",
+    "bower_components",
+    "Pods",
+    "obj",
+    "bin",
+    "packages",
+    "site-packages",
+    "tmp",
+    "temp",
+    "logs",
+    "release",
+    "artifacts",
+    "deps",
+    "third_party",
 ];
 const SKIP_FILES: [&str; 8] = [
-    "package-lock.json", "pnpm-lock.yaml", "yarn.lock", "Cargo.lock", "composer.lock", "Gemfile.lock", "poetry.lock", "bun.lockb",
+    "package-lock.json",
+    "pnpm-lock.yaml",
+    "yarn.lock",
+    "Cargo.lock",
+    "composer.lock",
+    "Gemfile.lock",
+    "poetry.lock",
+    "bun.lockb",
 ];
-const NO_EXT_NAMES: [&str; 7] = ["Dockerfile", "Makefile", "README", "LICENSE", "Procfile", "Rakefile", "Gemfile"];
+const NO_EXT_NAMES: [&str; 7] = [
+    "Dockerfile",
+    "Makefile",
+    "README",
+    "LICENSE",
+    "Procfile",
+    "Rakefile",
+    "Gemfile",
+];
 const KEYWORDS: [&str; 28] = [
-    "if", "for", "while", "switch", "catch", "return", "function", "else", "do", "with", "await", "typeof", "new", "sizeof",
-    "throw", "delete", "case", "using", "namespace", "foreach", "elseif", "unless", "until", "when", "match", "loop", "fn", "in",
+    "if",
+    "for",
+    "while",
+    "switch",
+    "catch",
+    "return",
+    "function",
+    "else",
+    "do",
+    "with",
+    "await",
+    "typeof",
+    "new",
+    "sizeof",
+    "throw",
+    "delete",
+    "case",
+    "using",
+    "namespace",
+    "foreach",
+    "elseif",
+    "unless",
+    "until",
+    "when",
+    "match",
+    "loop",
+    "fn",
+    "in",
 ];
 const QUERY_STOP: [&str; 31] = [
-    "the", "an", "of", "in", "to", "for", "and", "or", "is", "are", "do", "does", "where", "how", "what", "which", "when", "with",
-    "that", "this", "from", "by", "on", "at", "as", "be", "it", "its", "code", "file", "files",
+    "the", "an", "of", "in", "to", "for", "and", "or", "is", "are", "do", "does", "where", "how",
+    "what", "which", "when", "with", "that", "this", "from", "by", "on", "at", "as", "be", "it",
+    "its", "code", "file", "files",
 ];
 
 /* ───────────── Types ───────────── */
@@ -156,7 +218,12 @@ pub struct SymbolHit {
 /* ───────────── Tokens ───────────── */
 
 fn stem(t: &str) -> String {
-    if t.len() > 3 && t.ends_with('s') && !t.ends_with("ss") && !t.ends_with("us") && !t.ends_with("is") {
+    if t.len() > 3
+        && t.ends_with('s')
+        && !t.ends_with("ss")
+        && !t.ends_with("us")
+        && !t.ends_with("is")
+    {
         t[..t.len() - 1].to_string()
     } else {
         t.to_string()
@@ -176,7 +243,8 @@ fn split_parts(run: &str) -> Vec<String> {
                 let next_lower = chars.get(i + 1).is_some_and(|n| n.is_lowercase());
                 let boundary = (p.is_lowercase() && c.is_uppercase())
                     || (p.is_uppercase() && c.is_uppercase() && next_lower)
-                    || (p.is_alphabetic() != c.is_alphabetic() && (p.is_numeric() || c.is_numeric()));
+                    || (p.is_alphabetic() != c.is_alphabetic()
+                        && (p.is_numeric() || c.is_numeric()));
                 if boundary && !cur.is_empty() {
                     parts.push(std::mem::take(&mut cur));
                 }
@@ -201,7 +269,10 @@ fn add_tokens(text: &str, weight: u16, counts: &mut HashMap<String, u16>) {
             let parts = split_parts(run);
             for p in &parts {
                 let t = p.to_lowercase();
-                if t.chars().count() >= 2 && t.chars().count() <= 32 && t.chars().any(|c| c.is_alphabetic()) {
+                if t.chars().count() >= 2
+                    && t.chars().count() <= 32
+                    && t.chars().any(|c| c.is_alphabetic())
+                {
                     *counts.entry(stem(&t)).or_insert(0) += weight;
                 }
             }
@@ -227,7 +298,10 @@ fn add_tokens(text: &str, weight: u16, counts: &mut HashMap<String, u16>) {
 fn query_terms(query: &str) -> Vec<String> {
     let mut counts = HashMap::new();
     add_tokens(query, 1, &mut counts);
-    let mut v: Vec<String> = counts.into_keys().filter(|t| !QUERY_STOP.contains(&t.as_str())).collect();
+    let mut v: Vec<String> = counts
+        .into_keys()
+        .filter(|t| !QUERY_STOP.contains(&t.as_str()))
+        .collect();
     v.sort();
     v
 }
@@ -241,7 +315,8 @@ fn lang_of(path: &str) -> Option<&'static str> {
     }
     let ext = name.rsplit_once('.')?.1.to_ascii_lowercase();
     Some(match ext.as_str() {
-        "ts" | "tsx" | "js" | "jsx" | "mjs" | "cjs" | "mts" | "cts" | "vue" | "svelte" | "astro" => "js",
+        "ts" | "tsx" | "js" | "jsx" | "mjs" | "cjs" | "mts" | "cts" | "vue" | "svelte"
+        | "astro" => "js",
         "py" | "pyi" => "py",
         "rs" => "rs",
         "go" => "go",
@@ -251,8 +326,10 @@ fn lang_of(path: &str) -> Option<&'static str> {
         "md" | "mdx" => "md",
         "sql" => "sql",
         "sh" | "bash" | "zsh" => "sh",
-        "css" | "scss" | "less" | "html" | "htm" | "xml" | "json" | "jsonc" | "yaml" | "yml" | "toml" | "txt" | "ini" | "cfg" | "ps1"
-        | "bat" | "cmd" | "svg" | "graphql" | "proto" => "text",
+        "css" | "scss" | "less" | "html" | "htm" | "xml" | "json" | "jsonc" | "yaml" | "yml"
+        | "toml" | "txt" | "ini" | "cfg" | "ps1" | "bat" | "cmd" | "svg" | "graphql" | "proto" => {
+            "text"
+        }
         _ => return None,
     })
 }
@@ -272,10 +349,20 @@ struct SymRule {
 }
 
 fn rule(pat: &str, kind: KindSrc, name: usize) -> SymRule {
-    SymRule { re: Regex::new(pat).expect("symbol regex"), kind, name, container: None, class_like: false, needs_container: false }
+    SymRule {
+        re: Regex::new(pat).expect("symbol regex"),
+        kind,
+        name,
+        container: None,
+        class_like: false,
+        needs_container: false,
+    }
 }
 fn class_rule(pat: &str, kind: KindSrc, name: usize) -> SymRule {
-    SymRule { class_like: true, ..rule(pat, kind, name) }
+    SymRule {
+        class_like: true,
+        ..rule(pat, kind, name)
+    }
 }
 
 fn rules() -> &'static HashMap<&'static str, Vec<SymRule>> {
@@ -344,7 +431,21 @@ fn rules() -> &'static HashMap<&'static str, Vec<SymRule>> {
 fn file_prior(rel: &str, lang: &str) -> f32 {
     let lower = rel.to_lowercase();
     let mut prior = 1.0f32;
-    if ["/i18n/", "/locales/", "/locale/", "translations", "/fixtures/", "snapshots", "/generated/", "changelog"].iter().any(|m| lower.contains(m)) || lower.starts_with("i18n/") || lower.starts_with("locales/") {
+    if [
+        "/i18n/",
+        "/locales/",
+        "/locale/",
+        "translations",
+        "/fixtures/",
+        "snapshots",
+        "/generated/",
+        "changelog",
+    ]
+    .iter()
+    .any(|m| lower.contains(m))
+        || lower.starts_with("i18n/")
+        || lower.starts_with("locales/")
+    {
         prior *= 0.5;
     }
     if lang == "md" || lang == "text" {
@@ -363,7 +464,10 @@ fn clip(s: &str, max: usize) -> String {
 }
 
 fn indent_of(line: &str) -> usize {
-    line.chars().take_while(|c| *c == ' ' || *c == '\t').map(|c| if c == '\t' { 4 } else { 1 }).sum()
+    line.chars()
+        .take_while(|c| *c == ' ' || *c == '\t')
+        .map(|c| if c == '\t' { 4 } else { 1 })
+        .sum()
 }
 
 fn extract_symbols(lang: &str, lines: &[&str]) -> Vec<Symbol> {
@@ -385,14 +489,21 @@ fn extract_symbols(lang: &str, lines: &[&str]) -> Vec<Symbol> {
         }
         return out;
     }
-    let Some(list) = rules().get(lang) else { return out };
+    let Some(list) = rules().get(lang) else {
+        return out;
+    };
     let mut stack: Vec<(usize, String)> = Vec::new();
     for (i, line) in lines.iter().enumerate() {
         if line.len() > MAX_AVG_LINE {
             continue;
         }
         let trimmed = line.trim_start();
-        if trimmed.is_empty() || trimmed.starts_with("//") || trimmed.starts_with('*') || trimmed.starts_with("/*") || (lang == "py" && trimmed.starts_with('#')) {
+        if trimmed.is_empty()
+            || trimmed.starts_with("//")
+            || trimmed.starts_with('*')
+            || trimmed.starts_with("/*")
+            || (lang == "py" && trimmed.starts_with('#'))
+        {
             continue;
         }
         let ind = indent_of(line);
@@ -403,34 +514,48 @@ fn extract_symbols(lang: &str, lines: &[&str]) -> Vec<Symbol> {
             if r.needs_container && stack.is_empty() {
                 continue;
             }
-            let Some(c) = r.re.captures(line) else { continue };
+            let Some(c) = r.re.captures(line) else {
+                continue;
+            };
             let name = c.get(r.name).map(|m| m.as_str()).unwrap_or("");
             if name.is_empty() || KEYWORDS.contains(&name) {
                 continue;
             }
             let kind: &'static str = match &r.kind {
                 KindSrc::Fixed(k) => k,
-                KindSrc::Group(g) => match c.get(*g).map(|m| m.as_str().to_lowercase()).as_deref() {
-                    Some("class") => "class",
-                    Some("interface") => "interface",
-                    Some("struct") => "struct",
-                    Some("enum") | Some("enum class") => "enum",
-                    Some("trait") => "trait",
-                    Some("table") => "table",
-                    Some("view") => "view",
-                    Some("function") | Some("procedure") => "function",
-                    Some("namespace") | Some("module") => "namespace",
-                    _ => "type",
-                },
+                KindSrc::Group(g) => {
+                    match c.get(*g).map(|m| m.as_str().to_lowercase()).as_deref() {
+                        Some("class") => "class",
+                        Some("interface") => "interface",
+                        Some("struct") => "struct",
+                        Some("enum") | Some("enum class") => "enum",
+                        Some("trait") => "trait",
+                        Some("table") => "table",
+                        Some("view") => "view",
+                        Some("function") | Some("procedure") => "function",
+                        Some("namespace") | Some("module") => "namespace",
+                        _ => "type",
+                    }
+                }
             };
-            let mut container = r.container.and_then(|g| c.get(g)).map(|m| m.as_str().to_string()).or_else(|| stack.last().map(|(_, n)| n.clone()));
+            let mut container = r
+                .container
+                .and_then(|g| c.get(g))
+                .map(|m| m.as_str().to_string())
+                .or_else(|| stack.last().map(|(_, n)| n.clone()));
             if r.class_like && kind != "namespace" {
                 stack.push((ind, name.to_string()));
             }
             if kind == "namespace" {
                 container = None;
             }
-            out.push(Symbol { name: name.to_string(), kind, line: i as u32 + 1, container, sig: clip(line, 140) });
+            out.push(Symbol {
+                name: name.to_string(),
+                kind,
+                line: i as u32 + 1,
+                container,
+                sig: clip(line, 140),
+            });
             break;
         }
     }
@@ -490,7 +615,11 @@ fn parse_gitignore(text: &str) -> Vec<IgnoreRule> {
             continue;
         }
         if let Some(re) = glob_to_regex(l, anchored) {
-            rules.push(IgnoreRule { re, dir_only, negate });
+            rules.push(IgnoreRule {
+                re,
+                dir_only,
+                negate,
+            });
         }
     }
     rules
@@ -504,7 +633,10 @@ fn ignored(stack: &IgnoreSet, rel: &str, is_dir: bool) -> bool {
         let (base, rules) = (&entry.0, &entry.1);
         let sub = if base.is_empty() {
             rel
-        } else if let Some(s) = rel.strip_prefix(base.as_str()).and_then(|s| s.strip_prefix('/')) {
+        } else if let Some(s) = rel
+            .strip_prefix(base.as_str())
+            .and_then(|s| s.strip_prefix('/'))
+        {
             s
         } else {
             continue;
@@ -522,20 +654,27 @@ fn ignored(stack: &IgnoreSet, rel: &str, is_dir: bool) -> bool {
 }
 
 fn mtime_ms(meta: &std::fs::Metadata) -> u64 {
-    meta.modified().ok().and_then(|t| t.duration_since(UNIX_EPOCH).ok()).map(|d| d.as_millis() as u64).unwrap_or(0)
+    meta.modified()
+        .ok()
+        .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0)
 }
 
 fn walk(root: &Path) -> (Vec<Listed>, bool) {
     let mut out = Vec::new();
     // (папка, путь от корня, правила .gitignore родителей); .gitignore папки действует на неё и всё внутри.
-    let mut stack: Vec<(PathBuf, String, IgnoreSet)> = vec![(root.to_path_buf(), String::new(), Vec::new())];
+    let mut stack: Vec<(PathBuf, String, IgnoreSet)> =
+        vec![(root.to_path_buf(), String::new(), Vec::new())];
     while let Some((dir, rel_dir, mut ign)) = stack.pop() {
         if let Ok(text) = std::fs::read_to_string(dir.join(".gitignore")) {
             if text.len() < 256 * 1024 {
                 ign.push(Arc::new((rel_dir.clone(), parse_gitignore(&text))));
             }
         }
-        let Ok(entries) = std::fs::read_dir(&dir) else { continue };
+        let Ok(entries) = std::fs::read_dir(&dir) else {
+            continue;
+        };
         let mut entries: Vec<_> = entries.flatten().collect();
         entries.sort_by_key(|e| e.file_name());
         for e in entries {
@@ -544,28 +683,49 @@ fn walk(root: &Path) -> (Vec<Listed>, bool) {
             if ft.is_symlink() {
                 continue; // ссылки не обходим: они могут вести за пределы проекта
             }
-            let rel = if rel_dir.is_empty() { name.clone() } else { format!("{rel_dir}/{name}") };
+            let rel = if rel_dir.is_empty() {
+                name.clone()
+            } else {
+                format!("{rel_dir}/{name}")
+            };
             if ft.is_dir() {
-                if SKIP_DIRS.contains(&name.as_str()) || (name.starts_with('.') && name != ".github") || ignored(&ign, &rel, true) {
+                if SKIP_DIRS.contains(&name.as_str())
+                    || (name.starts_with('.') && name != ".github")
+                    || ignored(&ign, &rel, true)
+                {
                     continue;
                 }
                 stack.push((e.path(), rel, ign.clone()));
             } else if ft.is_file() {
-                if SKIP_FILES.contains(&name.as_str()) || name.ends_with(".min.js") || name.ends_with(".map") || name.ends_with(".lock") || name.starts_with(".env") {
+                if SKIP_FILES.contains(&name.as_str())
+                    || name.ends_with(".min.js")
+                    || name.ends_with(".map")
+                    || name.ends_with(".lock")
+                    || name.starts_with(".env")
+                {
                     continue;
                 }
                 if lang_of(&rel).is_none() || ignored(&ign, &rel, false) {
                     continue;
                 }
                 let Ok(meta) = e.metadata() else { continue };
-                let limit = if rel.ends_with(".json") || rel.ends_with(".jsonc") { MAX_JSON_BYTES } else { MAX_FILE_BYTES };
+                let limit = if rel.ends_with(".json") || rel.ends_with(".jsonc") {
+                    MAX_JSON_BYTES
+                } else {
+                    MAX_FILE_BYTES
+                };
                 if meta.len() == 0 || meta.len() > limit {
                     continue;
                 }
                 if out.len() >= MAX_FILES {
                     return (out, true);
                 }
-                out.push(Listed { rel, abs: e.path(), size: meta.len(), mtime_ms: mtime_ms(&meta) });
+                out.push(Listed {
+                    rel,
+                    abs: e.path(),
+                    size: meta.len(),
+                    mtime_ms: mtime_ms(&meta),
+                });
             }
         }
     }
@@ -587,7 +747,11 @@ fn parse_file(l: &Listed) -> Option<Parsed> {
     }
     let symbols = extract_symbols(lang, &lines);
     let mut path_tokens = HashMap::new();
-    add_tokens(&l.rel.replace('/', " ").replace('.', " "), W_PATH, &mut path_tokens);
+    add_tokens(
+        &l.rel.replace('/', " ").replace('.', " "),
+        W_PATH,
+        &mut path_tokens,
+    );
     let mut chunks = Vec::new();
     let n = lines.len();
     let mut start = 0;
@@ -599,24 +763,50 @@ fn parse_file(l: &Listed) -> Option<Parsed> {
                 add_tokens(line, W_BODY, &mut counts);
             }
         }
-        for s in symbols.iter().filter(|s| (s.line as usize) > start && (s.line as usize) <= end) {
+        for s in symbols
+            .iter()
+            .filter(|s| (s.line as usize) > start && (s.line as usize) <= end)
+        {
             add_tokens(&s.name, W_SYMBOL, &mut counts);
         }
         let len: u32 = counts.values().map(|w| *w as u32).sum();
-        chunks.push(ParsedChunk { start: start as u32 + 1, end: end as u32, len, counts });
+        chunks.push(ParsedChunk {
+            start: start as u32 + 1,
+            end: end as u32,
+            len,
+            counts,
+        });
         if end >= n {
             break;
         }
         start += CHUNK_STRIDE;
     }
-    Some(Parsed { rel: l.rel.clone(), mtime_ms: l.mtime_ms, size: l.size, lang, lines: n as u32, symbols, chunks })
+    Some(Parsed {
+        rel: l.rel.clone(),
+        mtime_ms: l.mtime_ms,
+        size: l.size,
+        lang,
+        lines: n as u32,
+        symbols,
+        chunks,
+    })
 }
 
 /* ───────────── The index ───────────── */
 
 impl Index {
     pub fn new(root: PathBuf) -> Self {
-        Index { root, files: HashMap::new(), dict: HashMap::new(), df: Vec::new(), total_chunks: 0, total_len: 0, truncated: false, last_build_ms: 0, updated_at: 0 }
+        Index {
+            root,
+            files: HashMap::new(),
+            dict: HashMap::new(),
+            df: Vec::new(),
+            total_chunks: 0,
+            total_len: 0,
+            truncated: false,
+            last_build_ms: 0,
+            updated_at: 0,
+        }
     }
 
     fn remove(&mut self, rel: &str) {
@@ -650,9 +840,24 @@ impl Index {
             terms.sort_unstable_by_key(|(id, _)| *id);
             self.total_len += c.len as u64;
             self.total_chunks += 1;
-            chunks.push(Chunk { start: c.start, end: c.end, len: c.len, terms });
+            chunks.push(Chunk {
+                start: c.start,
+                end: c.end,
+                len: c.len,
+                terms,
+            });
         }
-        self.files.insert(p.rel, FileEntry { mtime_ms: p.mtime_ms, size: p.size, lang: p.lang, lines: p.lines, symbols: p.symbols, chunks });
+        self.files.insert(
+            p.rel,
+            FileEntry {
+                mtime_ms: p.mtime_ms,
+                size: p.size,
+                lang: p.lang,
+                lines: p.lines,
+                symbols: p.symbols,
+                chunks,
+            },
+        );
     }
 
     /// Приводит индекс в соответствие с диском: новые и изменённые файлы разбираются заново, удалённые уходят.
@@ -661,20 +866,34 @@ impl Index {
         let (listing, truncated) = walk(&self.root);
         self.truncated = truncated;
         let present: HashSet<&str> = listing.iter().map(|l| l.rel.as_str()).collect();
-        let gone: Vec<String> = self.files.keys().filter(|k| !present.contains(k.as_str())).cloned().collect();
+        let gone: Vec<String> = self
+            .files
+            .keys()
+            .filter(|k| !present.contains(k.as_str()))
+            .cloned()
+            .collect();
         let mut changed = !gone.is_empty();
         for g in gone {
             self.remove(&g);
         }
         let todo: Vec<&Listed> = listing
             .iter()
-            .filter(|l| self.files.get(&l.rel).map(|f| f.mtime_ms != l.mtime_ms || f.size != l.size).unwrap_or(true))
+            .filter(|l| {
+                self.files
+                    .get(&l.rel)
+                    .map(|f| f.mtime_ms != l.mtime_ms || f.size != l.size)
+                    .unwrap_or(true)
+            })
             .collect();
         if !todo.is_empty() {
             changed = true;
             let next = AtomicUsize::new(0);
             let results: Mutex<Vec<Parsed>> = Mutex::new(Vec::new());
-            let workers = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(2).clamp(1, 8).min(todo.len());
+            let workers = std::thread::available_parallelism()
+                .map(|n| n.get())
+                .unwrap_or(2)
+                .clamp(1, 8)
+                .min(todo.len());
             std::thread::scope(|s| {
                 for _ in 0..workers {
                     s.spawn(|| {
@@ -686,7 +905,10 @@ impl Index {
                                 local.push(p);
                             }
                         }
-                        results.lock().unwrap_or_else(|e| e.into_inner()).extend(local);
+                        results
+                            .lock()
+                            .unwrap_or_else(|e| e.into_inner())
+                            .extend(local);
                     });
                 }
             });
@@ -704,7 +926,10 @@ impl Index {
         }
         if changed {
             self.last_build_ms = started.elapsed().as_millis() as u64;
-            self.updated_at = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0);
+            self.updated_at = SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .map(|d| d.as_millis() as u64)
+                .unwrap_or(0);
         }
     }
 
@@ -713,7 +938,8 @@ impl Index {
         for f in self.files.values() {
             *langs.entry(f.lang).or_insert(0) += 1;
         }
-        let mut languages: Vec<(String, usize)> = langs.into_iter().map(|(k, v)| (k.to_string(), v)).collect();
+        let mut languages: Vec<(String, usize)> =
+            langs.into_iter().map(|(k, v)| (k.to_string(), v)).collect();
         languages.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
         IndexStatus {
             files: self.files.len(),
@@ -756,7 +982,8 @@ impl Index {
                 for (id, idf) in &q {
                     if let Ok(pos) = c.terms.binary_search_by_key(id, |(t, _)| *t) {
                         let tf = c.terms[pos].1 as f32 / W_BODY as f32;
-                        score += idf * (tf * (k1 + 1.0)) / (tf + k1 * (1.0 - b + b * c.len as f32 / avg));
+                        score += idf * (tf * (k1 + 1.0))
+                            / (tf + k1 * (1.0 - b + b * c.len as f32 / avg));
                         matched += 1;
                     }
                 }
@@ -772,7 +999,11 @@ impl Index {
                 best.push((s, rel.as_str(), c));
             }
         }
-        best.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap_or(std::cmp::Ordering::Equal).then(a.1.cmp(b.1)));
+        best.sort_by(|a, b| {
+            b.0.partial_cmp(&a.0)
+                .unwrap_or(std::cmp::Ordering::Equal)
+                .then(a.1.cmp(b.1))
+        });
         best.truncate(limit);
         best.into_iter()
             .map(|(score, rel, c)| {
@@ -784,21 +1015,43 @@ impl Index {
                     .map(|s| {
                         let mut counts = HashMap::new();
                         add_tokens(&s.name, 1, &mut counts);
-                        (terms.iter().filter(|t| counts.contains_key(t.as_str())).count(), s)
+                        (
+                            terms
+                                .iter()
+                                .filter(|t| counts.contains_key(t.as_str()))
+                                .count(),
+                            s,
+                        )
                     })
                     .collect();
                 in_chunk.sort_by(|a, b| b.0.cmp(&a.0)); // стабильно: при равенстве порядок в файле
-                let symbols: Vec<String> = in_chunk.into_iter().take(4).map(|(_, s)| s.name.clone()).collect();
-                SearchHit { path: rel.to_string(), start_line: c.start, end_line: c.end, score, symbols, snippet: self.snippet(rel, c, &terms) }
+                let symbols: Vec<String> = in_chunk
+                    .into_iter()
+                    .take(4)
+                    .map(|(_, s)| s.name.clone())
+                    .collect();
+                SearchHit {
+                    path: rel.to_string(),
+                    start_line: c.start,
+                    end_line: c.end,
+                    score,
+                    symbols,
+                    snippet: self.snippet(rel, c, &terms),
+                }
             })
             .collect()
     }
 
     /// Несколько строк вокруг самой подходящей строки фрагмента (читаются с диска: в индексе текста нет).
     fn snippet(&self, rel: &str, c: &Chunk, terms: &[String]) -> String {
-        let Ok(text) = std::fs::read_to_string(self.root.join(rel)) else { return String::new() };
+        let Ok(text) = std::fs::read_to_string(self.root.join(rel)) else {
+            return String::new();
+        };
         let lines: Vec<&str> = text.lines().collect();
-        let (s, e) = ((c.start as usize).saturating_sub(1), (c.end as usize).min(lines.len()));
+        let (s, e) = (
+            (c.start as usize).saturating_sub(1),
+            (c.end as usize).min(lines.len()),
+        );
         if s >= e {
             return String::new();
         }
@@ -814,12 +1067,18 @@ impl Index {
         }
         let from = best.1.saturating_sub(1).max(s);
         let to = (from + 5).min(e);
-        (from..to).map(|i| format!("{:>5}| {}", i + 1, clip(lines[i], 150))).collect::<Vec<_>>().join("\n")
+        (from..to)
+            .map(|i| format!("{:>5}| {}", i + 1, clip(lines[i], 150)))
+            .collect::<Vec<_>>()
+            .join("\n")
     }
 
     /// Где определено имя: точное совпадение, потом начало имени, потом часть, потом все слова запроса.
     pub fn find_symbols(&self, query: &str, limit: usize) -> Vec<SymbolHit> {
-        let q = query.trim().trim_matches(|c: char| c == '(' || c == ')' || c == '`' || c == '"').to_lowercase();
+        let q = query
+            .trim()
+            .trim_matches(|c: char| c == '(' || c == ')' || c == '`' || c == '"')
+            .to_lowercase();
         if q.is_empty() {
             return Vec::new();
         }
@@ -837,7 +1096,11 @@ impl Index {
                 } else if !qterms.is_empty() {
                     let mut counts = HashMap::new();
                     add_tokens(&s.name, 1, &mut counts);
-                    if qterms.iter().all(|t| counts.contains_key(t)) { 50 } else { 0 }
+                    if qterms.iter().all(|t| counts.contains_key(t)) {
+                        50
+                    } else {
+                        0
+                    }
                 } else {
                     0
                 };
@@ -847,11 +1110,23 @@ impl Index {
                 }
             }
         }
-        found.sort_by(|a, b| b.0.cmp(&a.0).then(a.2.name.len().cmp(&b.2.name.len())).then(a.1.cmp(b.1)).then(a.2.line.cmp(&b.2.line)));
+        found.sort_by(|a, b| {
+            b.0.cmp(&a.0)
+                .then(a.2.name.len().cmp(&b.2.name.len()))
+                .then(a.1.cmp(b.1))
+                .then(a.2.line.cmp(&b.2.line))
+        });
         found.truncate(limit);
         found
             .into_iter()
-            .map(|(_, rel, s)| SymbolHit { path: rel.clone(), name: s.name.clone(), kind: s.kind.to_string(), line: s.line, container: s.container.clone(), signature: s.sig.clone() })
+            .map(|(_, rel, s)| SymbolHit {
+                path: rel.clone(),
+                name: s.name.clone(),
+                kind: s.kind.to_string(),
+                line: s.line,
+                container: s.container.clone(),
+                signature: s.sig.clone(),
+            })
             .collect()
     }
 
@@ -862,7 +1137,12 @@ impl Index {
             return 0;
         }
         let whole = name.to_lowercase();
-        let df = self.dict.get(&whole).or_else(|| self.dict.get(&stem(&whole))).map(|id| self.df[*id as usize]).unwrap_or(0);
+        let df = self
+            .dict
+            .get(&whole)
+            .or_else(|| self.dict.get(&stem(&whole)))
+            .map(|id| self.df[*id as usize])
+            .unwrap_or(0);
         3 + df.min(40)
     }
 
@@ -875,13 +1155,16 @@ impl Index {
             parts.pop();
             parts
         };
-        let key_at = |dir: &[String], depth: usize| -> String { dir[..dir.len().min(depth)].join("/") };
+        let key_at =
+            |dir: &[String], depth: usize| -> String { dir[..dir.len().min(depth)].join("/") };
         // группа: (глубина, ключ-папка, индексы файлов)
         let mut groups: Vec<(usize, String, Vec<usize>)> = Vec::new();
         {
             let mut by: std::collections::BTreeMap<String, Vec<usize>> = Default::default();
             for (i, (rel, _)) in scoped.iter().enumerate() {
-                by.entry(key_at(&dir_of(rel), base + 1)).or_default().push(i);
+                by.entry(key_at(&dir_of(rel), base + 1))
+                    .or_default()
+                    .push(i);
             }
             for (k, v) in by {
                 groups.push((base + 1, k, v));
@@ -896,7 +1179,9 @@ impl Index {
             let Some((gi, _)) = groups
                 .iter()
                 .enumerate()
-                .filter(|(_, (d, _, files))| files.len() > 12 && files.iter().any(|i| dir_of(scoped[*i].0).len() > *d))
+                .filter(|(_, (d, _, files))| {
+                    files.len() > 12 && files.iter().any(|i| dir_of(scoped[*i].0).len() > *d)
+                })
                 .max_by_key(|(_, (_, _, files))| files.len())
             else {
                 break;
@@ -905,7 +1190,11 @@ impl Index {
             let mut by: std::collections::BTreeMap<String, Vec<usize>> = Default::default();
             for i in files {
                 let dir = dir_of(scoped[i].0);
-                let k = if dir.len() > d { key_at(&dir, d + 1) } else { key.clone() };
+                let k = if dir.len() > d {
+                    key_at(&dir, d + 1)
+                } else {
+                    key.clone()
+                };
                 by.entry(k).or_default().push(i);
             }
             for (k, v) in by {
@@ -923,14 +1212,34 @@ impl Index {
         for (_, key, files) in &groups {
             let mut names: Vec<(u32, &str)> = files
                 .iter()
-                .flat_map(|i| scoped[*i].1.symbols.iter().filter(|s| s.container.is_none()).map(|s| (self.symbol_weight(&s.name), s.name.as_str())))
+                .flat_map(|i| {
+                    scoped[*i]
+                        .1
+                        .symbols
+                        .iter()
+                        .filter(|s| s.container.is_none())
+                        .map(|s| (self.symbol_weight(&s.name), s.name.as_str()))
+                })
                 .filter(|(w, _)| *w > 0)
                 .collect();
             names.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(b.1)));
             let mut seen = HashSet::new();
-            let top: Vec<&str> = names.into_iter().filter(|(_, n)| seen.insert(*n)).take(6).map(|(_, n)| n).collect();
-            let label = if key.is_empty() { "(корень)".to_string() } else { format!("{key}/") };
-            let line = if top.is_empty() { format!("{label} ({} файлов)", files.len()) } else { format!("{label} ({} файлов): {}", files.len(), top.join(", ")) };
+            let top: Vec<&str> = names
+                .into_iter()
+                .filter(|(_, n)| seen.insert(*n))
+                .take(6)
+                .map(|(_, n)| n)
+                .collect();
+            let label = if key.is_empty() {
+                "(корень)".to_string()
+            } else {
+                format!("{key}/")
+            };
+            let line = if top.is_empty() {
+                format!("{label} ({} файлов)", files.len())
+            } else {
+                format!("{label} ({} файлов): {}", files.len(), top.join(", "))
+            };
             out.push_str(&clip(&line, 220));
             out.push_str("\n");
         }
@@ -944,19 +1253,47 @@ impl Index {
         let scoped: Vec<(&String, &FileEntry)> = self
             .files
             .iter()
-            .filter(|(rel, _)| prefix.is_empty() || *rel == prefix || rel.starts_with(&format!("{prefix}/")))
+            .filter(|(rel, _)| {
+                prefix.is_empty() || *rel == prefix || rel.starts_with(&format!("{prefix}/"))
+            })
             .collect();
         if scoped.is_empty() {
             return format!("В индексе нет файлов в «{prefix}». Проверь путь командой list_dir.");
         }
-        let importance = |f: &FileEntry| -> u32 { f.symbols.iter().filter(|s| s.container.is_none()).map(|s| self.symbol_weight(&s.name)).sum() };
+        let importance = |f: &FileEntry| -> u32 {
+            f.symbols
+                .iter()
+                .filter(|s| s.container.is_none())
+                .map(|s| self.symbol_weight(&s.name))
+                .sum()
+        };
         let line_for = |rel: &str, f: &FileEntry| -> String {
             let mut parts: Vec<String> = Vec::new();
-            let top: Vec<&Symbol> = f.symbols.iter().filter(|s| s.container.is_none() && s.name.chars().filter(|c| c.is_alphanumeric()).count() >= 2).collect();
+            let top: Vec<&Symbol> = f
+                .symbols
+                .iter()
+                .filter(|s| {
+                    s.container.is_none()
+                        && s.name.chars().filter(|c| c.is_alphanumeric()).count() >= 2
+                })
+                .collect();
             for s in top.iter().take(10) {
-                if matches!(s.kind, "class" | "struct" | "impl" | "trait" | "interface" | "enum") {
-                    let methods: Vec<&str> = f.symbols.iter().filter(|m| m.container.as_deref() == Some(s.name.as_str())).take(5).map(|m| m.name.as_str()).collect();
-                    parts.push(if methods.is_empty() { s.name.clone() } else { format!("{}{{{}}}", s.name, methods.join(",")) });
+                if matches!(
+                    s.kind,
+                    "class" | "struct" | "impl" | "trait" | "interface" | "enum"
+                ) {
+                    let methods: Vec<&str> = f
+                        .symbols
+                        .iter()
+                        .filter(|m| m.container.as_deref() == Some(s.name.as_str()))
+                        .take(5)
+                        .map(|m| m.name.as_str())
+                        .collect();
+                    parts.push(if methods.is_empty() {
+                        s.name.clone()
+                    } else {
+                        format!("{}{{{}}}", s.name, methods.join(","))
+                    });
                 } else {
                     parts.push(s.name.clone());
                 }
@@ -967,8 +1304,20 @@ impl Index {
             let l = format!("{rel}: {}", parts.join(", "));
             clip(&l, 260)
         };
-        let mut with_syms: Vec<(&String, &FileEntry, u32)> = scoped.iter().filter(|(_, f)| f.symbols.iter().any(|s| s.container.is_none())).map(|(r, f)| (*r, *f, importance(f))).collect();
-        let others: Vec<&&String> = { let mut v: Vec<&&String> = scoped.iter().filter(|(_, f)| !f.symbols.iter().any(|s| s.container.is_none())).map(|(r, _)| r).collect(); v.sort(); v };
+        let mut with_syms: Vec<(&String, &FileEntry, u32)> = scoped
+            .iter()
+            .filter(|(_, f)| f.symbols.iter().any(|s| s.container.is_none()))
+            .map(|(r, f)| (*r, *f, importance(f)))
+            .collect();
+        let others: Vec<&&String> = {
+            let mut v: Vec<&&String> = scoped
+                .iter()
+                .filter(|(_, f)| !f.symbols.iter().any(|s| s.container.is_none()))
+                .map(|(r, _)| r)
+                .collect();
+            v.sort();
+            v
+        };
         with_syms.sort_by(|a, b| b.2.cmp(&a.2).then(a.0.cmp(b.0)));
         let mut used = 0usize;
         let mut shown: Vec<(&String, String)> = Vec::new();
@@ -991,7 +1340,13 @@ impl Index {
             scoped.len(),
             with_syms.len()
         );
-        out.push_str(&shown.iter().map(|(_, l)| l.as_str()).collect::<Vec<_>>().join("\n"));
+        out.push_str(
+            &shown
+                .iter()
+                .map(|(_, l)| l.as_str())
+                .collect::<Vec<_>>()
+                .join("\n"),
+        );
         if hidden > 0 {
             out.push_str(&format!("\n… ещё {hidden} файлов с определениями не поместились. Уточни путь (параметр path) или ищи через search_code."));
         }
@@ -1008,7 +1363,12 @@ impl Index {
                 count += 1;
             }
             if count > 0 {
-                out.push_str(&format!("\nПрочие файлы ({} из {}): {}", count, others.len(), names.trim_end_matches(", ")));
+                out.push_str(&format!(
+                    "\nПрочие файлы ({} из {}): {}",
+                    count,
+                    others.len(),
+                    names.trim_end_matches(", ")
+                ));
             }
         }
         out
@@ -1023,8 +1383,20 @@ fn format_hits(query: &str, hits: &[SearchHit]) -> String {
     }
     let mut out = String::new();
     for (i, h) in hits.iter().enumerate() {
-        let syms = if h.symbols.is_empty() { String::new() } else { format!("  [{}]", h.symbols.join(", ")) };
-        out.push_str(&format!("{}. {}:{}-{}{}\n{}\n", i + 1, h.path, h.start_line, h.end_line, syms, h.snippet));
+        let syms = if h.symbols.is_empty() {
+            String::new()
+        } else {
+            format!("  [{}]", h.symbols.join(", "))
+        };
+        out.push_str(&format!(
+            "{}. {}:{}-{}{}\n{}\n",
+            i + 1,
+            h.path,
+            h.start_line,
+            h.end_line,
+            syms,
+            h.snippet
+        ));
     }
     out
 }
@@ -1035,8 +1407,15 @@ fn format_symbols(query: &str, hits: &[SymbolHit]) -> String {
     }
     hits.iter()
         .map(|h| {
-            let c = h.container.as_ref().map(|c| format!(" (в {c})")).unwrap_or_default();
-            format!("{}:{} {} {}{}\n    {}", h.path, h.line, h.kind, h.name, c, h.signature)
+            let c = h
+                .container
+                .as_ref()
+                .map(|c| format!(" (в {c})"))
+                .unwrap_or_default();
+            format!(
+                "{}:{} {} {}{}\n    {}",
+                h.path, h.line, h.kind, h.name, c, h.signature
+            )
         })
         .collect::<Vec<_>>()
         .join("\n")
@@ -1058,14 +1437,24 @@ fn with_index<T>(app: &AppHandle, f: impl FnOnce(&mut Index) -> T) -> Result<T, 
 
 /// Инструменты агента: search_code, find_symbol, project_map. Блокирующая — вызывать вне async-рантайма.
 pub fn agent_tool(app: &AppHandle, name: &str, args: &Value) -> Result<String, String> {
-    let text = |k: &str| args.get(k).and_then(Value::as_str).unwrap_or("").trim().to_string();
+    let text = |k: &str| {
+        args.get(k)
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .trim()
+            .to_string()
+    };
     match name {
         "search_code" => {
             let q = text("query");
             if q.is_empty() {
                 return Err("инструмент: не хватает аргумента «query»".into());
             }
-            let limit = args.get("limit").and_then(Value::as_u64).unwrap_or(6).clamp(1, 15) as usize;
+            let limit = args
+                .get("limit")
+                .and_then(Value::as_u64)
+                .unwrap_or(6)
+                .clamp(1, 15) as usize;
             with_index(app, |i| format_hits(&q, &i.search(&q, limit)))
         }
         "find_symbol" => {
@@ -1089,25 +1478,46 @@ pub fn is_index_tool(name: &str) -> bool {
 
 #[tauri::command]
 pub async fn code_index_status(app: AppHandle) -> Result<IndexStatus, String> {
-    tauri::async_runtime::spawn_blocking(move || with_index(&app, |i| i.status())).await.map_err(|e| e.to_string())?
+    tauri::async_runtime::spawn_blocking(move || with_index(&app, |i| i.status()))
+        .await
+        .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
-pub async fn code_index_rebuild(app: AppHandle, state: State<'_, CodeIndexState>) -> Result<IndexStatus, String> {
+pub async fn code_index_rebuild(
+    app: AppHandle,
+    state: State<'_, CodeIndexState>,
+) -> Result<IndexStatus, String> {
     *state.0.lock().unwrap_or_else(|e| e.into_inner()) = None;
-    tauri::async_runtime::spawn_blocking(move || with_index(&app, |i| i.status())).await.map_err(|e| e.to_string())?
+    tauri::async_runtime::spawn_blocking(move || with_index(&app, |i| i.status()))
+        .await
+        .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
-pub async fn code_index_search(app: AppHandle, query: String, limit: Option<usize>) -> Result<Vec<SearchHit>, String> {
+pub async fn code_index_search(
+    app: AppHandle,
+    query: String,
+    limit: Option<usize>,
+) -> Result<Vec<SearchHit>, String> {
     let limit = limit.unwrap_or(10).clamp(1, 30);
-    tauri::async_runtime::spawn_blocking(move || with_index(&app, |i| i.search(&query, limit))).await.map_err(|e| e.to_string())?
+    tauri::async_runtime::spawn_blocking(move || with_index(&app, |i| i.search(&query, limit)))
+        .await
+        .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
-pub async fn code_index_symbols(app: AppHandle, query: String, limit: Option<usize>) -> Result<Vec<SymbolHit>, String> {
+pub async fn code_index_symbols(
+    app: AppHandle,
+    query: String,
+    limit: Option<usize>,
+) -> Result<Vec<SymbolHit>, String> {
     let limit = limit.unwrap_or(30).clamp(1, 100);
-    tauri::async_runtime::spawn_blocking(move || with_index(&app, |i| i.find_symbols(&query, limit))).await.map_err(|e| e.to_string())?
+    tauri::async_runtime::spawn_blocking(move || {
+        with_index(&app, |i| i.find_symbols(&query, limit))
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[cfg(test)]

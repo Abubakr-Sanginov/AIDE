@@ -10,13 +10,21 @@ use serde::Serialize;
 use tauri::{AppHandle, Manager};
 
 fn base(app: &AppHandle) -> Result<PathBuf, String> {
-    Ok(app.path().app_data_dir().map_err(|e| e.to_string())?.join("worktrees"))
+    Ok(app
+        .path()
+        .app_data_dir()
+        .map_err(|e| e.to_string())?
+        .join("worktrees"))
 }
 
 /// Рабочая копия подсессии: путь обязан лежать внутри папки worktrees AIDE (имя приходит от интерфейса).
 pub(crate) fn resolve_dir(app: &AppHandle, dir: &str) -> Result<PathBuf, String> {
-    let base = base(app)?.canonicalize().map_err(|_| "Рабочих копий подсессий нет".to_string())?;
-    let path = PathBuf::from(dir).canonicalize().map_err(|_| "Рабочая копия не найдена".to_string())?;
+    let base = base(app)?
+        .canonicalize()
+        .map_err(|_| "Рабочих копий подсессий нет".to_string())?;
+    let path = PathBuf::from(dir)
+        .canonicalize()
+        .map_err(|_| "Рабочая копия не найдена".to_string())?;
     let (base, path) = (crate::strip_verbatim(base), crate::strip_verbatim(path));
     if path.parent() == Some(base.as_path()) && path.is_dir() {
         Ok(path)
@@ -26,7 +34,10 @@ pub(crate) fn resolve_dir(app: &AppHandle, dir: &str) -> Result<PathBuf, String>
 }
 
 pub(crate) fn valid_id(id: &str) -> bool {
-    (4..=16).contains(&id.len()) && id.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit())
+    (4..=16).contains(&id.len())
+        && id
+            .chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit())
 }
 
 fn git(root: &Path, args: &[&str]) -> Result<String, String> {
@@ -41,7 +52,11 @@ fn git(root: &Path, args: &[&str]) -> Result<String, String> {
     if out.status.success() {
         Ok(String::from_utf8_lossy(&out.stdout).trim().to_string())
     } else {
-        Err(String::from_utf8_lossy(&out.stderr).trim().chars().take(300).collect())
+        Err(String::from_utf8_lossy(&out.stderr)
+            .trim()
+            .chars()
+            .take(300)
+            .collect())
     }
 }
 
@@ -65,18 +80,26 @@ pub struct WorktreeItem {
 /// Рабочие копии в папке worktrees. Обычные папки и битые копии пропускаются:
 /// признак worktree — файл `.git` (а не каталог) внутри.
 fn list_in(base: &Path) -> Vec<WorktreeItem> {
-    let Ok(entries) = std::fs::read_dir(base) else { return Vec::new() };
+    let Ok(entries) = std::fs::read_dir(base) else {
+        return Vec::new();
+    };
     let mut out = Vec::new();
     for e in entries.flatten() {
         let path = e.path();
         if !path.is_dir() || !path.join(".git").is_file() {
             continue;
         }
-        let Ok(branch) = git(&path, &["rev-parse", "--abbrev-ref", "HEAD"]) else { continue };
-        let Ok(status) = git(&path, &["status", "--porcelain"]) else { continue };
+        let Ok(branch) = git(&path, &["rev-parse", "--abbrev-ref", "HEAD"]) else {
+            continue;
+        };
+        let Ok(status) = git(&path, &["status", "--porcelain"]) else {
+            continue;
+        };
         out.push(WorktreeItem {
             dir: e.file_name().to_string_lossy().to_string(),
-            path: crate::strip_verbatim(path.canonicalize().unwrap_or(path)).to_string_lossy().to_string(),
+            path: crate::strip_verbatim(path.canonicalize().unwrap_or(path))
+                .to_string_lossy()
+                .to_string(),
             branch,
             dirty: !status.is_empty(),
         });
@@ -89,7 +112,9 @@ fn list_in(base: &Path) -> Vec<WorktreeItem> {
 /// только с явным подтверждением (`force`); ветка при удалении копии остаётся.
 fn remove_from(root: &Path, dir: &Path, force: bool) -> Result<(), String> {
     if !force {
-        let clean = git(dir, &["status", "--porcelain"]).map(|s| s.is_empty()).unwrap_or(false);
+        let clean = git(dir, &["status", "--porcelain"])
+            .map(|s| s.is_empty())
+            .unwrap_or(false);
         if !clean {
             return Err("В рабочей копии есть несохранённые изменения".into());
         }
@@ -104,7 +129,8 @@ fn remove_from(root: &Path, dir: &Path, force: bool) -> Result<(), String> {
         Ok(_) => Ok(()),
         Err(_) if force => {
             // Основной репозиторий мог смениться — папку убираем сами, записи чистим prune.
-            std::fs::remove_dir_all(dir).map_err(|_| "Не удалось удалить рабочую копию".to_string())?;
+            std::fs::remove_dir_all(dir)
+                .map_err(|_| "Не удалось удалить рабочую копию".to_string())?;
             let _ = git(root, &["worktree", "prune"]);
             Ok(())
         }
@@ -115,7 +141,9 @@ fn remove_from(root: &Path, dir: &Path, force: bool) -> Result<(), String> {
 /// Список рабочих копий подсессий в папке данных AIDE.
 #[tauri::command(async)]
 pub fn worktree_list(app: AppHandle) -> Result<Vec<WorktreeItem>, String> {
-    let Ok(base) = base(&app) else { return Ok(Vec::new()) };
+    let Ok(base) = base(&app) else {
+        return Ok(Vec::new());
+    };
     Ok(list_in(&base))
 }
 
@@ -134,13 +162,30 @@ pub fn worktree_create(app: AppHandle, id: String) -> Result<Worktree, String> {
         return Err("Некорректный номер подсессии".into());
     }
     let root = crate::fs_commands::workspace_root(&app.state::<crate::WorkspaceRoot>())?;
-    git(&root, &["rev-parse", "--verify", "HEAD"]).map_err(|_| "Для изолированной работы нужен git-репозиторий хотя бы с одним коммитом".to_string())?;
+    git(&root, &["rev-parse", "--verify", "HEAD"]).map_err(|_| {
+        "Для изолированной работы нужен git-репозиторий хотя бы с одним коммитом".to_string()
+    })?;
     let dir = base(&app)?;
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let path = dir.join(&id);
     let branch = format!("aide/sub-{id}");
-    git(&root, &["worktree", "add", "-b", &branch, &path.to_string_lossy(), "HEAD"])?;
-    Ok(Worktree { path: crate::strip_verbatim(path.canonicalize().map_err(|e| e.to_string())?).to_string_lossy().to_string(), branch })
+    git(
+        &root,
+        &[
+            "worktree",
+            "add",
+            "-b",
+            &branch,
+            &path.to_string_lossy(),
+            "HEAD",
+        ],
+    )?;
+    Ok(Worktree {
+        path: crate::strip_verbatim(path.canonicalize().map_err(|e| e.to_string())?)
+            .to_string_lossy()
+            .to_string(),
+        branch,
+    })
 }
 
 #[cfg(test)]
@@ -150,7 +195,14 @@ mod tests {
     #[test]
     fn ids_are_short_lowercase_words() {
         assert!(valid_id("a1b2c3d4"));
-        for bad in ["", "abc", "A1B2C3D4", "../x/y/z", "a b c d e", &"a".repeat(17)] {
+        for bad in [
+            "",
+            "abc",
+            "A1B2C3D4",
+            "../x/y/z",
+            "a b c d e",
+            &"a".repeat(17),
+        ] {
             assert!(!valid_id(bad), "{bad}");
         }
     }
@@ -171,11 +223,32 @@ mod tests {
         git(&repo, &["add", "."]).unwrap();
         git(&repo, &["commit", "-q", "-m", "first"]).unwrap();
         let copy = tmp.join("copy");
-        git(&repo, &["worktree", "add", "-b", "aide/sub-test", &copy.to_string_lossy(), "HEAD"]).unwrap();
+        git(
+            &repo,
+            &[
+                "worktree",
+                "add",
+                "-b",
+                "aide/sub-test",
+                &copy.to_string_lossy(),
+                "HEAD",
+            ],
+        )
+        .unwrap();
         std::fs::write(copy.join("a.txt"), "two").unwrap();
-        assert_eq!(std::fs::read_to_string(repo.join("a.txt")).unwrap(), "one", "the open project is untouched");
-        assert_eq!(git(&copy, &["rev-parse", "--abbrev-ref", "HEAD"]).unwrap(), "aide/sub-test");
-        let _ = git(&repo, &["worktree", "remove", "--force", &copy.to_string_lossy()]);
+        assert_eq!(
+            std::fs::read_to_string(repo.join("a.txt")).unwrap(),
+            "one",
+            "the open project is untouched"
+        );
+        assert_eq!(
+            git(&copy, &["rev-parse", "--abbrev-ref", "HEAD"]).unwrap(),
+            "aide/sub-test"
+        );
+        let _ = git(
+            &repo,
+            &["worktree", "remove", "--force", &copy.to_string_lossy()],
+        );
         let _ = std::fs::remove_dir_all(&tmp);
     }
 
@@ -195,14 +268,28 @@ mod tests {
         git(&repo, &["add", "."]).unwrap();
         git(&repo, &["commit", "-q", "-m", "first"]).unwrap();
         let copy = tmp.join("copy");
-        git(&repo, &["worktree", "add", "-b", "aide/sub-list", &copy.to_string_lossy(), "HEAD"]).unwrap();
+        git(
+            &repo,
+            &[
+                "worktree",
+                "add",
+                "-b",
+                "aide/sub-list",
+                &copy.to_string_lossy(),
+                "HEAD",
+            ],
+        )
+        .unwrap();
         std::fs::write(copy.join("a.txt"), "two").unwrap();
 
         let items = list_in(&tmp);
         assert_eq!(items.len(), 1, "обычные папки (repo) в список не попадают");
         assert_eq!(items[0].branch, "aide/sub-list");
         assert!(items[0].dirty);
-        assert!(remove_from(&repo, &copy, false).is_err(), "грязная копия без подтверждения не удаляется");
+        assert!(
+            remove_from(&repo, &copy, false).is_err(),
+            "грязная копия без подтверждения не удаляется"
+        );
         assert!(copy.is_dir());
         remove_from(&repo, &copy, true).unwrap();
         assert!(!copy.exists());

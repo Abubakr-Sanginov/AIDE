@@ -95,11 +95,16 @@ fn kill(child: &mut Child) {
         #[cfg(windows)]
         {
             use std::os::windows::process::CommandExt;
-            let _ = Command::new("taskkill").args(["/PID", &child.id().to_string(), "/T", "/F"]).creation_flags(0x0800_0000).status();
+            let _ = Command::new("taskkill")
+                .args(["/PID", &child.id().to_string(), "/T", "/F"])
+                .creation_flags(0x0800_0000)
+                .status();
         }
         #[cfg(not(windows))]
         {
-            let _ = Command::new("kill").args(["-KILL", "--", &format!("-{}", child.id())]).status();
+            let _ = Command::new("kill")
+                .args(["-KILL", "--", &format!("-{}", child.id())])
+                .status();
         }
         let _ = child.kill();
     }
@@ -118,7 +123,9 @@ impl BackgroundTasks {
             tasks.retain_mut(|t| matches!(t.child.try_wait(), Ok(None)));
         }
         if tasks.len() >= MAX_RUNNING {
-            return Err(format!("Уже работают {MAX_RUNNING} фоновых команд: остановите лишнюю"));
+            return Err(format!(
+                "Уже работают {MAX_RUNNING} фоновых команд: остановите лишнюю"
+            ));
         }
         let (child, output) = spawn(cwd, command)?;
         let id = {
@@ -126,28 +133,50 @@ impl BackgroundTasks {
             *next += 1;
             *next
         };
-        tasks.push(Task { id, command: command.to_string(), child, output });
+        tasks.push(Task {
+            id,
+            command: command.to_string(),
+            child,
+            output,
+        });
         Ok(id)
     }
 
     pub fn read(&self, id: u32) -> Result<String, String> {
         let mut tasks = self.tasks.lock().unwrap();
-        let task = tasks.iter_mut().find(|t| t.id == id).ok_or("Нет фоновой команды с таким номером")?;
+        let task = tasks
+            .iter_mut()
+            .find(|t| t.id == id)
+            .ok_or("Нет фоновой команды с таким номером")?;
         let state = match task.child.try_wait() {
             Ok(None) => "работает".to_string(),
-            Ok(Some(status)) => format!("завершилась, код {}", status.code().map_or("?".into(), |c| c.to_string())),
+            Ok(Some(status)) => format!(
+                "завершилась, код {}",
+                status.code().map_or("?".into(), |c| c.to_string())
+            ),
             Err(_) => "состояние неизвестно".to_string(),
         };
         let bytes = task.output.lock().map(|b| b.clone()).unwrap_or_default();
         let text = String::from_utf8_lossy(&bytes);
         let skip = text.chars().count().saturating_sub(MAX_READ_CHARS);
         let tail: String = text.chars().skip(skip).collect();
-        Ok(format!("Команда {id} ({state}): {}\n{}", task.command, if tail.trim().is_empty() { "(вывода пока нет)" } else { &tail }))
+        Ok(format!(
+            "Команда {id} ({state}): {}\n{}",
+            task.command,
+            if tail.trim().is_empty() {
+                "(вывода пока нет)"
+            } else {
+                &tail
+            }
+        ))
     }
 
     pub fn stop(&self, id: u32) -> Result<(), String> {
         let mut tasks = self.tasks.lock().unwrap();
-        let at = tasks.iter().position(|t| t.id == id).ok_or("Нет фоновой команды с таким номером")?;
+        let at = tasks
+            .iter()
+            .position(|t| t.id == id)
+            .ok_or("Нет фоновой команды с таким номером")?;
         let mut task = tasks.remove(at);
         kill(&mut task.child);
         Ok(())
@@ -164,7 +193,11 @@ impl BackgroundTasks {
             .lock()
             .unwrap()
             .iter_mut()
-            .map(|t| TaskInfo { id: t.id, command: t.command.clone(), running: matches!(t.child.try_wait(), Ok(None)) })
+            .map(|t| TaskInfo {
+                id: t.id,
+                command: t.command.clone(),
+                running: matches!(t.child.try_wait(), Ok(None)),
+            })
             .collect()
     }
 }
@@ -218,7 +251,16 @@ mod tests {
         let cwd = std::env::temp_dir();
         let done = tasks.start(&cwd, "echo hello-background").unwrap();
         assert!(wait_for(&tasks, done, "завершилась").contains("hello-background"));
-        let long = tasks.start(&cwd, if cfg!(windows) { "ping -n 30 127.0.0.1" } else { "sleep 30" }).unwrap();
+        let long = tasks
+            .start(
+                &cwd,
+                if cfg!(windows) {
+                    "ping -n 30 127.0.0.1"
+                } else {
+                    "sleep 30"
+                },
+            )
+            .unwrap();
         assert!(tasks.read(long).unwrap().contains("работает"));
         let begun = Instant::now();
         tasks.stop(long).unwrap();

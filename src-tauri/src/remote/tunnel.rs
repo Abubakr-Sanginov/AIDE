@@ -19,11 +19,16 @@ pub struct Tunnel {
 pub fn find_url(line: &str) -> Option<String> {
     let start = line.find("https://")?;
     let rest = &line[start..];
-    let end = rest.find(|c: char| !(c.is_ascii_alphanumeric() || c == '-' || c == '.' || c == ':' || c == '/')).unwrap_or(rest.len());
+    let end = rest
+        .find(|c: char| {
+            !(c.is_ascii_alphanumeric() || c == '-' || c == '.' || c == ':' || c == '/')
+        })
+        .unwrap_or(rest.len());
     let url = &rest[..end];
     let host = url.strip_prefix("https://")?.trim_end_matches('/');
     let name = host.strip_suffix(".trycloudflare.com")?;
-    (!name.is_empty() && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')).then(|| format!("https://{host}"))
+    (!name.is_empty() && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '-'))
+        .then(|| format!("https://{host}"))
 }
 
 impl Tunnel {
@@ -31,16 +36,36 @@ impl Tunnel {
         let url = Arc::new(Mutex::new(None));
         // Только из установленных программ (PATH и обычные папки), никогда из папки проекта.
         let Some(exe) = crate::lsp::find_program("cloudflared") else {
-            return Self { child: None, url, missing: true, attempted: true };
+            return Self {
+                child: None,
+                url,
+                missing: true,
+                attempted: true,
+            };
         };
         let mut cmd = Command::new(exe);
-        cmd.args(["tunnel", "--no-autoupdate", "--url", &format!("http://127.0.0.1:{port}")]).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::piped());
+        cmd.args([
+            "tunnel",
+            "--no-autoupdate",
+            "--url",
+            &format!("http://127.0.0.1:{port}"),
+        ])
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped());
         #[cfg(windows)]
         {
             use std::os::windows::process::CommandExt;
             cmd.creation_flags(0x0800_0000);
         }
-        let Ok(mut child) = cmd.spawn() else { return Self { child: None, url, missing: true, attempted: true } };
+        let Ok(mut child) = cmd.spawn() else {
+            return Self {
+                child: None,
+                url,
+                missing: true,
+                attempted: true,
+            };
+        };
         if let Some(stderr) = child.stderr.take() {
             let (url2, host2) = (url.clone(), host);
             std::thread::spawn(move || {
@@ -54,7 +79,12 @@ impl Tunnel {
                 // Дальше вывод только читается, чтобы канал не переполнился.
             });
         }
-        Self { child: Some(child), url, missing: false, attempted: true }
+        Self {
+            child: Some(child),
+            url,
+            missing: false,
+            attempted: true,
+        }
     }
 
     pub fn url(&self) -> Option<String> {

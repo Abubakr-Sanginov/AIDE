@@ -171,14 +171,7 @@ pub struct ProjectMatch {
 
 /// Директории, которые не стоит обходить при глобальном поиске:
 /// их тысячи файлов, а результат почти никогда не нужен пользователю.
-const SEARCH_IGNORE_DIRS: [&str; 6] = [
-    "node_modules",
-    ".git",
-    "dist",
-    "target",
-    ".next",
-    ".cargo",
-];
+const SEARCH_IGNORE_DIRS: [&str; 6] = ["node_modules", ".git", "dist", "target", ".next", ".cargo"];
 
 /// Глобальный поиск по содержимому файлов открытого проекта.
 /// Возвращает первые `max_results` совпадений в порядке обхода дерева.
@@ -280,12 +273,8 @@ fn is_whole_word(hay: &str, start: usize, len: usize) -> bool {
             .map(is_word_char)
             .unwrap_or(false);
     let end = start.saturating_add(len);
-    let after_ok = end >= hay.len()
-        || !hay[end..]
-            .chars()
-            .next()
-            .map(is_word_char)
-            .unwrap_or(false);
+    let after_ok =
+        end >= hay.len() || !hay[end..].chars().next().map(is_word_char).unwrap_or(false);
     before_ok && after_ok
 }
 
@@ -317,7 +306,9 @@ fn delete_targets(root: &Path, paths: &[String]) -> Result<Vec<PathBuf>, String>
         return Err("Ничего не выбрано".into());
     }
     if paths.len() > MAX_DELETE_ITEMS {
-        return Err(format!("Слишком много объектов за раз (больше {MAX_DELETE_ITEMS})"));
+        return Err(format!(
+            "Слишком много объектов за раз (больше {MAX_DELETE_ITEMS})"
+        ));
     }
     let mut out = Vec::new();
     for p in paths {
@@ -331,15 +322,23 @@ fn delete_targets(root: &Path, paths: &[String]) -> Result<Vec<PathBuf>, String>
 }
 
 fn display_name(p: &Path) -> String {
-    p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| p.to_string_lossy().into_owned())
+    p.file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_else(|| p.to_string_lossy().into_owned())
 }
 
 /// Удаляет выбранное навсегда (Shift+Delete). Ошибка одного объекта не мешает остальным.
 #[tauri::command(async)]
-pub fn delete_entries(state: State<WorkspaceRoot>, paths: Vec<String>) -> Result<DeleteReport, String> {
+pub fn delete_entries(
+    state: State<WorkspaceRoot>,
+    paths: Vec<String>,
+) -> Result<DeleteReport, String> {
     let root = workspace_root(&state)?;
     let targets = delete_targets(&root, &paths)?;
-    let mut report = DeleteReport { done: Vec::new(), failed: Vec::new() };
+    let mut report = DeleteReport {
+        done: Vec::new(),
+        failed: Vec::new(),
+    };
     for p in targets {
         let result = match fs::symlink_metadata(&p) {
             Ok(meta) if meta.is_dir() => fs::remove_dir_all(&p),
@@ -368,15 +367,24 @@ fn double_null_list(paths: &[PathBuf]) -> Vec<u16> {
 
 /// Отправляет выбранное в корзину Windows (Delete): файлы можно вернуть из корзины.
 #[tauri::command(async)]
-pub fn trash_entries(state: State<WorkspaceRoot>, paths: Vec<String>) -> Result<DeleteReport, String> {
+pub fn trash_entries(
+    state: State<WorkspaceRoot>,
+    paths: Vec<String>,
+) -> Result<DeleteReport, String> {
     let root = workspace_root(&state)?;
     let targets = delete_targets(&root, &paths)?;
     trash(&targets)?;
-    let mut report = DeleteReport { done: Vec::new(), failed: Vec::new() };
+    let mut report = DeleteReport {
+        done: Vec::new(),
+        failed: Vec::new(),
+    };
     for p in targets {
         // Проверяем по факту: Windows мог пропустить часть объектов (например, занятые другой программой).
         if p.exists() {
-            report.failed.push(format!("{}: не удалось переместить в корзину", display_name(&p)));
+            report.failed.push(format!(
+                "{}: не удалось переместить в корзину",
+                display_name(&p)
+            ));
         } else {
             report.done.push(p.to_string_lossy().into_owned());
         }
@@ -387,7 +395,10 @@ pub fn trash_entries(state: State<WorkspaceRoot>, paths: Vec<String>) -> Result<
 #[cfg(windows)]
 fn trash(targets: &[PathBuf]) -> Result<(), String> {
     use windows::core::PCWSTR;
-    use windows::Win32::UI::Shell::{SHFileOperationW, FOF_ALLOWUNDO, FOF_NOERRORUI, FOF_SILENT, FOF_WANTNUKEWARNING, FO_DELETE, SHFILEOPSTRUCTW};
+    use windows::Win32::UI::Shell::{
+        SHFileOperationW, FOF_ALLOWUNDO, FOF_NOERRORUI, FOF_SILENT, FOF_WANTNUKEWARNING, FO_DELETE,
+        SHFILEOPSTRUCTW,
+    };
     let from = double_null_list(targets);
     let mut op = SHFILEOPSTRUCTW {
         wFunc: FO_DELETE,
@@ -426,7 +437,10 @@ mod tests {
         assert_eq!(p, canonical_root, "root itself resolves");
         let src = resolve_existing(&canonical_root, "src").unwrap();
         assert!(src.starts_with(&canonical_root), "child within root");
-        assert!(resolve_existing(&canonical_root, "..").is_err(), "outside rejected");
+        assert!(
+            resolve_existing(&canonical_root, "..").is_err(),
+            "outside rejected"
+        );
         let _ = fs::remove_dir_all(&dir);
     }
 
@@ -439,12 +453,18 @@ mod tests {
         fs::write(dir.join("src/app/App.tsx"), "x").unwrap();
         let root = crate::strip_verbatim(dir.canonicalize().unwrap());
         let src = resolve_existing(&root, "src").unwrap();
-        assert!(src.starts_with(&root) && src.ends_with("src"), "relative dir");
+        assert!(
+            src.starts_with(&root) && src.ends_with("src"),
+            "relative dir"
+        );
         let app = resolve_existing(&root, "src/app/App.tsx").unwrap();
         assert!(app.ends_with("App.tsx"), "relative nested file");
         assert!(resolve_existing(&root, "..").is_err(), "relative escape");
         let f = resolve_new(&root, "dist/probe_new_file.txt").unwrap();
-        assert!(f.starts_with(&root) && f.ends_with("probe_new_file.txt"), "resolve_new relative");
+        assert!(
+            f.starts_with(&root) && f.ends_with("probe_new_file.txt"),
+            "resolve_new relative"
+        );
         let _ = fs::remove_dir_all(&dir);
     }
 
@@ -493,13 +513,25 @@ mod tests {
         let root = crate::strip_verbatim(dir.canonicalize().unwrap());
         let s = |p: &Path| p.to_string_lossy().into_owned();
         assert!(delete_targets(&root, &[]).is_err());
-        assert!(delete_targets(&root, &[s(&root)]).unwrap_err().contains("корень"));
+        assert!(delete_targets(&root, &[s(&root)])
+            .unwrap_err()
+            .contains("корень"));
         assert!(delete_targets(&root, &[s(&root.join("missing"))]).is_err());
         assert!(delete_targets(&root, &[s(&std::env::temp_dir())]).is_err());
-        let ok = delete_targets(&root, &[s(&root.join("sub")), s(&root.join("sub").join("b.txt")), "a.txt".into()]).unwrap();
+        let ok = delete_targets(
+            &root,
+            &[
+                s(&root.join("sub")),
+                s(&root.join("sub").join("b.txt")),
+                "a.txt".into(),
+            ],
+        )
+        .unwrap();
         assert_eq!(ok.len(), 2, "{ok:?}");
         let many: Vec<String> = (0..MAX_DELETE_ITEMS + 1).map(|i| format!("f{i}")).collect();
-        assert!(delete_targets(&root, &many).unwrap_err().contains("Слишком много"));
+        assert!(delete_targets(&root, &many)
+            .unwrap_err()
+            .contains("Слишком много"));
         let _ = fs::remove_dir_all(&dir);
     }
 
@@ -515,7 +547,11 @@ mod tests {
         fs::write(dir.join("a.txt"), "aide test").unwrap();
         fs::write(dir.join("folder").join("b.txt"), "aide test").unwrap();
         fs::write(dir.join("с кириллицей.txt"), "aide test").unwrap();
-        let targets = vec![dir.join("a.txt"), dir.join("folder"), dir.join("с кириллицей.txt")];
+        let targets = vec![
+            dir.join("a.txt"),
+            dir.join("folder"),
+            dir.join("с кириллицей.txt"),
+        ];
         trash(&targets).expect("корзина");
         for t in &targets {
             assert!(!t.exists(), "{t:?} остался на месте");
@@ -533,7 +569,11 @@ pub fn git_branch(state: State<WorkspaceRoot>) -> Option<String> {
         // рабочее дерево (worktree): файл `.git` содержит `gitdir: <путь>`
         let text = fs::read_to_string(&git).ok()?;
         let p = text.trim().strip_prefix("gitdir:")?.trim().to_string();
-        git = if std::path::Path::new(&p).is_absolute() { PathBuf::from(p) } else { root.join(p) };
+        git = if std::path::Path::new(&p).is_absolute() {
+            PathBuf::from(p)
+        } else {
+            root.join(p)
+        };
     }
     let head = fs::read_to_string(git.join("HEAD")).ok()?;
     let head = head.trim();

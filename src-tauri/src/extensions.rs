@@ -22,7 +22,11 @@ use tauri::{AppHandle, Manager};
 use url::Url;
 
 const API: &str = "https://open-vsx.org/api";
-const ALLOWED_HOSTS: [&str; 3] = ["open-vsx.org", "openvsx.eclipsecontent.org", "openvsxorg.blob.core.windows.net"];
+const ALLOWED_HOSTS: [&str; 3] = [
+    "open-vsx.org",
+    "openvsx.eclipsecontent.org",
+    "openvsxorg.blob.core.windows.net",
+];
 /// Пакеты крупнее этого скачиваются только после явного согласия пользователя.
 const SOFT_VSIX_BYTES: u64 = 40 * 1024 * 1024;
 /// Жёсткий потолок скачивания (пакеты со встроенными бинарниками бывают сотни МБ).
@@ -35,7 +39,11 @@ const MAX_ENTRIES: usize = 50_000;
 const MAX_READ_BYTES: u64 = 6 * 1024 * 1024;
 
 fn valid_id(s: &str) -> bool {
-    !s.is_empty() && s.len() <= 80 && s.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.')) && !s.starts_with('.')
+    !s.is_empty()
+        && s.len() <= 80
+        && s.chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
+        && !s.starts_with('.')
 }
 
 fn ext_root(app: &AppHandle) -> Result<PathBuf, String> {
@@ -68,7 +76,11 @@ fn client_long() -> Result<reqwest::Client, String> {
 }
 
 fn allowed_url(u: &Url) -> bool {
-    u.scheme() == "https" && u.host_str().map(|h| ALLOWED_HOSTS.contains(&h)).unwrap_or(false) && u.port().is_none()
+    u.scheme() == "https"
+        && u.host_str()
+            .map(|h| ALLOWED_HOSTS.contains(&h))
+            .unwrap_or(false)
+        && u.port().is_none()
 }
 
 /// GET с ручной обработкой перенаправлений: каждый адрес перепроверяется по белому списку.
@@ -79,24 +91,41 @@ async fn get(url: Url, max_bytes: usize) -> Result<Vec<u8>, String> {
         if !allowed_url(&current) {
             return Err("Адрес вне каталога Open VSX".into());
         }
-        let mut resp = client.get(current.clone()).send().await.map_err(|_| "Каталог Open VSX не отвечает".to_string())?;
+        let mut resp = client
+            .get(current.clone())
+            .send()
+            .await
+            .map_err(|_| "Каталог Open VSX не отвечает".to_string())?;
         if resp.status().is_redirection() {
             let loc = resp
                 .headers()
                 .get(reqwest::header::LOCATION)
                 .and_then(|v| v.to_str().ok())
                 .ok_or("Некорректное перенаправление")?;
-            current = current.join(loc).map_err(|_| "Некорректное перенаправление".to_string())?;
+            current = current
+                .join(loc)
+                .map_err(|_| "Некорректное перенаправление".to_string())?;
             continue;
         }
         if !resp.status().is_success() {
-            return Err(format!("Каталог ответил ошибкой {}", resp.status().as_u16()));
+            return Err(format!(
+                "Каталог ответил ошибкой {}",
+                resp.status().as_u16()
+            ));
         }
-        if resp.content_length().map(|n| n as usize > max_bytes).unwrap_or(false) {
+        if resp
+            .content_length()
+            .map(|n| n as usize > max_bytes)
+            .unwrap_or(false)
+        {
             return Err("Файл слишком большой".into());
         }
         let mut out = Vec::new();
-        while let Some(chunk) = resp.chunk().await.map_err(|_| "Загрузка прервана".to_string())? {
+        while let Some(chunk) = resp
+            .chunk()
+            .await
+            .map_err(|_| "Загрузка прервана".to_string())?
+        {
             if out.len() + chunk.len() > max_bytes {
                 return Err("Файл слишком большой".into());
             }
@@ -117,14 +146,27 @@ async fn download_to_file(url: Url, dest: &Path, confirmed: bool) -> Result<(), 
         if !allowed_url(&current) {
             return Err("Адрес вне каталога Open VSX".into());
         }
-        let mut resp = client.get(current.clone()).send().await.map_err(|_| "Каталог Open VSX не отвечает".to_string())?;
+        let mut resp = client
+            .get(current.clone())
+            .send()
+            .await
+            .map_err(|_| "Каталог Open VSX не отвечает".to_string())?;
         if resp.status().is_redirection() {
-            let loc = resp.headers().get(reqwest::header::LOCATION).and_then(|v| v.to_str().ok()).ok_or("Некорректное перенаправление")?;
-            current = current.join(loc).map_err(|_| "Некорректное перенаправление".to_string())?;
+            let loc = resp
+                .headers()
+                .get(reqwest::header::LOCATION)
+                .and_then(|v| v.to_str().ok())
+                .ok_or("Некорректное перенаправление")?;
+            current = current
+                .join(loc)
+                .map_err(|_| "Некорректное перенаправление".to_string())?;
             continue;
         }
         if !resp.status().is_success() {
-            return Err(format!("Каталог ответил ошибкой {}", resp.status().as_u16()));
+            return Err(format!(
+                "Каталог ответил ошибкой {}",
+                resp.status().as_u16()
+            ));
         }
         if let Some(n) = resp.content_length() {
             if n > HARD_VSIX_BYTES {
@@ -137,7 +179,11 @@ async fn download_to_file(url: Url, dest: &Path, confirmed: bool) -> Result<(), 
         let mut file = fs::File::create(dest).map_err(|e| e.to_string())?;
         let mut written: u64 = 0;
         let outcome: Result<(), String> = async {
-            while let Some(chunk) = resp.chunk().await.map_err(|_| "Загрузка прервана".to_string())? {
+            while let Some(chunk) = resp
+                .chunk()
+                .await
+                .map_err(|_| "Загрузка прервана".to_string())?
+            {
                 written += chunk.len() as u64;
                 if written > HARD_VSIX_BYTES {
                     return Err("Расширение слишком большое (больше 1 ГБ)".to_string());
@@ -160,7 +206,11 @@ async fn download_to_file(url: Url, dest: &Path, confirmed: bool) -> Result<(), 
 }
 
 #[tauri::command]
-pub async fn ext_search(query: String, offset: u32, category: Option<String>) -> Result<Value, String> {
+pub async fn ext_search(
+    query: String,
+    offset: u32,
+    category: Option<String>,
+) -> Result<Value, String> {
     let q = query.trim();
     if q.len() > 100 {
         return Err("Слишком длинный запрос".into());
@@ -173,12 +223,15 @@ pub async fn ext_search(query: String, offset: u32, category: Option<String>) ->
         pairs.append_pair("offset", &offset.min(10_000).to_string());
         pairs.append_pair("sortBy", "downloadCount");
         pairs.append_pair("sortOrder", "desc");
-        if let Some(c) = category.filter(|c| ["Themes", "Snippets", "Programming Languages", "Other"].contains(&c.as_str())) {
+        if let Some(c) = category.filter(|c| {
+            ["Themes", "Snippets", "Programming Languages", "Other"].contains(&c.as_str())
+        }) {
             pairs.append_pair("category", &c);
         }
     }
     let body = get(url, 2 * 1024 * 1024).await?;
-    let v: Value = serde_json::from_slice(&body).map_err(|_| "Некорректный ответ каталога".to_string())?;
+    let v: Value =
+        serde_json::from_slice(&body).map_err(|_| "Некорректный ответ каталога".to_string())?;
     let items: Vec<Value> = v["extensions"]
         .as_array()
         .map(|a| {
@@ -232,13 +285,16 @@ fn pick_download(meta: &Value) -> Option<String> {
 }
 
 fn extract<R: Read + std::io::Seek>(reader: R, target: &Path) -> Result<(), String> {
-    let mut archive = zip::ZipArchive::new(reader).map_err(|_| "Файл расширения повреждён".to_string())?;
+    let mut archive =
+        zip::ZipArchive::new(reader).map_err(|_| "Файл расширения повреждён".to_string())?;
     if archive.len() > MAX_ENTRIES {
         return Err("В расширении слишком много файлов".into());
     }
     let mut total: u64 = 0;
     for i in 0..archive.len() {
-        let mut file = archive.by_index(i).map_err(|_| "Файл расширения повреждён".to_string())?;
+        let mut file = archive
+            .by_index(i)
+            .map_err(|_| "Файл расширения повреждён".to_string())?;
         if file.is_dir() {
             continue;
         }
@@ -248,9 +304,17 @@ fn extract<R: Read + std::io::Seek>(reader: R, target: &Path) -> Result<(), Stri
                 continue;
             }
         }
-        let Some(rel) = file.enclosed_name() else { continue };
-        let Ok(inner) = rel.strip_prefix("extension") else { continue };
-        if inner.as_os_str().is_empty() || inner.components().any(|c| !matches!(c, Component::Normal(_))) {
+        let Some(rel) = file.enclosed_name() else {
+            continue;
+        };
+        let Ok(inner) = rel.strip_prefix("extension") else {
+            continue;
+        };
+        if inner.as_os_str().is_empty()
+            || inner
+                .components()
+                .any(|c| !matches!(c, Component::Normal(_)))
+        {
             continue;
         }
         if file.size() > MAX_ENTRY_BYTES {
@@ -262,7 +326,8 @@ fn extract<R: Read + std::io::Seek>(reader: R, target: &Path) -> Result<(), Stri
         }
         // Потоковое копирование с жёстким пределом по фактическим байтам (размер в заголовке архива может лгать).
         let mut out = fs::File::create(&dest).map_err(|e| e.to_string())?;
-        let copied = std::io::copy(&mut (&mut file).take(MAX_ENTRY_BYTES + 1), &mut out).map_err(|_| "Файл расширения повреждён".to_string())?;
+        let copied = std::io::copy(&mut (&mut file).take(MAX_ENTRY_BYTES + 1), &mut out)
+            .map_err(|_| "Файл расширения повреждён".to_string())?;
         drop(out);
         if copied > MAX_ENTRY_BYTES {
             let _ = fs::remove_file(&dest);
@@ -280,12 +345,18 @@ fn extract<R: Read + std::io::Seek>(reader: R, target: &Path) -> Result<(), Stri
 }
 
 #[tauri::command]
-pub async fn ext_install(app: AppHandle, namespace: String, name: String, confirm_large: Option<bool>) -> Result<String, String> {
+pub async fn ext_install(
+    app: AppHandle,
+    namespace: String,
+    name: String,
+    confirm_large: Option<bool>,
+) -> Result<String, String> {
     if !valid_id(&namespace) || !valid_id(&name) {
         return Err("Некорректное имя расширения".into());
     }
     let meta_url = Url::parse(&format!("{API}/{namespace}/{name}")).map_err(|e| e.to_string())?;
-    let meta: Value = serde_json::from_slice(&get(meta_url, 2 * 1024 * 1024).await?).map_err(|_| "Некорректный ответ каталога".to_string())?;
+    let meta: Value = serde_json::from_slice(&get(meta_url, 2 * 1024 * 1024).await?)
+        .map_err(|_| "Некорректный ответ каталога".to_string())?;
     let download = pick_download(&meta).ok_or("У расширения нет файла для скачивания")?;
     let download = Url::parse(&download).map_err(|_| "Некорректный адрес файла".to_string())?;
     let id = format!("{namespace}.{name}");
@@ -322,7 +393,11 @@ pub fn ext_list(app: AppHandle) -> Result<Vec<String>, String> {
     let mut out = Vec::new();
     for entry in fs::read_dir(root).map_err(|e| e.to_string())?.flatten() {
         let name = entry.file_name().to_string_lossy().to_string();
-        if entry.path().is_dir() && !name.starts_with('.') && valid_id(&name) && entry.path().join("package.json").is_file() {
+        if entry.path().is_dir()
+            && !name.starts_with('.')
+            && valid_id(&name)
+            && entry.path().join("package.json").is_file()
+        {
             out.push(name);
         }
     }
@@ -349,11 +424,21 @@ pub fn ext_read(app: AppHandle, id: String, path: String) -> Result<String, Stri
         return Err("Некорректное имя расширения".into());
     }
     let rel = Path::new(&path);
-    if rel.is_absolute() || rel.components().any(|c| !matches!(c, Component::Normal(_) | Component::CurDir)) {
+    if rel.is_absolute()
+        || rel
+            .components()
+            .any(|c| !matches!(c, Component::Normal(_) | Component::CurDir))
+    {
         return Err("Недопустимый путь".into());
     }
-    let base = ext_root(&app)?.join(&id).canonicalize().map_err(|_| "Расширение не найдено".to_string())?;
-    let full = base.join(rel).canonicalize().map_err(|_| "Файл не найден".to_string())?;
+    let base = ext_root(&app)?
+        .join(&id)
+        .canonicalize()
+        .map_err(|_| "Расширение не найдено".to_string())?;
+    let full = base
+        .join(rel)
+        .canonicalize()
+        .map_err(|_| "Файл не найден".to_string())?;
     if !full.starts_with(&base) || !full.is_file() {
         return Err("Недопустимый путь".into());
     }
@@ -361,7 +446,9 @@ pub fn ext_read(app: AppHandle, id: String, path: String) -> Result<String, Stri
         return Err("Файл слишком большой".into());
     }
     let bytes = fs::read(full).map_err(|e| e.to_string())?;
-    Ok(String::from_utf8_lossy(&bytes).trim_start_matches('\u{feff}').to_string())
+    Ok(String::from_utf8_lossy(&bytes)
+        .trim_start_matches('\u{feff}')
+        .to_string())
 }
 
 #[cfg(test)]
@@ -390,13 +477,25 @@ mod tests {
             "files": { "download": "https://open-vsx.org/alpine.vsix" },
             "downloads": { "alpine-arm64": "https://open-vsx.org/alpine.vsix", me: "https://open-vsx.org/mine.vsix" }
         });
-        assert_eq!(pick_download(&meta).as_deref(), Some("https://open-vsx.org/mine.vsix"));
+        assert_eq!(
+            pick_download(&meta).as_deref(),
+            Some("https://open-vsx.org/mine.vsix")
+        );
         let universal = serde_json::json!({ "files": { "download": "x" }, "downloads": { "universal": "https://open-vsx.org/u.vsix" } });
-        assert_eq!(pick_download(&universal).as_deref(), Some("https://open-vsx.org/u.vsix"));
+        assert_eq!(
+            pick_download(&universal).as_deref(),
+            Some("https://open-vsx.org/u.vsix")
+        );
         let foreign = serde_json::json!({ "files": { "download": "https://open-vsx.org/a.vsix" }, "downloads": { "alpine-arm64": "https://open-vsx.org/a.vsix" } });
-        assert!(pick_download(&foreign).is_none(), "never install another platform's build");
+        assert!(
+            pick_download(&foreign).is_none(),
+            "never install another platform's build"
+        );
         let old = serde_json::json!({ "files": { "download": "https://open-vsx.org/old.vsix" } });
-        assert_eq!(pick_download(&old).as_deref(), Some("https://open-vsx.org/old.vsix"));
+        assert_eq!(
+            pick_download(&old).as_deref(),
+            Some("https://open-vsx.org/old.vsix")
+        );
     }
 
     #[test]
@@ -411,9 +510,13 @@ mod tests {
 
     #[test]
     fn only_allowlisted_https_hosts() {
-        assert!(allowed_url(&Url::parse("https://open-vsx.org/api/a/b").unwrap()));
+        assert!(allowed_url(
+            &Url::parse("https://open-vsx.org/api/a/b").unwrap()
+        ));
         assert!(!allowed_url(&Url::parse("http://open-vsx.org/x").unwrap()));
-        assert!(!allowed_url(&Url::parse("https://open-vsx.org.evil.com/x").unwrap()));
+        assert!(!allowed_url(
+            &Url::parse("https://open-vsx.org.evil.com/x").unwrap()
+        ));
         assert!(!allowed_url(&Url::parse("https://127.0.0.1/x").unwrap()));
     }
 
@@ -433,7 +536,10 @@ mod tests {
         extract(Cursor::new(zipped.clone()), &dir).unwrap();
         assert!(dir.join("package.json").is_file());
         assert!(dir.join("themes/a.json").is_file());
-        assert!(dir.join("out/extension.js").is_file(), "code is now extracted (but only run after consent)");
+        assert!(
+            dir.join("out/extension.js").is_file(),
+            "code is now extracted (but only run after consent)"
+        );
         assert!(!dir.parent().unwrap().join("escape.json").exists());
         assert!(!dir.parent().unwrap().join("escape2.json").exists());
         let _ = fs::remove_dir_all(&dir);
@@ -459,12 +565,29 @@ mod network_tests {
     #[ignore]
     async fn open_vsx_roundtrip() {
         let mut url = Url::parse(&format!("{API}/-/search")).unwrap();
-        url.query_pairs_mut().append_pair("query", "dracula").append_pair("size", "3").append_pair("category", "Themes");
+        url.query_pairs_mut()
+            .append_pair("query", "dracula")
+            .append_pair("size", "3")
+            .append_pair("category", "Themes");
         let v: Value = serde_json::from_slice(&get(url, 2_000_000).await.unwrap()).unwrap();
         let first = &v["extensions"][0];
-        println!("search: total={} first={}.{}", v["totalSize"], first["namespace"], first["name"]);
-        for (ns, name) in [("dracula-theme", "theme-dracula"), ("redhat", "vscode-yaml")] {
-            let meta: Value = serde_json::from_slice(&get(Url::parse(&format!("{API}/{ns}/{name}")).unwrap(), 2_000_000).await.unwrap()).unwrap();
+        println!(
+            "search: total={} first={}.{}",
+            v["totalSize"], first["namespace"], first["name"]
+        );
+        for (ns, name) in [
+            ("dracula-theme", "theme-dracula"),
+            ("redhat", "vscode-yaml"),
+        ] {
+            let meta: Value = serde_json::from_slice(
+                &get(
+                    Url::parse(&format!("{API}/{ns}/{name}")).unwrap(),
+                    2_000_000,
+                )
+                .await
+                .unwrap(),
+            )
+            .unwrap();
             let dl = Url::parse(meta["files"]["download"].as_str().unwrap()).unwrap();
             println!("download host: {:?}", dl.host_str());
             let vsix = std::env::temp_dir().join(format!("aide-net-{name}.vsix"));
@@ -472,15 +595,33 @@ mod network_tests {
             let dir = std::env::temp_dir().join(format!("aide-net-{name}"));
             let _ = fs::remove_dir_all(&dir);
             fs::create_dir_all(&dir).unwrap();
-            extract(std::io::BufReader::new(fs::File::open(&vsix).unwrap()), &dir).unwrap();
+            extract(
+                std::io::BufReader::new(fs::File::open(&vsix).unwrap()),
+                &dir,
+            )
+            .unwrap();
             let mut files: Vec<String> = Vec::new();
             fn walk(d: &Path, base: &Path, out: &mut Vec<String>) {
                 for e in fs::read_dir(d).unwrap().flatten() {
-                    if e.path().is_dir() { walk(&e.path(), base, out) } else { out.push(e.path().strip_prefix(base).unwrap().to_string_lossy().to_string()) }
+                    if e.path().is_dir() {
+                        walk(&e.path(), base, out)
+                    } else {
+                        out.push(
+                            e.path()
+                                .strip_prefix(base)
+                                .unwrap()
+                                .to_string_lossy()
+                                .to_string(),
+                        )
+                    }
                 }
             }
             walk(&dir, &dir, &mut files);
-            println!("{name}: {} files, e.g. {:?}", files.len(), files.iter().take(6).collect::<Vec<_>>());
+            println!(
+                "{name}: {} files, e.g. {:?}",
+                files.len(),
+                files.iter().take(6).collect::<Vec<_>>()
+            );
         }
     }
 }
@@ -493,22 +634,48 @@ mod large_tests {
     #[tokio::test]
     #[ignore]
     async fn large_extension_needs_consent() {
-        let meta: Value = serde_json::from_slice(&get(Url::parse(&format!("{API}/anthropic/claude-code")).unwrap(), 2_000_000).await.unwrap()).unwrap();
+        let meta: Value = serde_json::from_slice(
+            &get(
+                Url::parse(&format!("{API}/anthropic/claude-code")).unwrap(),
+                2_000_000,
+            )
+            .await
+            .unwrap(),
+        )
+        .unwrap();
         let dl = Url::parse(meta["files"]["download"].as_str().unwrap()).unwrap();
         let vsix = std::env::temp_dir().join("aide-large.vsix");
         let _ = fs::remove_file(&vsix);
-        let err = download_to_file(dl.clone(), &vsix, false).await.unwrap_err();
+        let err = download_to_file(dl.clone(), &vsix, false)
+            .await
+            .unwrap_err();
         println!("without consent: {err}; file left: {}", vsix.exists());
         assert!(err.starts_with("LARGE:") && !vsix.exists());
         let t = std::time::Instant::now();
         download_to_file(dl, &vsix, true).await.unwrap();
-        println!("downloaded {} MB in {:?}", fs::metadata(&vsix).unwrap().len() / 1_048_576, t.elapsed());
+        println!(
+            "downloaded {} MB in {:?}",
+            fs::metadata(&vsix).unwrap().len() / 1_048_576,
+            t.elapsed()
+        );
         let dir = std::env::temp_dir().join("aide-large-ext");
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
-        extract(std::io::BufReader::new(fs::File::open(&vsix).unwrap()), &dir).unwrap();
-        let size: u64 = fs::read_dir(&dir).unwrap().flatten().filter_map(|e| e.metadata().ok()).map(|m| m.len()).sum();
-        println!("extracted top-level bytes: {size}; package.json: {}", dir.join("package.json").is_file());
+        extract(
+            std::io::BufReader::new(fs::File::open(&vsix).unwrap()),
+            &dir,
+        )
+        .unwrap();
+        let size: u64 = fs::read_dir(&dir)
+            .unwrap()
+            .flatten()
+            .filter_map(|e| e.metadata().ok())
+            .map(|m| m.len())
+            .sum();
+        println!(
+            "extracted top-level bytes: {size}; package.json: {}",
+            dir.join("package.json").is_file()
+        );
         let _ = fs::remove_file(&vsix);
         let _ = fs::remove_dir_all(&dir);
     }

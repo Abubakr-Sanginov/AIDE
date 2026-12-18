@@ -34,7 +34,9 @@ static LOGIN_ATTEMPT: AtomicU64 = AtomicU64::new(0);
 /* ───────────── Токен ───────────── */
 
 pub(crate) fn token() -> Result<String, String> {
-    ai_service::api_key(PROVIDER_ID, ORIGIN).map_err(|_| "Вы не вошли в Puter: откройте Настройки → Агент и нажмите «Войти в Puter»".into())
+    ai_service::api_key(PROVIDER_ID, ORIGIN).map_err(|_| {
+        "Вы не вошли в Puter: откройте Настройки → Агент и нажмите «Войти в Puter»".into()
+    })
 }
 
 fn client() -> Result<reqwest::Client, String> {
@@ -63,7 +65,8 @@ fn valid_model(model: &str) -> Result<&str, String> {
 /// Номер статуса в тексте нужен общим правилам повторов (`ai_service::retryable`).
 fn explain(status: u16, code: &str) -> String {
     if status == 401 || code == "token_auth_failed" {
-        return "Puter (401): вход устарел. Выйдите и войдите в Puter заново в Настройках → Агент".into();
+        return "Puter (401): вход устарел. Выйдите и войдите в Puter заново в Настройках → Агент"
+            .into();
     }
     if status == 402 || matches!(code, "insufficient_funds" | "subscription_required") {
         return "Puter: не хватает средств или лимита вашего аккаунта. Расход идёт с вашего аккаунта Puter: проверьте баланс или тариф на puter.com".into();
@@ -71,7 +74,11 @@ fn explain(status: u16, code: &str) -> String {
     if status == 429 || matches!(code, "too_many_requests" | "upstream_rate_limited") {
         return "Puter (429): слишком много запросов. Подождите и повторите".into();
     }
-    let safe: String = code.chars().filter(|c| c.is_ascii_lowercase() || *c == '_').take(60).collect();
+    let safe: String = code
+        .chars()
+        .filter(|c| c.is_ascii_lowercase() || *c == '_')
+        .take(60)
+        .collect();
     match (status, safe.is_empty()) {
         (0, true) => "Puter: поток ответа прерван ошибкой".into(),
         (0, false) => format!("Puter: ошибка {safe}"),
@@ -82,7 +89,10 @@ fn explain(status: u16, code: &str) -> String {
 
 /// Тело ошибки: `{code}`, `{error: {code}}` или `{success: false, error: …}`.
 fn error_code(body: &Value) -> &str {
-    body["code"].as_str().or_else(|| body["error"]["code"].as_str()).unwrap_or("")
+    body["code"]
+        .as_str()
+        .or_else(|| body["error"]["code"].as_str())
+        .unwrap_or("")
 }
 
 /* ───────────── Поток ответа ───────────── */
@@ -91,7 +101,12 @@ fn error_code(body: &Value) -> &str {
 pub(crate) enum Event {
     Text(String),
     Thinking(String),
-    Tool { id: String, name: String, input: Value, extra: Value },
+    Tool {
+        id: String,
+        name: String,
+        input: Value,
+        extra: Value,
+    },
     /// Последняя строка полного ответа.
     Done(UsageNumbers),
     Failed(String),
@@ -111,7 +126,11 @@ fn usage_of(line: &Value) -> UsageNumbers {
     if details.is_object() {
         let cached = num(details, &["cacheReadTokens"]);
         let written = num(details, &["cacheWrite5mTokens"]) + num(details, &["cacheWrite1hTokens"]);
-        return UsageNumbers { input: num(details, &["inputTokens"]) + cached + written, output: num(details, &["outputTokens"]), cached };
+        return UsageNumbers {
+            input: num(details, &["inputTokens"]) + cached + written,
+            output: num(details, &["outputTokens"]),
+            cached,
+        };
     }
     // Без usageDetails — поля конкретного поставщика модели.
     let u = &line["usage"];
@@ -123,7 +142,9 @@ fn usage_of(line: &Value) -> UsageNumbers {
 }
 
 pub(crate) fn parse_line(line: &str) -> Event {
-    let Ok(v) = serde_json::from_str::<Value>(line.trim()) else { return Event::Other };
+    let Ok(v) = serde_json::from_str::<Value>(line.trim()) else {
+        return Event::Other;
+    };
     let text = |key: &str| v[key].as_str().unwrap_or("").to_string();
     match v["type"].as_str() {
         Some("text") => Event::Text(text("text")),
@@ -142,12 +163,18 @@ pub(crate) fn parse_line(line: &str) -> Event {
 }
 
 /// Тело запроса. `tools` — в формате OpenAI (`{type: "function", function: {…}}`).
-pub(crate) fn request_body(model: &str, messages: Vec<Value>, tools: Option<Value>) -> Result<Value, String> {
+pub(crate) fn request_body(
+    model: &str,
+    messages: Vec<Value>,
+    tools: Option<Value>,
+) -> Result<Value, String> {
     let mut args = json!({ "model": valid_model(model)?, "messages": messages, "stream": true });
     if let Some(tools) = tools.filter(|t| t.as_array().is_some_and(|a| !a.is_empty())) {
         args["tools"] = tools;
     }
-    Ok(json!({ "interface": "puter-chat-completion", "driver": "ai-chat", "method": "complete", "args": args }))
+    Ok(
+        json!({ "interface": "puter-chat-completion", "driver": "ai-chat", "method": "complete", "args": args }),
+    )
 }
 
 /// Отправляет запрос и отдаёт события по мере прихода. Ответ считается полным только со строкой `usage`.
@@ -165,7 +192,13 @@ pub(crate) async fn stream(
         .body(body.to_string())
         .send_c(cancel)
         .await
-        .map_err(|e| if e == "canceled" { e } else { "Puter: нет соединения с api.puter.com (network)".to_string() })?;
+        .map_err(|e| {
+            if e == "canceled" {
+                e
+            } else {
+                "Puter: нет соединения с api.puter.com (network)".to_string()
+            }
+        })?;
     let status = resp.status().as_u16();
     let ndjson = resp
         .headers()
@@ -189,7 +222,13 @@ pub(crate) async fn stream(
         }
         for line in ai_service::split_sse_lines(&mut buf) {
             match parse_line(&line) {
-                Event::Done(u) => return Ok(Usage { input: u.input, output: u.output, cached: u.cached }),
+                Event::Done(u) => {
+                    return Ok(Usage {
+                        input: u.input,
+                        output: u.output,
+                        cached: u.cached,
+                    })
+                }
                 Event::Failed(message) => return Err(message),
                 event => on_event(event)?,
             }
@@ -211,24 +250,40 @@ pub(crate) fn token_from_callback(request_line: &str, state: &str) -> Option<Str
     if parts.next() != Some("GET") {
         return None;
     }
-    let url = url::Url::parse("http://127.0.0.1/").ok()?.join(parts.next()?).ok()?;
+    let url = url::Url::parse("http://127.0.0.1/")
+        .ok()?
+        .join(parts.next()?)
+        .ok()?;
     if url.path() != "/" || url.host_str() != Some("127.0.0.1") {
         return None;
     }
-    let all = |key: &str| url.query_pairs().filter(|(k, _)| k == key).map(|(_, v)| v.into_owned()).collect::<Vec<_>>();
+    let all = |key: &str| {
+        url.query_pairs()
+            .filter(|(k, _)| k == key)
+            .map(|(_, v)| v.into_owned())
+            .collect::<Vec<_>>()
+    };
     let (states, tokens) = (all("state"), all("token"));
     if states.len() != 1 || states[0] != state || tokens.len() != 1 {
         return None;
     }
     let token = tokens.into_iter().next()?;
-    (!token.is_empty() && token.len() <= 4096 && token.chars().all(|c| c.is_ascii_graphic()) && !token.starts_with('$')).then_some(token)
+    (!token.is_empty()
+        && token.len() <= 4096
+        && token.chars().all(|c| c.is_ascii_graphic())
+        && !token.starts_with('$'))
+    .then_some(token)
 }
 
 pub(crate) fn sign_in_url(port: u16, state: &str) -> Result<String, String> {
-    let mut callback = url::Url::parse(&format!("http://127.0.0.1:{port}/")).map_err(|e| e.to_string())?;
+    let mut callback =
+        url::Url::parse(&format!("http://127.0.0.1:{port}/")).map_err(|e| e.to_string())?;
     callback.query_pairs_mut().append_pair("state", state);
     let mut sign_in = url::Url::parse(GUI_ORIGIN).map_err(|e| e.to_string())?;
-    sign_in.query_pairs_mut().append_pair("action", "authme").append_pair("redirectURL", callback.as_str());
+    sign_in
+        .query_pairs_mut()
+        .append_pair("action", "authme")
+        .append_pair("redirectURL", callback.as_str());
     Ok(sign_in.into())
 }
 
@@ -240,7 +295,16 @@ fn open_browser(url: &str) -> Result<(), String> {
         use windows::Win32::UI::Shell::ShellExecuteW;
         use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
         let wide: Vec<u16> = url.encode_utf16().chain(std::iter::once(0)).collect();
-        let r = unsafe { ShellExecuteW(None, w!("open"), PCWSTR(wide.as_ptr()), PCWSTR::null(), PCWSTR::null(), SW_SHOWNORMAL) };
+        let r = unsafe {
+            ShellExecuteW(
+                None,
+                w!("open"),
+                PCWSTR(wide.as_ptr()),
+                PCWSTR::null(),
+                PCWSTR::null(),
+                SW_SHOWNORMAL,
+            )
+        };
         if r.0 as usize <= 32 {
             return Err("Не удалось открыть браузер".into());
         }
@@ -248,12 +312,24 @@ fn open_browser(url: &str) -> Result<(), String> {
     }
     #[cfg(not(windows))]
     {
-        let program = if cfg!(target_os = "macos") { "open" } else { "xdg-open" };
-        std::process::Command::new(program).arg(url).spawn().map(|_| ()).map_err(|_| "Не удалось открыть браузер".to_string())
+        let program = if cfg!(target_os = "macos") {
+            "open"
+        } else {
+            "xdg-open"
+        };
+        std::process::Command::new(program)
+            .arg(url)
+            .spawn()
+            .map(|_| ())
+            .map_err(|_| "Не удалось открыть браузер".to_string())
     }
 }
 
-async fn wait_for_token(listener: tokio::net::TcpListener, state: &str, attempt: u64) -> Result<String, String> {
+async fn wait_for_token(
+    listener: tokio::net::TcpListener,
+    state: &str,
+    attempt: u64,
+) -> Result<String, String> {
     let deadline = tokio::time::Instant::now() + LOGIN_TIMEOUT;
     loop {
         if LOGIN_ATTEMPT.load(Ordering::SeqCst) != attempt {
@@ -262,8 +338,14 @@ async fn wait_for_token(listener: tokio::net::TcpListener, state: &str, attempt:
         if tokio::time::Instant::now() >= deadline {
             return Err("Время входа истекло: нажмите «Войти в Puter» ещё раз".into());
         }
-        let Ok(accepted) = tokio::time::timeout(Duration::from_millis(200), listener.accept()).await else { continue };
-        let Ok((mut socket, _)) = accepted else { continue };
+        let Ok(accepted) =
+            tokio::time::timeout(Duration::from_millis(200), listener.accept()).await
+        else {
+            continue;
+        };
+        let Ok((mut socket, _)) = accepted else {
+            continue;
+        };
         let mut buf = vec![0u8; 8192];
         let mut len = 0;
         // Нужна только первая строка запроса.
@@ -278,7 +360,10 @@ async fn wait_for_token(listener: tokio::net::TcpListener, state: &str, attempt:
         let (status, page) = if found.is_some() {
             ("200 OK", "<!doctype html><meta charset=utf-8><title>AIDE</title><p>Вход выполнен. Вернитесь в AIDE, эту вкладку можно закрыть.")
         } else {
-            ("400 Bad Request", "<!doctype html><meta charset=utf-8><title>AIDE</title><p>Неверный запрос.")
+            (
+                "400 Bad Request",
+                "<!doctype html><meta charset=utf-8><title>AIDE</title><p>Неверный запрос.",
+            )
         };
         let response = format!(
             "HTTP/1.1 {status}\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nCache-Control: no-store\r\nReferrer-Policy: no-referrer\r\nContent-Security-Policy: default-src 'none'\r\nConnection: close\r\n\r\n{page}",
@@ -298,7 +383,9 @@ pub async fn puter_login() -> Result<(), String> {
     let mut random = [0u8; 32];
     getrandom::fill(&mut random).map_err(|_| "Не удалось получить случайное число".to_string())?;
     let state = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(random);
-    let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0)).await.map_err(|e| format!("Не удалось начать вход: {e}"))?;
+    let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0))
+        .await
+        .map_err(|e| format!("Не удалось начать вход: {e}"))?;
     let port = listener.local_addr().map_err(|e| e.to_string())?.port();
     open_browser(&sign_in_url(port, &state)?)?;
     let token = wait_for_token(listener, &state, attempt).await?;
@@ -326,12 +413,28 @@ pub struct PuterStatus {
 
 #[tauri::command]
 pub async fn puter_status() -> Result<PuterStatus, String> {
-    let Ok(token) = token() else { return Ok(PuterStatus::default()) };
-    let mut status = PuterStatus { signed_in: true, ..Default::default() };
-    match client()?.get(format!("{ORIGIN}/whoami")).bearer_auth(token).timeout(Duration::from_secs(20)).send().await {
+    let Ok(token) = token() else {
+        return Ok(PuterStatus::default());
+    };
+    let mut status = PuterStatus {
+        signed_in: true,
+        ..Default::default()
+    };
+    match client()?
+        .get(format!("{ORIGIN}/whoami"))
+        .bearer_auth(token)
+        .timeout(Duration::from_secs(20))
+        .send()
+        .await
+    {
         Ok(resp) if resp.status().is_success() => {
             let body: Value = resp.json().await.unwrap_or(Value::Null);
-            let field = |k: &str| body[k].as_str().filter(|s| !s.is_empty()).map(|s| s.chars().take(200).collect::<String>());
+            let field = |k: &str| {
+                body[k]
+                    .as_str()
+                    .filter(|s| !s.is_empty())
+                    .map(|s| s.chars().take(200).collect::<String>())
+            };
             status.username = field("username");
             status.email = field("email");
         }
@@ -362,14 +465,22 @@ pub(crate) async fn list_models() -> Result<Vec<String>, String> {
             return Err("Puter: слишком большой список моделей".into());
         }
     }
-    let value: Value = serde_json::from_slice(&body).map_err(|_| "Puter: неожиданный список моделей".to_string())?;
+    let value: Value = serde_json::from_slice(&body)
+        .map_err(|_| "Puter: неожиданный список моделей".to_string())?;
     Ok(models_from(&value))
 }
 
 fn models_from(value: &Value) -> Vec<String> {
     value["models"]
         .as_array()
-        .map(|a| a.iter().filter_map(Value::as_str).filter(|m| valid_model(m).is_ok()).take(2000).map(String::from).collect())
+        .map(|a| {
+            a.iter()
+                .filter_map(Value::as_str)
+                .filter(|m| valid_model(m).is_ok())
+                .take(2000)
+                .map(String::from)
+                .collect()
+        })
         .unwrap_or_default()
 }
 
@@ -379,11 +490,24 @@ mod tests {
 
     #[test]
     fn stream_lines_are_parsed() {
-        assert_eq!(parse_line(r#"{"type":"text","text":"Привет"}"#), Event::Text("Привет".into()));
-        assert_eq!(parse_line(r#"{"type":"reasoning","reasoning":"hm"}"#), Event::Thinking("hm".into()));
         assert_eq!(
-            parse_line(r#"{"type":"tool_use","id":"c1","name":"read_file","input":{"path":"a.txt"},"text":""}"#),
-            Event::Tool { id: "c1".into(), name: "read_file".into(), input: json!({"path":"a.txt"}), extra: Value::Null }
+            parse_line(r#"{"type":"text","text":"Привет"}"#),
+            Event::Text("Привет".into())
+        );
+        assert_eq!(
+            parse_line(r#"{"type":"reasoning","reasoning":"hm"}"#),
+            Event::Thinking("hm".into())
+        );
+        assert_eq!(
+            parse_line(
+                r#"{"type":"tool_use","id":"c1","name":"read_file","input":{"path":"a.txt"},"text":""}"#
+            ),
+            Event::Tool {
+                id: "c1".into(),
+                name: "read_file".into(),
+                input: json!({"path":"a.txt"}),
+                extra: Value::Null
+            }
         );
         assert_eq!(parse_line("not json"), Event::Other);
         assert_eq!(parse_line(r#"{"type":"extra_content"}"#), Event::Other);
@@ -392,22 +516,41 @@ mod tests {
     #[test]
     fn usage_comes_from_details_or_provider_fields() {
         assert_eq!(
-            parse_line(r#"{"type":"usage","usageDetails":{"inputTokens":10,"outputTokens":5,"cacheReadTokens":3,"cacheWrite5mTokens":2}}"#),
-            Event::Done(UsageNumbers { input: 15, output: 5, cached: 3 })
+            parse_line(
+                r#"{"type":"usage","usageDetails":{"inputTokens":10,"outputTokens":5,"cacheReadTokens":3,"cacheWrite5mTokens":2}}"#
+            ),
+            Event::Done(UsageNumbers {
+                input: 15,
+                output: 5,
+                cached: 3
+            })
         );
         assert_eq!(
             parse_line(r#"{"type":"usage","usage":{"prompt_tokens":7,"completion_tokens":2}}"#),
-            Event::Done(UsageNumbers { input: 7, output: 2, cached: 0 })
+            Event::Done(UsageNumbers {
+                input: 7,
+                output: 2,
+                cached: 0
+            })
         );
     }
 
     #[test]
     fn errors_are_readable_and_do_not_repeat_server_text() {
-        let Event::Failed(m) = parse_line(r#"{"type":"error","code":"insufficient_funds","message":"secret-token-abc"}"#) else { panic!() };
+        let Event::Failed(m) = parse_line(
+            r#"{"type":"error","code":"insufficient_funds","message":"secret-token-abc"}"#,
+        ) else {
+            panic!()
+        };
         assert!(m.contains("аккаунта") && !m.contains("secret-token-abc"));
         assert!(explain(401, "").contains("войдите") && !ai_service::retryable(&explain(401, "")));
-        assert!(!ai_service::retryable(&explain(402, "subscription_required")));
-        assert!(ai_service::retryable(&explain(429, "")) && ai_service::retryable(&explain(503, "")));
+        assert!(!ai_service::retryable(&explain(
+            402,
+            "subscription_required"
+        )));
+        assert!(
+            ai_service::retryable(&explain(429, "")) && ai_service::retryable(&explain(503, ""))
+        );
         assert!(!explain(500, "<script>X</script>").contains('<'));
     }
 
@@ -415,17 +558,30 @@ mod tests {
     fn model_is_required_and_tools_are_passed() {
         assert!(request_body("  ", vec![], None).is_err());
         assert!(request_body("a b", vec![], None).is_err());
-        let body = request_body("openai/some-model", vec![json!({"role":"user","content":"hi"})], Some(json!([{"type":"function"}]))).unwrap();
+        let body = request_body(
+            "openai/some-model",
+            vec![json!({"role":"user","content":"hi"})],
+            Some(json!([{"type":"function"}])),
+        )
+        .unwrap();
         assert_eq!(body["interface"], "puter-chat-completion");
         assert_eq!(body["method"], "complete");
         assert_eq!(body["args"]["tools"][0]["type"], "function");
-        assert!(body.get("auth_token").is_none(), "token goes in the header only");
-        assert!(request_body("m", vec![], Some(json!([]))).unwrap()["args"].get("tools").is_none());
+        assert!(
+            body.get("auth_token").is_none(),
+            "token goes in the header only"
+        );
+        assert!(request_body("m", vec![], Some(json!([]))).unwrap()["args"]
+            .get("tools")
+            .is_none());
     }
 
     #[test]
     fn login_callback_requires_our_state_and_one_token() {
-        assert_eq!(token_from_callback("GET /?state=S&token=abc.def HTTP/1.1", "S"), Some("abc.def".into()));
+        assert_eq!(
+            token_from_callback("GET /?state=S&token=abc.def HTTP/1.1", "S"),
+            Some("abc.def".into())
+        );
         for bad in [
             "POST /?state=S&token=t HTTP/1.1",
             "GET /other?state=S&token=t HTTP/1.1",
@@ -445,23 +601,35 @@ mod tests {
 
     #[test]
     fn model_list_keeps_only_sane_names() {
-        assert_eq!(models_from(&json!({"models":["openai:openai/x","bad name",5]})), vec!["openai:openai/x"]);
+        assert_eq!(
+            models_from(&json!({"models":["openai:openai/x","bad name",5]})),
+            vec!["openai:openai/x"]
+        );
     }
 
     #[tokio::test]
     async fn local_callback_ignores_wrong_requests_then_accepts() {
-        let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
+        let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0))
+            .await
+            .unwrap();
         let port = listener.local_addr().unwrap().port();
         let attempt = LOGIN_ATTEMPT.load(Ordering::SeqCst);
         let browser = tokio::spawn(async move {
             for path in ["/favicon.ico", "/?state=S&token=test-token"] {
-                let mut s = tokio::net::TcpStream::connect(("127.0.0.1", port)).await.unwrap();
-                s.write_all(format!("GET {path} HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n").as_bytes()).await.unwrap();
+                let mut s = tokio::net::TcpStream::connect(("127.0.0.1", port))
+                    .await
+                    .unwrap();
+                s.write_all(format!("GET {path} HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n").as_bytes())
+                    .await
+                    .unwrap();
                 let mut out = Vec::new();
                 let _ = s.read_to_end(&mut out).await;
             }
         });
-        assert_eq!(wait_for_token(listener, "S", attempt).await.unwrap(), "test-token");
+        assert_eq!(
+            wait_for_token(listener, "S", attempt).await.unwrap(),
+            "test-token"
+        );
         browser.await.unwrap();
     }
 }

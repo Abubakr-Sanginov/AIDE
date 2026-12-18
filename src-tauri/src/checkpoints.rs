@@ -38,15 +38,23 @@ fn snapshot_file(path: &Path) -> Option<Snap> {
             if m.len() > MAX_FILE_BYTES {
                 return None;
             }
-            Some(Snap { path: path.to_path_buf(), original: Some(fs::read(path).ok()?) })
+            Some(Snap {
+                path: path.to_path_buf(),
+                original: Some(fs::read(path).ok()?),
+            })
         }
-        Err(_) => Some(Snap { path: path.to_path_buf(), original: None }),
+        Err(_) => Some(Snap {
+            path: path.to_path_buf(),
+            original: None,
+        }),
         _ => None,
     }
 }
 
 fn collect_dir(dir: &Path, out: &mut Vec<Snap>, budget: &mut usize) -> bool {
-    let Ok(rd) = fs::read_dir(dir) else { return true };
+    let Ok(rd) = fs::read_dir(dir) else {
+        return true;
+    };
     for e in rd.flatten() {
         let p = e.path();
         let Ok(ft) = e.file_type() else { continue };
@@ -70,12 +78,33 @@ fn collect_dir(dir: &Path, out: &mut Vec<Snap>, budget: &mut usize) -> bool {
 
 /// Вызывается перед выполнением изменяющего инструмента.
 pub fn record(app: &AppHandle, request_id: &str, tool: &str, args: &Value) {
-    if !matches!(tool, "write_file" | "create_file" | "delete_file" | "apply_edit" | "apply_patch" | "apply_edits" | "create_dir" | "move_file" | "lsp_format" | "lsp_rename") {
+    if !matches!(
+        tool,
+        "write_file"
+            | "create_file"
+            | "delete_file"
+            | "apply_edit"
+            | "apply_patch"
+            | "apply_edits"
+            | "create_dir"
+            | "move_file"
+            | "lsp_format"
+            | "lsp_rename"
+    ) {
         return;
     }
-    let Some(path) = args.get("path").and_then(Value::as_str).or_else(|| args.get("from").and_then(Value::as_str)) else { return };
-    let Ok(root) = crate::fs_commands::workspace_root(&app.state::<crate::WorkspaceRoot>()) else { return };
-    let target = crate::fs_commands::resolve_existing(&root, path).or_else(|_| crate::fs_commands::resolve_new(&root, path));
+    let Some(path) = args
+        .get("path")
+        .and_then(Value::as_str)
+        .or_else(|| args.get("from").and_then(Value::as_str))
+    else {
+        return;
+    };
+    let Ok(root) = crate::fs_commands::workspace_root(&app.state::<crate::WorkspaceRoot>()) else {
+        return;
+    };
+    let target = crate::fs_commands::resolve_existing(&root, path)
+        .or_else(|_| crate::fs_commands::resolve_new(&root, path));
     let Ok(target) = target else { return };
 
     let mut snaps: Vec<Snap> = Vec::new();
@@ -109,8 +138,19 @@ pub fn record(app: &AppHandle, request_id: &str, tool: &str, args: &Value) {
             list.push(s);
         }
     }
-    let rel = target.strip_prefix(&root).unwrap_or(&target).to_string_lossy().replace('\\', "/");
-    let _ = app.emit("ai-checkpoint", CheckpointEvent { request_id: request_id.to_string(), path: rel, restorable });
+    let rel = target
+        .strip_prefix(&root)
+        .unwrap_or(&target)
+        .to_string_lossy()
+        .replace('\\', "/");
+    let _ = app.emit(
+        "ai-checkpoint",
+        CheckpointEvent {
+            request_id: request_id.to_string(),
+            path: rel,
+            restorable,
+        },
+    );
 }
 
 /// Отменяет все правки агента за один ответ. Возвращает список восстановленных путей.
@@ -119,14 +159,22 @@ pub fn agent_undo(app: AppHandle, request_id: String) -> Result<Vec<String>, Str
     let snaps = {
         let st: State<Checkpoints> = app.state();
         let mut all = st.0.lock().unwrap();
-        let i = all.iter().position(|(id, _)| *id == request_id).ok_or("Для этого ответа нечего отменять")?;
+        let i = all
+            .iter()
+            .position(|(id, _)| *id == request_id)
+            .ok_or("Для этого ответа нечего отменять")?;
         all.remove(i).1
     };
     let root = crate::fs_commands::workspace_root(&app.state::<crate::WorkspaceRoot>())?;
     let mut restored = Vec::new();
     for s in snaps.into_iter().rev() {
         // Откат работает только внутри рабочей области, даже если путь попал в список другим путём.
-        if crate::fs_commands::ensure_within(&root, &s.path).is_err() && s.path.parent().map(|p| crate::fs_commands::ensure_within(&root, p).is_err()).unwrap_or(true) {
+        if crate::fs_commands::ensure_within(&root, &s.path).is_err()
+            && s.path
+                .parent()
+                .map(|p| crate::fs_commands::ensure_within(&root, p).is_err())
+                .unwrap_or(true)
+        {
             continue;
         }
         let ok = match &s.original {
@@ -145,5 +193,14 @@ pub fn agent_undo(app: AppHandle, request_id: String) -> Result<Vec<String>, Str
     if !restored.is_empty() {
         let _ = app.emit("fs-change", restored.clone());
     }
-    Ok(restored.iter().map(|p| Path::new(p).strip_prefix(&root).unwrap_or(Path::new(p)).to_string_lossy().replace('\\', "/")).collect())
+    Ok(restored
+        .iter()
+        .map(|p| {
+            Path::new(p)
+                .strip_prefix(&root)
+                .unwrap_or(Path::new(p))
+                .to_string_lossy()
+                .replace('\\', "/")
+        })
+        .collect())
 }

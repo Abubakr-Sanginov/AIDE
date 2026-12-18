@@ -36,12 +36,21 @@ static PING: Mutex<Option<(Instant, String)>> = Mutex::new(None);
 pub fn init() {
     let path = log_path();
     if let Some(p) = &path {
-        if fs::metadata(p).map(|m| m.len() > MAX_BYTES).unwrap_or(false) {
+        if fs::metadata(p)
+            .map(|m| m.len() > MAX_BYTES)
+            .unwrap_or(false)
+        {
             let _ = fs::write(p, "");
         }
     }
-    let _ = TRACE.set(Trace { start: Instant::now(), path });
-    event(&format!("--- запуск AIDE {} ---", env!("CARGO_PKG_VERSION")));
+    let _ = TRACE.set(Trace {
+        start: Instant::now(),
+        path,
+    });
+    event(&format!(
+        "--- запуск AIDE {} ---",
+        env!("CARGO_PKG_VERSION")
+    ));
     std::thread::spawn(watchdog);
 }
 
@@ -129,7 +138,10 @@ fn problems(now: Instant) -> Vec<String> {
                 if let Some((at, phase)) = ping.as_ref() {
                     let idle = now.duration_since(*at);
                     if idle >= STUCK_AFTER {
-                        out.push(format!("интерфейс молчит {} с (фаза: {phase})", idle.as_secs()));
+                        out.push(format!(
+                            "интерфейс молчит {} с (фаза: {phase})",
+                            idle.as_secs()
+                        ));
                     }
                 }
             }

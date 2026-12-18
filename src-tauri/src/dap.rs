@@ -58,7 +58,11 @@ pub(crate) fn read_message(reader: &mut impl BufRead) -> Result<Option<Value>, S
         let mut line = String::new();
         let n = reader.read_line(&mut line).map_err(|e| e.to_string())?;
         if n == 0 {
-            return if got_any { Err("обрыв заголовка DAP".into()) } else { Ok(None) };
+            return if got_any {
+                Err("обрыв заголовка DAP".into())
+            } else {
+                Ok(None)
+            };
         }
         got_any = true;
         let line = line.trim_end();
@@ -67,7 +71,11 @@ pub(crate) fn read_message(reader: &mut impl BufRead) -> Result<Option<Value>, S
         }
         if let Some((name, v)) = line.split_once(':') {
             if name.trim().eq_ignore_ascii_case("content-length") {
-                len = Some(v.trim().parse().map_err(|_| "некорректный Content-Length".to_string())?);
+                len = Some(
+                    v.trim()
+                        .parse()
+                        .map_err(|_| "некорректный Content-Length".to_string())?,
+                );
             }
         }
     }
@@ -77,7 +85,9 @@ pub(crate) fn read_message(reader: &mut impl BufRead) -> Result<Option<Value>, S
     }
     let mut buf = vec![0u8; len];
     reader.read_exact(&mut buf).map_err(|e| e.to_string())?;
-    serde_json::from_slice(&buf).map(Some).map_err(|e| format!("DAP: не JSON: {e}"))
+    serde_json::from_slice(&buf)
+        .map(Some)
+        .map_err(|e| format!("DAP: не JSON: {e}"))
 }
 
 /* ───────────── Проверка входных данных ───────────── */
@@ -91,9 +101,15 @@ pub(crate) fn validate_program(root: &Path, program: &str) -> Result<PathBuf, St
     if !p.is_file() {
         return Err("Отлаживать можно только файл".into());
     }
-    let ext = p.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
+    let ext = p
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or("")
+        .to_ascii_lowercase();
     if !matches!(ext.as_str(), "js" | "mjs" | "cjs") {
-        return Err("Отладка поддерживает файлы JavaScript (.js, .mjs, .cjs); другие языки — позже".into());
+        return Err(
+            "Отладка поддерживает файлы JavaScript (.js, .mjs, .cjs); другие языки — позже".into(),
+        );
     }
     Ok(p)
 }
@@ -102,7 +118,10 @@ pub(crate) fn validate_args(args: &[String]) -> Result<(), String> {
     if args.len() > MAX_ARGS {
         return Err(format!("Слишком много аргументов (максимум {MAX_ARGS})"));
     }
-    if args.iter().any(|a| a.len() > MAX_ARG_LEN || a.contains('\0')) {
+    if args
+        .iter()
+        .any(|a| a.len() > MAX_ARG_LEN || a.contains('\0'))
+    {
         return Err("Некорректный аргумент программы".into());
     }
     Ok(())
@@ -111,7 +130,9 @@ pub(crate) fn validate_args(args: &[String]) -> Result<(), String> {
 /// Строки точек останова одного файла: 1-based, без повторов, в разумных пределах.
 pub(crate) fn validate_lines(lines: &[u64]) -> Result<Vec<u64>, String> {
     if lines.len() > MAX_BREAKPOINTS_PER_FILE {
-        return Err(format!("Слишком много точек останова в файле (максимум {MAX_BREAKPOINTS_PER_FILE})"));
+        return Err(format!(
+            "Слишком много точек останова в файле (максимум {MAX_BREAKPOINTS_PER_FILE})"
+        ));
     }
     let mut out: Vec<u64> = Vec::with_capacity(lines.len());
     for &l in lines {
@@ -128,7 +149,16 @@ pub(crate) fn validate_lines(lines: &[u64]) -> Result<Vec<u64>, String> {
 
 /// Команды, которые фронтенд может передать адаптеру напрямую.
 const ALLOWED_REQUESTS: &[&str] = &[
-    "continue", "next", "stepIn", "stepOut", "pause", "threads", "stackTrace", "scopes", "variables", "evaluate",
+    "continue",
+    "next",
+    "stepIn",
+    "stepOut",
+    "pause",
+    "threads",
+    "stackTrace",
+    "scopes",
+    "variables",
+    "evaluate",
 ];
 
 pub(crate) fn validate_request(command: &str, args: &Value) -> Result<(), String> {
@@ -140,7 +170,11 @@ pub(crate) fn validate_request(command: &str, args: &Value) -> Result<(), String
         if !matches!(ctx, "hover" | "watch" | "repl") {
             return Err("evaluate: неизвестный контекст".into());
         }
-        if args["expression"].as_str().map(|e| e.len() > 4096).unwrap_or(true) {
+        if args["expression"]
+            .as_str()
+            .map(|e| e.len() > 4096)
+            .unwrap_or(true)
+        {
             return Err("evaluate: некорректное выражение".into());
         }
     }
@@ -168,11 +202,17 @@ impl Session {
         w.flush().map_err(|e| e.to_string())
     }
 
-    fn send(&self, command: &str, arguments: Value) -> Result<(u64, mpsc::Receiver<Value>), String> {
+    fn send(
+        &self,
+        command: &str,
+        arguments: Value,
+    ) -> Result<(u64, mpsc::Receiver<Value>), String> {
         let seq = self.next_seq.fetch_add(1, Ordering::Relaxed);
         let (tx, rx) = mpsc::channel();
         self.pending.lock().unwrap().insert(seq, tx);
-        let sent = self.write(&json!({ "seq": seq, "type": "request", "command": command, "arguments": arguments }));
+        let sent = self.write(
+            &json!({ "seq": seq, "type": "request", "command": command, "arguments": arguments }),
+        );
         if let Err(e) = sent {
             self.pending.lock().unwrap().remove(&seq);
             return Err(e);
@@ -180,13 +220,27 @@ impl Session {
         Ok((seq, rx))
     }
 
-    fn wait(&self, seq: u64, rx: &mpsc::Receiver<Value>, command: &str, timeout: Duration) -> Result<Value, String> {
+    fn wait(
+        &self,
+        seq: u64,
+        rx: &mpsc::Receiver<Value>,
+        command: &str,
+        timeout: Duration,
+    ) -> Result<Value, String> {
         let resp = rx.recv_timeout(timeout).map_err(|e| {
             self.pending.lock().unwrap().remove(&seq);
             match e {
                 mpsc::RecvTimeoutError::Disconnected => {
-                    let tail = self.stderr_tail.lock().map(|t| t.trim().to_string()).unwrap_or_default();
-                    if tail.is_empty() { "Отладчик завершился".to_string() } else { format!("Отладчик завершился: {tail}") }
+                    let tail = self
+                        .stderr_tail
+                        .lock()
+                        .map(|t| t.trim().to_string())
+                        .unwrap_or_default();
+                    if tail.is_empty() {
+                        "Отладчик завершился".to_string()
+                    } else {
+                        format!("Отладчик завершился: {tail}")
+                    }
                 }
                 mpsc::RecvTimeoutError::Timeout => format!("Отладчик не ответил на {command}"),
             }
@@ -194,7 +248,10 @@ impl Session {
         if resp["success"].as_bool() == Some(true) {
             Ok(resp.get("body").cloned().unwrap_or(Value::Null))
         } else {
-            Err(resp["message"].as_str().unwrap_or("ошибка отладчика").to_string())
+            Err(resp["message"]
+                .as_str()
+                .unwrap_or("ошибка отладчика")
+                .to_string())
         }
     }
 
@@ -261,15 +318,26 @@ fn reader_loop(session: Arc<Session>, stdout: impl Read, sink: Sink) {
     }
 }
 
-fn spawn_session(node: &Path, adapter: &Path, cwd: &Path, sink: Sink) -> Result<Arc<Session>, String> {
+fn spawn_session(
+    node: &Path,
+    adapter: &Path,
+    cwd: &Path,
+    sink: Sink,
+) -> Result<Arc<Session>, String> {
     let mut cmd = Command::new(node);
-    cmd.arg(adapter).current_dir(cwd).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
+    cmd.arg(adapter)
+        .current_dir(cwd)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
         cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
     }
-    let mut child = cmd.spawn().map_err(|e| format!("Не удалось запустить Node.js: {e}"))?;
+    let mut child = cmd
+        .spawn()
+        .map_err(|e| format!("Не удалось запустить Node.js: {e}"))?;
     let stdin = child.stdin.take().ok_or("stdin недоступен")?;
     let stdout = child.stdout.take().ok_or("stdout недоступен")?;
     let stderr = child.stderr.take();
@@ -296,7 +364,9 @@ fn spawn_session(node: &Path, adapter: &Path, cwd: &Path, sink: Sink) -> Result<
                     tail.push_str(&String::from_utf8_lossy(&buf[..n]));
                     if tail.len() > 600 {
                         let cut = tail.len() - 600;
-                        let cut = (cut..tail.len()).find(|i| tail.is_char_boundary(*i)).unwrap_or(tail.len());
+                        let cut = (cut..tail.len())
+                            .find(|i| tail.is_char_boundary(*i))
+                            .unwrap_or(tail.len());
                         tail.drain(..cut);
                     }
                 }
@@ -312,7 +382,11 @@ pub(crate) struct FileBreakpoints {
     pub lines: Vec<u64>,
 }
 
-fn source_breakpoints(session: &Session, bp: &FileBreakpoints, timeout: Duration) -> Result<Value, String> {
+fn source_breakpoints(
+    session: &Session,
+    bp: &FileBreakpoints,
+    timeout: Duration,
+) -> Result<Value, String> {
     let list: Vec<Value> = bp.lines.iter().map(|l| json!({ "line": l })).collect();
     session.request(
         "setBreakpoints",
@@ -342,8 +416,16 @@ fn run_handshake(
         json!({ "program": program.to_string_lossy(), "cwd": cwd.to_string_lossy(), "args": args, "stopOnEntry": stop_on_entry }),
     )?;
     init_rx.recv_timeout(START_TIMEOUT).map_err(|_| {
-        let tail = session.stderr_tail.lock().map(|t| t.trim().to_string()).unwrap_or_default();
-        if tail.is_empty() { "Отладчик не запустился".to_string() } else { format!("Отладчик не запустился: {tail}") }
+        let tail = session
+            .stderr_tail
+            .lock()
+            .map(|t| t.trim().to_string())
+            .unwrap_or_default();
+        if tail.is_empty() {
+            "Отладчик не запустился".to_string()
+        } else {
+            format!("Отладчик не запустился: {tail}")
+        }
     })?;
     for bp in bps {
         source_breakpoints(session, bp, REQUEST_TIMEOUT)?;
@@ -367,10 +449,17 @@ fn workspace_root(app: &AppHandle) -> Result<PathBuf, String> {
 
 /// Записывает адаптер в папку данных приложения (перезаписывает, если содержимое отличается).
 fn adapter_path(app: &AppHandle) -> Result<PathBuf, String> {
-    let dir = app.path().app_data_dir().map_err(|e| e.to_string())?.join("dap");
+    let dir = app
+        .path()
+        .app_data_dir()
+        .map_err(|e| e.to_string())?
+        .join("dap");
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let file = dir.join("node-adapter.js");
-    if std::fs::read_to_string(&file).map(|c| c != ADAPTER_JS).unwrap_or(true) {
+    if std::fs::read_to_string(&file)
+        .map(|c| c != ADAPTER_JS)
+        .unwrap_or(true)
+    {
         std::fs::write(&file, ADAPTER_JS).map_err(|e| e.to_string())?;
     }
     Ok(file)
@@ -408,7 +497,10 @@ fn check_breakpoints(root: &Path, list: &[BreakpointFile]) -> Result<Vec<FileBre
     list.iter()
         .filter(|b| !b.lines.is_empty())
         .map(|b| {
-            Ok(FileBreakpoints { path: crate::fs_commands::resolve_existing(root, &b.path)?, lines: validate_lines(&b.lines)? })
+            Ok(FileBreakpoints {
+                path: crate::fs_commands::resolve_existing(root, &b.path)?,
+                lines: validate_lines(&b.lines)?,
+            })
         })
         .collect()
 }
@@ -428,7 +520,8 @@ pub async fn dap_start(
         let args = args.unwrap_or_default();
         validate_args(&args)?;
         let bps = check_breakpoints(&root, &breakpoints)?;
-        let node = crate::lsp::find_program("node").ok_or("Node.js не найден. Установите Node.js 22 или новее")?;
+        let node = crate::lsp::find_program("node")
+            .ok_or("Node.js не найден. Установите Node.js 22 или новее")?;
         let adapter = adapter_path(&app)?;
         stop(&app);
         let sink: Sink = {
@@ -439,7 +532,14 @@ pub async fn dap_start(
         };
         let session = spawn_session(&node, &adapter, &root, sink)?;
         *app.state::<DapState>().session.lock().unwrap() = Some(session.clone());
-        if let Err(e) = run_handshake(&session, &program, &root, &args, stop_on_entry.unwrap_or(false), &bps) {
+        if let Err(e) = run_handshake(
+            &session,
+            &program,
+            &root,
+            &args,
+            stop_on_entry.unwrap_or(false),
+            &bps,
+        ) {
             let s2 = session.clone();
             app.state::<DapState>().session.lock().unwrap().take();
             std::thread::spawn(move || s2.kill());
@@ -453,11 +553,19 @@ pub async fn dap_start(
 
 /// Обновляет точки останова одного файла на лету (клик по полю слева от строки во время отладки).
 #[tauri::command]
-pub async fn dap_set_breakpoints(app: AppHandle, state: State<'_, DapState>, path: String, lines: Vec<u64>) -> Result<Value, String> {
+pub async fn dap_set_breakpoints(
+    app: AppHandle,
+    state: State<'_, DapState>,
+    path: String,
+    lines: Vec<u64>,
+) -> Result<Value, String> {
     let session = current(&state)?;
     tauri::async_runtime::spawn_blocking(move || {
         let root = workspace_root(&app)?;
-        let bp = FileBreakpoints { path: crate::fs_commands::resolve_existing(&root, &path)?, lines: validate_lines(&lines)? };
+        let bp = FileBreakpoints {
+            path: crate::fs_commands::resolve_existing(&root, &path)?,
+            lines: validate_lines(&lines)?,
+        };
         source_breakpoints(&session, &bp, REQUEST_TIMEOUT)
     })
     .await
@@ -466,7 +574,11 @@ pub async fn dap_set_breakpoints(app: AppHandle, state: State<'_, DapState>, pat
 
 /// Шаги, стек, переменные, вычисление: только команды из белого списка.
 #[tauri::command]
-pub async fn dap_request(state: State<'_, DapState>, command: String, arguments: Option<Value>) -> Result<Value, String> {
+pub async fn dap_request(
+    state: State<'_, DapState>,
+    command: String,
+    arguments: Option<Value>,
+) -> Result<Value, String> {
     let args = arguments.unwrap_or_else(|| json!({}));
     validate_request(&command, &args)?;
     let session = current(&state)?;
@@ -483,15 +595,24 @@ pub fn dap_stop(app: AppHandle) {
 /* ───────────── Агент: запуск и шаги отладки ───────────── */
 
 /// Запуск отладки от имени агента (та же сессия, что у редактора; блокирующая).
-pub fn agent_debug_launch(app: &AppHandle, program: &str, lines: &[u64], stop_on_entry: bool) -> Result<String, String> {
+pub fn agent_debug_launch(
+    app: &AppHandle,
+    program: &str,
+    lines: &[u64],
+    stop_on_entry: bool,
+) -> Result<String, String> {
     let root = workspace_root(app)?;
     let program_path = validate_program(&root, program)?;
     let bps = if lines.is_empty() {
         Vec::new()
     } else {
-        vec![FileBreakpoints { path: crate::fs_commands::resolve_existing(&root, program)?, lines: validate_lines(lines)? }]
+        vec![FileBreakpoints {
+            path: crate::fs_commands::resolve_existing(&root, program)?,
+            lines: validate_lines(lines)?,
+        }]
     };
-    let node = crate::lsp::find_program("node").ok_or("Node.js не найден. Установите Node.js 22 или новее")?;
+    let node = crate::lsp::find_program("node")
+        .ok_or("Node.js не найден. Установите Node.js 22 или новее")?;
     let adapter = adapter_path(app)?;
     stop(app);
     let sink: Sink = {
@@ -515,7 +636,11 @@ pub fn agent_debug_launch(app: &AppHandle, program: &str, lines: &[u64], stop_on
 }
 
 /// Одна DAP-команда текущей сессии (белый список — validate_request).
-pub fn agent_debug_request(app: &AppHandle, command: &str, arguments: &Value) -> Result<String, String> {
+pub fn agent_debug_request(
+    app: &AppHandle,
+    command: &str,
+    arguments: &Value,
+) -> Result<String, String> {
     validate_request(command, arguments)?;
     let state = app.state::<DapState>();
     let session = current(&state)?;
@@ -551,20 +676,39 @@ mod tests {
     #[test]
     fn header_is_case_insensitive_and_extra_headers_ignored() {
         let body = br#"{"ok":true}"#;
-        let mut data = format!("content-type: x\r\ncontent-length: {}\r\n\r\n", body.len()).into_bytes();
+        let mut data =
+            format!("content-type: x\r\ncontent-length: {}\r\n\r\n", body.len()).into_bytes();
         data.extend_from_slice(body);
-        assert_eq!(read_message(&mut Cursor::new(data)).unwrap().unwrap()["ok"], true);
+        assert_eq!(
+            read_message(&mut Cursor::new(data)).unwrap().unwrap()["ok"],
+            true
+        );
     }
 
     #[test]
     fn rejects_bad_frames() {
-        assert!(read_message(&mut Cursor::new(b"X: 1\r\n\r\n{}".to_vec())).is_err(), "no Content-Length");
+        assert!(
+            read_message(&mut Cursor::new(b"X: 1\r\n\r\n{}".to_vec())).is_err(),
+            "no Content-Length"
+        );
         assert!(read_message(&mut Cursor::new(b"Content-Length: abc\r\n\r\n".to_vec())).is_err());
         let huge = format!("Content-Length: {}\r\n\r\n", MAX_MESSAGE_BYTES + 1);
-        assert!(read_message(&mut Cursor::new(huge.into_bytes())).is_err(), "too big");
-        assert!(read_message(&mut Cursor::new(b"Content-Length: 5\r\n\r\nabc".to_vec())).is_err(), "truncated body");
-        assert!(read_message(&mut Cursor::new(b"Content-Length: 3\r\n\r\nabc".to_vec())).is_err(), "not json");
-        assert!(read_message(&mut Cursor::new(b"Content-Length: 5".to_vec())).is_err(), "cut header");
+        assert!(
+            read_message(&mut Cursor::new(huge.into_bytes())).is_err(),
+            "too big"
+        );
+        assert!(
+            read_message(&mut Cursor::new(b"Content-Length: 5\r\n\r\nabc".to_vec())).is_err(),
+            "truncated body"
+        );
+        assert!(
+            read_message(&mut Cursor::new(b"Content-Length: 3\r\n\r\nabc".to_vec())).is_err(),
+            "not json"
+        );
+        assert!(
+            read_message(&mut Cursor::new(b"Content-Length: 5".to_vec())).is_err(),
+            "cut header"
+        );
     }
 
     fn temp_project(tag: &str) -> PathBuf {
@@ -580,18 +724,30 @@ mod tests {
         std::fs::write(root.join("a.js"), "1").unwrap();
         std::fs::write(root.join("b.py"), "1").unwrap();
         std::fs::create_dir_all(root.join("sub")).unwrap();
-        let outside = root.parent().unwrap().join(format!("aide-dap-outside-{}.js", std::process::id()));
+        let outside = root
+            .parent()
+            .unwrap()
+            .join(format!("aide-dap-outside-{}.js", std::process::id()));
         std::fs::write(&outside, "1").unwrap();
 
         assert!(validate_program(&root, "a.js").is_ok(), "relative file");
-        assert!(validate_program(&root, &root.join("a.js").to_string_lossy()).is_ok(), "absolute file");
+        assert!(
+            validate_program(&root, &root.join("a.js").to_string_lossy()).is_ok(),
+            "absolute file"
+        );
         assert!(validate_program(&root, "b.py").is_err(), "not javascript");
         assert!(validate_program(&root, "sub").is_err(), "a directory");
         assert!(validate_program(&root, "missing.js").is_err(), "missing");
         assert!(validate_program(&root, "").is_err(), "empty");
-        assert!(validate_program(&root, &outside.to_string_lossy()).is_err(), "outside, absolute");
+        assert!(
+            validate_program(&root, &outside.to_string_lossy()).is_err(),
+            "outside, absolute"
+        );
         let rel_out = format!("../{}", outside.file_name().unwrap().to_string_lossy());
-        assert!(validate_program(&root, &rel_out).is_err(), "outside, via ..");
+        assert!(
+            validate_program(&root, &rel_out).is_err(),
+            "outside, via .."
+        );
         let _ = std::fs::remove_file(&outside);
         let _ = std::fs::remove_dir_all(&root);
     }
@@ -600,10 +756,16 @@ mod tests {
     fn breakpoint_files_are_checked_against_the_project() {
         let root = temp_project("bp");
         std::fs::write(root.join("a.js"), "1").unwrap();
-        let ok = [BreakpointFile { path: "a.js".into(), lines: vec![3, 1, 3] }];
+        let ok = [BreakpointFile {
+            path: "a.js".into(),
+            lines: vec![3, 1, 3],
+        }];
         let r = check_breakpoints(&root, &ok).unwrap();
         assert_eq!(r[0].lines, vec![1, 3], "sorted, deduplicated");
-        let bad = [BreakpointFile { path: "../etc/passwd".into(), lines: vec![1] }];
+        let bad = [BreakpointFile {
+            path: "../etc/passwd".into(),
+            lines: vec![1],
+        }];
         assert!(check_breakpoints(&root, &bad).is_err());
         let _ = std::fs::remove_dir_all(&root);
     }
@@ -618,10 +780,19 @@ mod tests {
         assert!(validate_args(&["a\0b".to_string()]).is_err());
         assert!(validate_args(&["--flag".to_string()]).is_ok());
         assert!(validate_request("next", &json!({})).is_ok());
-        assert!(validate_request("launch", &json!({})).is_err(), "launch only through dap_start");
+        assert!(
+            validate_request("launch", &json!({})).is_err(),
+            "launch only through dap_start"
+        );
         assert!(validate_request("setBreakpoints", &json!({})).is_err());
-        assert!(validate_request("evaluate", &json!({ "expression": "1", "context": "hover" })).is_ok());
-        assert!(validate_request("evaluate", &json!({ "expression": "1", "context": "x" })).is_err());
+        assert!(validate_request(
+            "evaluate",
+            &json!({ "expression": "1", "context": "hover" })
+        )
+        .is_ok());
+        assert!(
+            validate_request("evaluate", &json!({ "expression": "1", "context": "x" })).is_err()
+        );
         assert!(validate_request("evaluate", &json!({ "context": "repl" })).is_err());
     }
 
@@ -633,8 +804,14 @@ mod tests {
             eprintln!("node not found, skipping");
             return;
         };
-        let ver = Command::new(&node).arg("-p").arg("process.versions.node.split('.')[0]").output().ok();
-        let major: u32 = ver.and_then(|o| String::from_utf8_lossy(&o.stdout).trim().parse().ok()).unwrap_or(0);
+        let ver = Command::new(&node)
+            .arg("-p")
+            .arg("process.versions.node.split('.')[0]")
+            .output()
+            .ok();
+        let major: u32 = ver
+            .and_then(|o| String::from_utf8_lossy(&o.stdout).trim().parse().ok())
+            .unwrap_or(0);
         if major < 22 {
             eprintln!("node < 22, skipping");
             return;
@@ -655,7 +832,10 @@ mod tests {
             Arc::new(move |v| events.lock().unwrap().push(v))
         };
         let s = spawn_session(&node, &adapter, &root, sink).unwrap();
-        let bps = [FileBreakpoints { path: script.clone(), lines: vec![3] }];
+        let bps = [FileBreakpoints {
+            path: script.clone(),
+            lines: vec![3],
+        }];
         run_handshake(&s, &script, &root, &[], false, &bps).unwrap();
 
         let wait_event = |name: &str| -> Value {
@@ -670,33 +850,75 @@ mod tests {
         let stopped = wait_event("stopped");
         assert_eq!(stopped["body"]["reason"], "breakpoint");
 
-        let st = s.request("stackTrace", json!({ "threadId": 1 }), REQUEST_TIMEOUT).unwrap();
+        let st = s
+            .request("stackTrace", json!({ "threadId": 1 }), REQUEST_TIMEOUT)
+            .unwrap();
         let top = &st["stackFrames"][0];
         assert_eq!(top["name"], "add");
         assert_eq!(top["line"], 3);
         assert!(top["source"]["path"].as_str().unwrap().ends_with("app.js"));
 
-        let sc = s.request("scopes", json!({ "frameId": top["id"] }), REQUEST_TIMEOUT).unwrap();
-        let local = sc["scopes"].as_array().unwrap().iter().find(|x| x["name"].as_str().unwrap().starts_with("Local")).unwrap();
-        let vars = s.request("variables", json!({ "variablesReference": local["variablesReference"] }), REQUEST_TIMEOUT).unwrap();
-        let get = |n: &str| vars["variables"].as_array().unwrap().iter().find(|v| v["name"] == n).unwrap_or_else(|| panic!("no var {n}: {vars}")).clone();
+        let sc = s
+            .request("scopes", json!({ "frameId": top["id"] }), REQUEST_TIMEOUT)
+            .unwrap();
+        let local = sc["scopes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|x| x["name"].as_str().unwrap().starts_with("Local"))
+            .unwrap();
+        let vars = s
+            .request(
+                "variables",
+                json!({ "variablesReference": local["variablesReference"] }),
+                REQUEST_TIMEOUT,
+            )
+            .unwrap();
+        let get = |n: &str| {
+            vars["variables"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|v| v["name"] == n)
+                .unwrap_or_else(|| panic!("no var {n}: {vars}"))
+                .clone()
+        };
         assert_eq!(get("a")["value"], "2");
         assert_eq!(get("b")["value"], "3");
         assert_eq!(get("sum")["value"], "5");
 
-        let ev = s.request("evaluate", json!({ "expression": "a * b", "context": "hover", "frameId": 0 }), REQUEST_TIMEOUT).unwrap();
+        let ev = s
+            .request(
+                "evaluate",
+                json!({ "expression": "a * b", "context": "hover", "frameId": 0 }),
+                REQUEST_TIMEOUT,
+            )
+            .unwrap();
         assert_eq!(ev["result"], "6");
-        assert!(s.request("evaluate", json!({ "expression": "nope.x", "context": "hover", "frameId": 0 }), REQUEST_TIMEOUT).is_err());
+        assert!(s
+            .request(
+                "evaluate",
+                json!({ "expression": "nope.x", "context": "hover", "frameId": 0 }),
+                REQUEST_TIMEOUT
+            )
+            .is_err());
 
         events.lock().unwrap().clear();
-        s.request("next", json!({ "threadId": 1 }), REQUEST_TIMEOUT).unwrap();
+        s.request("next", json!({ "threadId": 1 }), REQUEST_TIMEOUT)
+            .unwrap();
         let stepped = wait_event("stopped");
         assert_eq!(stepped["body"]["reason"], "step");
-        let st = s.request("stackTrace", json!({ "threadId": 1 }), REQUEST_TIMEOUT).unwrap();
-        assert_eq!(st["stackFrames"][0]["line"], 7, "stepping over `return sum;` lands in the caller, on console.log");
+        let st = s
+            .request("stackTrace", json!({ "threadId": 1 }), REQUEST_TIMEOUT)
+            .unwrap();
+        assert_eq!(
+            st["stackFrames"][0]["line"], 7,
+            "stepping over `return sum;` lands in the caller, on console.log"
+        );
 
         events.lock().unwrap().clear();
-        s.request("continue", json!({ "threadId": 1 }), REQUEST_TIMEOUT).unwrap();
+        s.request("continue", json!({ "threadId": 1 }), REQUEST_TIMEOUT)
+            .unwrap();
         wait_event("terminated");
         let out: String = events
             .lock()
@@ -705,7 +927,10 @@ mod tests {
             .filter(|e| e["event"] == "output")
             .map(|e| e["body"]["output"].as_str().unwrap_or("").to_string())
             .collect();
-        assert!(out.contains("result 5"), "program output reaches the client: {out:?}");
+        assert!(
+            out.contains("result 5"),
+            "program output reaches the client: {out:?}"
+        );
         s.kill();
         let _ = std::fs::remove_dir_all(&root);
     }

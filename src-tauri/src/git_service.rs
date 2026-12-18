@@ -90,20 +90,44 @@ pub(crate) fn friendly_error(stderr: &[u8], stdout: &[u8]) -> String {
     )
     .to_lowercase();
     const TABLE: &[(&str, &str)] = &[
-        ("not a git repository", "Папка проекта не является git-репозиторием"),
-        ("nothing to commit", "Нет проиндексированных изменений для коммита"),
-        ("no changes added to commit", "Нет проиндексированных изменений для коммита"),
-        ("author identity unknown", "Git не знает автора: задайте user.name и user.email"),
-        ("unable to auto-detect email", "Git не знает автора: задайте user.name и user.email"),
+        (
+            "not a git repository",
+            "Папка проекта не является git-репозиторием",
+        ),
+        (
+            "nothing to commit",
+            "Нет проиндексированных изменений для коммита",
+        ),
+        (
+            "no changes added to commit",
+            "Нет проиндексированных изменений для коммита",
+        ),
+        (
+            "author identity unknown",
+            "Git не знает автора: задайте user.name и user.email",
+        ),
+        (
+            "unable to auto-detect email",
+            "Git не знает автора: задайте user.name и user.email",
+        ),
         ("index.lock", "Репозиторий занят другим процессом git"),
-        ("would be overwritten", "Несохранённые изменения мешают операции"),
+        (
+            "would be overwritten",
+            "Несохранённые изменения мешают операции",
+        ),
         ("local changes", "Несохранённые изменения мешают операции"),
         ("unmerged", "Есть неразрешённые конфликты"),
-        ("could not apply", "Коммит не применился: есть конфликт или устаревшие правки"),
+        (
+            "could not apply",
+            "Коммит не применился: есть конфликт или устаревшие правки",
+        ),
         ("conflict", "Есть неразрешённые конфликты"),
         ("invalid reference", "Ветка не найдена"),
         ("unknown revision", "Ветка не найдена"),
-        ("did not match any", "Файл не найден или не отслеживается git"),
+        (
+            "did not match any",
+            "Файл не найден или не отслеживается git",
+        ),
         ("pathspec", "Файл не найден или не отслеживается git"),
     ];
     for (needle, msg) in TABLE {
@@ -321,7 +345,13 @@ pub(crate) fn status_at(root: &Path) -> Result<Option<GitStatus>, String> {
         return Ok(None);
     };
     let mut cmd = git(&top);
-    cmd.args(["status", "--porcelain=v1", "-z", "--branch", "--untracked-files=all"]);
+    cmd.args([
+        "status",
+        "--porcelain=v1",
+        "-z",
+        "--branch",
+        "--untracked-files=all",
+    ]);
     // Рабочая область может быть подпапкой репозитория: показываем только её файлы.
     if let Ok(rel) = root.strip_prefix(&top) {
         if !rel.as_os_str().is_empty() {
@@ -409,7 +439,10 @@ pub(crate) fn diff_file_at(root: &Path, path: &str, staged: bool) -> Result<GitD
             blob_text(&top, &format!(":{rel}"))?,
         )
     } else {
-        (blob_text(&top, &format!(":{rel}"))?, worktree_text(&top, &rel)?)
+        (
+            blob_text(&top, &format!(":{rel}"))?,
+            worktree_text(&top, &rel)?,
+        )
     };
     Ok(GitDiff {
         path: rel,
@@ -532,7 +565,12 @@ pub(crate) fn validate_hunk_patch(rel: &str, patch: &str) -> Result<(), String> 
 /// Применяет ровно один кусок патча: `reverse = false` — в индекс (частичный stage),
 /// `reverse = true` — откатывает кусок в рабочем дереве. Остальные изменения файла
 /// не затрагиваются: git сам проверяет, что контекст совпадает.
-pub(crate) fn apply_hunk_at(root: &Path, path: &str, patch: &str, reverse: bool) -> Result<(), String> {
+pub(crate) fn apply_hunk_at(
+    root: &Path,
+    path: &str,
+    patch: &str,
+    reverse: bool,
+) -> Result<(), String> {
     let top = require_top(root)?;
     let rel = safe_rel(&top, root, path)?;
     validate_hunk_patch(&rel, patch)?;
@@ -560,8 +598,15 @@ pub(crate) fn parse_stash_list(raw: &str) -> Vec<GitStash> {
         .filter_map(|rec| {
             let rec = rec.trim_start_matches(['\n', '\r']);
             let (gd, msg) = rec.split_once(FS)?;
-            let index = gd.strip_prefix("stash@{")?.strip_suffix('}')?.parse().ok()?;
-            Some(GitStash { index, message: msg.trim().to_string() })
+            let index = gd
+                .strip_prefix("stash@{")?
+                .strip_suffix('}')?
+                .parse()
+                .ok()?;
+            Some(GitStash {
+                index,
+                message: msg.trim().to_string(),
+            })
         })
         .collect()
 }
@@ -608,7 +653,9 @@ pub(crate) fn stash_apply_at(root: &Path, index: u32, pop: bool) -> Result<(), S
     let spec = stash_ref(index)?;
     let top = require_top(root)?;
     let mut cmd = git(&top);
-    cmd.arg("stash").arg(if pop { "pop" } else { "apply" }).arg(spec);
+    cmd.arg("stash")
+        .arg(if pop { "pop" } else { "apply" })
+        .arg(spec);
     run(cmd, None).map(|_| ())
 }
 
@@ -653,7 +700,9 @@ pub(crate) fn commit_at(root: &Path, message: &str) -> Result<String, String> {
     run(cmd, Some(msg.as_bytes()))?;
     let mut head = git(&top);
     head.args(["rev-parse", "--short", "HEAD"]);
-    Ok(String::from_utf8_lossy(&run(head, None)?).trim().to_string())
+    Ok(String::from_utf8_lossy(&run(head, None)?)
+        .trim()
+        .to_string())
 }
 
 #[derive(Serialize, Debug, PartialEq)]
@@ -701,7 +750,12 @@ pub(crate) fn log_at(root: &Path, limit: i64) -> Result<Vec<GitLogEntry>, String
     }
     let count = limit.to_string();
     let mut cmd = git(&top);
-    cmd.args(["log", "-n", count.as_str(), "--format=%H%x1f%an%x1f%aI%x1f%s%x1e"]);
+    cmd.args([
+        "log",
+        "-n",
+        count.as_str(),
+        "--format=%H%x1f%an%x1f%aI%x1f%s%x1e",
+    ]);
     let raw = run(cmd, None)?;
     Ok(parse_log(&String::from_utf8_lossy(&raw)))
 }
@@ -746,7 +800,11 @@ pub(crate) fn parse_blame(raw: &str, max_lines: usize) -> Vec<GitBlameLine> {
             let uncommitted = sha.is_empty() || sha.chars().all(|c| c == '0');
             out.push(GitBlameLine {
                 line: line_no,
-                hash: if uncommitted { String::new() } else { sha.chars().take(8).collect() },
+                hash: if uncommitted {
+                    String::new()
+                } else {
+                    sha.chars().take(8).collect()
+                },
                 author: author.clone(),
                 time,
                 summary: summary.clone(),
@@ -759,7 +817,11 @@ pub(crate) fn parse_blame(raw: &str, max_lines: usize) -> Vec<GitBlameLine> {
         let hash = first.trim_start_matches('^');
         if hash.len() >= 40 && hash.chars().all(|c| c.is_ascii_hexdigit()) {
             sha = hash.to_string();
-            line_no = text.split(' ').nth(2).and_then(|n| n.parse().ok()).unwrap_or(0);
+            line_no = text
+                .split(' ')
+                .nth(2)
+                .and_then(|n| n.parse().ok())
+                .unwrap_or(0);
             author.clear();
             summary.clear();
             time = 0;
@@ -796,8 +858,15 @@ pub(crate) fn log_file_at(root: &Path, path: &str, limit: i64) -> Result<Vec<Git
     }
     let count = limit.to_string();
     let mut cmd = git(&top);
-    cmd.args(["log", "-n", count.as_str(), "--follow", "--format=%H%x1f%an%x1f%aI%x1f%s%x1e", "--"])
-        .arg(&rel);
+    cmd.args([
+        "log",
+        "-n",
+        count.as_str(),
+        "--follow",
+        "--format=%H%x1f%an%x1f%aI%x1f%s%x1e",
+        "--",
+    ])
+    .arg(&rel);
     let raw = run(cmd, None)?;
     Ok(parse_log(&String::from_utf8_lossy(&raw)))
 }
@@ -814,7 +883,8 @@ fn validate_hash(hash: &str) -> Result<String, String> {
 /// Родитель коммита; `Ok(None)` — корневой коммит.
 fn parent_of(top: &Path, hash: &str) -> Result<Option<String>, String> {
     let mut cmd = git(top);
-    cmd.args(["rev-parse", "--verify", "--quiet"]).arg(format!("{hash}^"));
+    cmd.args(["rev-parse", "--verify", "--quiet"])
+        .arg(format!("{hash}^"));
     let out = cmd.output().map_err(spawn_err)?;
     if !out.status.success() {
         return Ok(None);
@@ -828,9 +898,15 @@ fn parent_of(top: &Path, hash: &str) -> Result<Option<String>, String> {
 }
 
 /// Как коммит изменил файл (M/A/R/…) и путь, под которым файл лежал в родителе.
-fn change_in_commit(top: &Path, parent: &str, hash: &str, rel: &str) -> Result<(char, String), String> {
+fn change_in_commit(
+    top: &Path,
+    parent: &str,
+    hash: &str,
+    rel: &str,
+) -> Result<(char, String), String> {
     let mut cmd = git(top);
-    cmd.args(["diff", "--name-status", "-M", parent, hash, "--"]).arg(rel);
+    cmd.args(["diff", "--name-status", "-M", parent, hash, "--"])
+        .arg(rel);
     let raw = run(cmd, None)?;
     let text = String::from_utf8_lossy(&raw);
     let first = text.lines().next().unwrap_or("").trim_end_matches('\r');
@@ -850,7 +926,11 @@ pub(crate) fn diff_commit_at(root: &Path, path: &str, hash: &str) -> Result<GitD
         .ok_or_else(|| "Файл отсутствует в этом коммите".to_string())?;
     let Some(parent) = parent_of(&top, &h)? else {
         // Корневой коммит: слева пусто, файл целиком новый.
-        return Ok(GitDiff { path: rel, original: String::new(), modified });
+        return Ok(GitDiff {
+            path: rel,
+            original: String::new(),
+            modified,
+        });
     };
     let (status, old) = change_in_commit(&top, &parent, &h, &rel)?;
     let original = if status == 'A' {
@@ -858,7 +938,11 @@ pub(crate) fn diff_commit_at(root: &Path, path: &str, hash: &str) -> Result<GitD
     } else {
         blob_text(&top, &format!("{parent}:{old}"))?.unwrap_or_default()
     };
-    Ok(GitDiff { path: rel, original, modified })
+    Ok(GitDiff {
+        path: rel,
+        original,
+        modified,
+    })
 }
 
 /// Перенос коммита в текущую ветку (`git cherry-pick`).
@@ -875,7 +959,8 @@ pub(crate) fn revert_at(root: &Path, hash: &str) -> Result<(), String> {
     let top = require_top(root)?;
     let h = validate_hash(hash)?;
     let mut cmd = git(&top);
-    cmd.args(["-c", "core.editor=true", "revert", "--no-edit"]).arg(&h);
+    cmd.args(["-c", "core.editor=true", "revert", "--no-edit"])
+        .arg(&h);
     run(cmd, None).map(|_| ())
 }
 
@@ -895,7 +980,10 @@ pub(crate) fn parse_branches(raw: &str) -> Vec<GitBranch> {
             if name.is_empty() {
                 return None;
             }
-            Some(GitBranch { name: name.to_string(), current: head.trim() == "*" })
+            Some(GitBranch {
+                name: name.to_string(),
+                current: head.trim() == "*",
+            })
         })
         .collect()
 }
@@ -904,7 +992,11 @@ pub(crate) fn branches_at(root: &Path) -> Result<Vec<GitBranch>, String> {
     let top = require_top(root)?;
     let mut cmd = git(&top);
     // for-each-ref uses `%XX` hex escapes (not `%xXX` as in `git log`).
-    cmd.args(["for-each-ref", "--format=%(HEAD)%1f%(refname:short)%1e", "refs/heads"]);
+    cmd.args([
+        "for-each-ref",
+        "--format=%(HEAD)%1f%(refname:short)%1e",
+        "refs/heads",
+    ]);
     let raw = run(cmd, None)?;
     Ok(parse_branches(&String::from_utf8_lossy(&raw)))
 }
@@ -1217,7 +1309,14 @@ mod tests {
         assert!(!truncated);
         assert_eq!(parse_branch(&header.unwrap()), (Some("main".into()), 2, 1));
         assert_eq!(files.len(), 4);
-        assert_eq!((files[0].index.as_str(), files[0].worktree.as_str(), files[0].path.as_str()), (" ", "M", "src/a.ts"));
+        assert_eq!(
+            (
+                files[0].index.as_str(),
+                files[0].worktree.as_str(),
+                files[0].path.as_str()
+            ),
+            (" ", "M", "src/a.ts")
+        );
         assert_eq!(files[1].path, "new.txt");
         assert_eq!(files[1].orig_path.as_deref(), Some("old.txt"));
         assert_eq!(files[2].path, "dir/а.txt");
@@ -1227,10 +1326,16 @@ mod tests {
 
     #[test]
     fn branch_header_variants() {
-        assert_eq!(parse_branch("No commits yet on main"), (Some("main".into()), 0, 0));
+        assert_eq!(
+            parse_branch("No commits yet on main"),
+            (Some("main".into()), 0, 0)
+        );
         assert_eq!(parse_branch("HEAD (no branch)"), (None, 0, 0));
         assert_eq!(parse_branch("feature/x"), (Some("feature/x".into()), 0, 0));
-        assert_eq!(parse_branch("dev...origin/dev [behind 3]"), (Some("dev".into()), 0, 3));
+        assert_eq!(
+            parse_branch("dev...origin/dev [behind 3]"),
+            (Some("dev".into()), 0, 3)
+        );
     }
 
     /// Значения, которые раньше задавались четырьмя `git config` на каждый тестовый
@@ -1245,7 +1350,10 @@ mod tests {
                 ("core.autocrlf", "false"),
                 ("commit.gpgsign", "false"),
             ] {
-                let n = std::env::var("GIT_CONFIG_COUNT").ok().and_then(|v| v.parse::<usize>().ok()).unwrap_or(0);
+                let n = std::env::var("GIT_CONFIG_COUNT")
+                    .ok()
+                    .and_then(|v| v.parse::<usize>().ok())
+                    .unwrap_or(0);
                 std::env::set_var(format!("GIT_CONFIG_KEY_{n}"), key);
                 std::env::set_var(format!("GIT_CONFIG_VALUE_{n}"), value);
                 std::env::set_var("GIT_CONFIG_COUNT", (n + 1).to_string());
@@ -1259,7 +1367,8 @@ mod tests {
             .duration_since(std::time::UNIX_EPOCH)
             .unwrap()
             .as_nanos();
-        let dir = std::env::temp_dir().join(format!("aide-git-{tag}-{}-{nanos}", std::process::id()));
+        let dir =
+            std::env::temp_dir().join(format!("aide-git-{tag}-{}-{nanos}", std::process::id()));
         fs::create_dir_all(&dir).unwrap();
         crate::strip_verbatim(dir.canonicalize().unwrap())
     }
@@ -1286,8 +1395,16 @@ mod tests {
         assert_eq!(st.branch.as_deref(), Some("main"));
         assert_eq!(find(&st, "a.txt").unwrap().index, "A");
         unstage_at(&dir, &["a.txt".into()]).unwrap();
-        assert_eq!(find(&status_at(&dir).unwrap().unwrap(), "a.txt").unwrap().index, "?");
-        assert!(fs::read_to_string(dir.join("a.txt")).unwrap() == "one\n", "unstage keeps file");
+        assert_eq!(
+            find(&status_at(&dir).unwrap().unwrap(), "a.txt")
+                .unwrap()
+                .index,
+            "?"
+        );
+        assert!(
+            fs::read_to_string(dir.join("a.txt")).unwrap() == "one\n",
+            "unstage keeps file"
+        );
 
         stage_at(&dir, &["a.txt".into()]).unwrap();
         assert!(!commit_at(&dir, "first").unwrap().is_empty());
@@ -1300,19 +1417,41 @@ mod tests {
         assert_eq!((a.index.as_str(), a.worktree.as_str()), (" ", "M"));
         assert_eq!(find(&st, "b.txt").unwrap().index, "?");
 
-        assert_eq!(show_at(&dir, "a.txt", "head").unwrap().as_deref(), Some("one\n"));
+        assert_eq!(
+            show_at(&dir, "a.txt", "head").unwrap().as_deref(),
+            Some("one\n")
+        );
         assert_eq!(show_at(&dir, "b.txt", "head").unwrap(), None);
-        assert!(show_at(&dir, "a.txt", "HEAD~1; rm").is_err(), "unknown revision kind");
+        assert!(
+            show_at(&dir, "a.txt", "HEAD~1; rm").is_err(),
+            "unknown revision kind"
+        );
 
         stage_at(&dir, &["a.txt".into()]).unwrap();
-        assert_eq!(show_at(&dir, "a.txt", "index").unwrap().as_deref(), Some("two\n"));
-        assert_eq!(find(&status_at(&dir).unwrap().unwrap(), "a.txt").unwrap().index, "M");
+        assert_eq!(
+            show_at(&dir, "a.txt", "index").unwrap().as_deref(),
+            Some("two\n")
+        );
+        assert_eq!(
+            find(&status_at(&dir).unwrap().unwrap(), "a.txt")
+                .unwrap()
+                .index,
+            "M"
+        );
         unstage_at(&dir, &["a.txt".into()]).unwrap();
-        assert_eq!(find(&status_at(&dir).unwrap().unwrap(), "a.txt").unwrap().index, " ");
+        assert_eq!(
+            find(&status_at(&dir).unwrap().unwrap(), "a.txt")
+                .unwrap()
+                .index,
+            " "
+        );
 
         discard_at(&dir, &["a.txt".into()]).unwrap();
         assert_eq!(fs::read_to_string(dir.join("a.txt")).unwrap(), "one\n");
-        assert!(discard_at(&dir, &["b.txt".into()]).is_err(), "untracked files are never deleted");
+        assert!(
+            discard_at(&dir, &["b.txt".into()]).is_err(),
+            "untracked files are never deleted"
+        );
         assert!(dir.join("b.txt").exists());
 
         assert!(stage_at(&dir, &["../x".into()]).is_err());
@@ -1323,9 +1462,16 @@ mod tests {
         fs::write(dir.join("sub").join("c.txt"), "c\n").unwrap();
         let sub = crate::strip_verbatim(dir.join("sub").canonicalize().unwrap());
         let st = status_at(&sub).unwrap().unwrap();
-        assert!(st.files.iter().all(|f| f.path.starts_with("sub/")), "{:?}", st.files);
+        assert!(
+            st.files.iter().all(|f| f.path.starts_with("sub/")),
+            "{:?}",
+            st.files
+        );
         assert!(find(&st, "sub/c.txt").is_some());
-        assert!(stage_at(&sub, &["b.txt".into()]).is_err(), "outside the workspace subfolder");
+        assert!(
+            stage_at(&sub, &["b.txt".into()]).is_err(),
+            "outside the workspace subfolder"
+        );
 
         fs::remove_dir_all(&dir).ok();
     }
@@ -1344,12 +1490,21 @@ mod tests {
         assert_eq!(files.len(), 4);
         assert_eq!(files[0].path, "new name.txt");
         assert_eq!(files[0].orig_path.as_deref(), Some("old name.txt"));
-        assert_eq!((files[0].index.as_str(), files[0].worktree.as_str()), ("R", " "));
+        assert_eq!(
+            (files[0].index.as_str(), files[0].worktree.as_str()),
+            ("R", " ")
+        );
         assert_eq!(files[1].path, "my dir/with space.txt");
-        assert_eq!((files[1].index.as_str(), files[1].worktree.as_str()), ("?", "?"));
+        assert_eq!(
+            (files[1].index.as_str(), files[1].worktree.as_str()),
+            ("?", "?")
+        );
         assert_eq!(files[1].orig_path, None);
         assert_eq!(files[2].path, "a b/c.txt");
-        assert_eq!((files[2].index.as_str(), files[2].worktree.as_str()), (" ", "M"));
+        assert_eq!(
+            (files[2].index.as_str(), files[2].worktree.as_str()),
+            (" ", "M")
+        );
         // Запись после переименования не должна съедаться как обычный файл.
         assert_eq!(files[3].path, "x.txt");
         assert_eq!(files[3].orig_path.as_deref(), Some("w.txt"));
@@ -1372,8 +1527,14 @@ mod tests {
         assert_eq!(
             br,
             vec![
-                GitBranch { name: "main".into(), current: true },
-                GitBranch { name: "feature/x".into(), current: false },
+                GitBranch {
+                    name: "main".into(),
+                    current: true
+                },
+                GitBranch {
+                    name: "feature/x".into(),
+                    current: false
+                },
             ]
         );
     }
@@ -1384,7 +1545,18 @@ mod tests {
             assert!(validate_branch(ok).is_ok(), "{ok}");
         }
         let long = "a".repeat(201);
-        for bad in ["-x", "--force", "a;rm", "a b", "a\nb", "a$(x)", "a`x`", "", "а-кириллица", long.as_str()] {
+        for bad in [
+            "-x",
+            "--force",
+            "a;rm",
+            "a b",
+            "a\nb",
+            "a$(x)",
+            "a`x`",
+            "",
+            "а-кириллица",
+            long.as_str(),
+        ] {
             assert!(validate_branch(bad).is_err(), "{bad:?}");
         }
         assert!(validate_branch(&"a".repeat(200)).is_ok());
@@ -1395,9 +1567,15 @@ mod tests {
         // Каталога не существует: если бы git запустился, ошибка была бы другой.
         let nowhere = Path::new("Z:/aide-no-such-dir/nowhere");
         for bad in ["-x", "a;rm"] {
-            assert_eq!(checkout_at(nowhere, bad).unwrap_err(), "Недопустимое имя ветки");
+            assert_eq!(
+                checkout_at(nowhere, bad).unwrap_err(),
+                "Недопустимое имя ветки"
+            );
         }
-        assert_eq!(commit_at(nowhere, "  \n").unwrap_err(), "Введите сообщение коммита");
+        assert_eq!(
+            commit_at(nowhere, "  \n").unwrap_err(),
+            "Введите сообщение коммита"
+        );
     }
 
     #[test]
@@ -1412,7 +1590,10 @@ mod tests {
 
     #[test]
     fn errors_do_not_leak_stderr_or_paths() {
-        let msg = friendly_error(b"fatal: pathspec 'D:/secret/dir/x.txt' did not match any files", b"");
+        let msg = friendly_error(
+            b"fatal: pathspec 'D:/secret/dir/x.txt' did not match any files",
+            b"",
+        );
         assert!(!msg.contains("secret") && !msg.contains("D:"), "{msg}");
         let msg = friendly_error(b"error: something odd in C:/Users/me/repo", b"");
         assert!(!msg.contains("Users"), "{msg}");
@@ -1424,17 +1605,32 @@ mod tests {
         let top = PathBuf::from("/repo");
         let root = PathBuf::from("/repo/app");
         assert_eq!(lexical_rel(&top, &root, "app/x.ts").unwrap(), "app/x.ts");
-        assert_eq!(lexical_rel(&top, &root, "app/my file.ts").unwrap(), "app/my file.ts");
-        assert!(lexical_rel(&top, &root, "x.ts").is_err(), "outside workspace");
-        assert!(lexical_rel(&top, &root, "app/../../x").is_err(), "parent escape");
+        assert_eq!(
+            lexical_rel(&top, &root, "app/my file.ts").unwrap(),
+            "app/my file.ts"
+        );
+        assert!(
+            lexical_rel(&top, &root, "x.ts").is_err(),
+            "outside workspace"
+        );
+        assert!(
+            lexical_rel(&top, &root, "app/../../x").is_err(),
+            "parent escape"
+        );
         assert!(lexical_rel(&top, &root, "../x").is_err());
         assert!(lexical_rel(&top, &root, "/etc/passwd").is_err(), "absolute");
         assert!(lexical_rel(&top, &root, "").is_err());
         assert!(lexical_rel(&top, &root, "app/a\0b").is_err());
-        assert!(lexical_rel(&top, &root, "appx/y").is_err(), "sibling prefix");
+        assert!(
+            lexical_rel(&top, &root, "appx/y").is_err(),
+            "sibling prefix"
+        );
         if cfg!(windows) {
             assert_eq!(lexical_rel(&top, &root, r"app\y.ts").unwrap(), "app/y.ts");
-            assert!(lexical_rel(&top, &root, r"C:\Windows\x").is_err(), "drive path");
+            assert!(
+                lexical_rel(&top, &root, r"C:\Windows\x").is_err(),
+                "drive path"
+            );
             assert!(lexical_rel(&top, &root, r"app\..\..\x").is_err());
         }
     }
@@ -1463,7 +1659,12 @@ mod tests {
         // Имя, похожее на опцию git, трактуется как путь (после `--`), а не как флаг.
         fs::write(repo.join("-n"), "x\n").unwrap();
         stage_at(&repo, &["-n".into()]).unwrap();
-        assert_eq!(find(&status_at(&repo).unwrap().unwrap(), "-n").unwrap().index, "A");
+        assert_eq!(
+            find(&status_at(&repo).unwrap().unwrap(), "-n")
+                .unwrap()
+                .index,
+            "A"
+        );
         fs::remove_dir_all(&base).ok();
     }
 
@@ -1477,9 +1678,15 @@ mod tests {
             ws.join("sub")
         );
         let parent = ws.parent().unwrap().to_str().unwrap().to_string();
-        assert!(resolve_root(&ws, Some(&parent)).is_err(), "parent of workspace");
+        assert!(
+            resolve_root(&ws, Some(&parent)).is_err(),
+            "parent of workspace"
+        );
         let escape = format!("{}/sub/..", ws.display());
-        assert!(resolve_root(&ws, Some(&format!("{escape}/..")) ).is_err(), "dot-dot escape");
+        assert!(
+            resolve_root(&ws, Some(&format!("{escape}/.."))).is_err(),
+            "dot-dot escape"
+        );
         assert!(resolve_root(&ws, Some("sub")).is_err(), "relative");
         assert!(resolve_root(&ws, Some("")).is_err());
         let err = resolve_root(&ws, Some("Z:/aide-no-such/secret")).unwrap_err();
@@ -1509,25 +1716,47 @@ mod tests {
         fs::write(dir.join("a.txt"), "two\n").unwrap();
         fs::write(dir.join("b.txt"), "new\n").unwrap();
         let d = diff_file_at(&dir, "a.txt", false).unwrap();
-        assert_eq!((d.path.as_str(), d.original.as_str(), d.modified.as_str()), ("a.txt", "one\n", "two\n"));
+        assert_eq!(
+            (d.path.as_str(), d.original.as_str(), d.modified.as_str()),
+            ("a.txt", "one\n", "two\n")
+        );
         let d = diff_file_at(&dir, "b.txt", false).unwrap();
-        assert_eq!((d.original.as_str(), d.modified.as_str()), ("", "new\n"), "untracked file");
+        assert_eq!(
+            (d.original.as_str(), d.modified.as_str()),
+            ("", "new\n"),
+            "untracked file"
+        );
         stage_at(&dir, &["a.txt".into()]).unwrap();
         let d = diff_file_at(&dir, "a.txt", true).unwrap();
-        assert_eq!((d.original.as_str(), d.modified.as_str()), ("one\n", "two\n"));
+        assert_eq!(
+            (d.original.as_str(), d.modified.as_str()),
+            ("one\n", "two\n")
+        );
 
         // Ветки.
         git_ok(&dir, &["branch", "feature/x"]);
         let br = branches_at(&dir).unwrap();
-        assert!(br.contains(&GitBranch { name: "main".into(), current: true }));
-        assert!(br.contains(&GitBranch { name: "feature/x".into(), current: false }));
+        assert!(br.contains(&GitBranch {
+            name: "main".into(),
+            current: true
+        }));
+        assert!(br.contains(&GitBranch {
+            name: "feature/x".into(),
+            current: false
+        }));
         stage_at(&dir, &["a.txt".into()]).unwrap();
         commit_at(&dir, "second").unwrap();
         checkout_at(&dir, "feature/x").unwrap();
         let st = status_at(&dir).unwrap().unwrap();
         assert_eq!(st.branch.as_deref(), Some("feature/x"));
-        assert!(branches_at(&dir).unwrap().iter().any(|b| b.name == "feature/x" && b.current));
-        assert_eq!(checkout_at(&dir, "no-such-branch").unwrap_err(), "Ветка не найдена");
+        assert!(branches_at(&dir)
+            .unwrap()
+            .iter()
+            .any(|b| b.name == "feature/x" && b.current));
+        assert_eq!(
+            checkout_at(&dir, "no-such-branch").unwrap_err(),
+            "Ветка не найдена"
+        );
         assert!(checkout_at(&dir, "-x").is_err());
         assert!(checkout_at(&dir, "a;rm").is_err());
     }
@@ -1562,23 +1791,52 @@ mod tests {
         let patch = "diff --git a/a.txt b/a.txt\nindex 111..222 100644\n--- a/a.txt\n+++ b/a.txt\n@@ -1,3 +1,3 @@\n one\n-two\n+TWO\n three\n";
         assert!(validate_hunk_patch("a.txt", patch).is_ok());
         assert!(validate_hunk_patch("b.txt", patch).is_err(), "чужой путь");
-        let two = format!("{patch}diff --git a/b.txt b/b.txt\n--- a/b.txt\n+++ b/b.txt\n@@ -1 +1 @@\n-x\n+y\n");
+        let two = format!(
+            "{patch}diff --git a/b.txt b/b.txt\n--- a/b.txt\n+++ b/b.txt\n@@ -1 +1 @@\n-x\n+y\n"
+        );
         assert!(validate_hunk_patch("a.txt", &two).is_err(), "второй файл");
         assert!(
-            validate_hunk_patch("a.txt", "diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n").is_err(),
+            validate_hunk_patch(
+                "a.txt",
+                "diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n"
+            )
+            .is_err(),
             "нет хунков"
         );
         let renamed = "diff --git a/a.txt b/a.txt\nold mode 100644\nnew mode 100755\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-x\n+y\n";
-        assert!(validate_hunk_patch("a.txt", renamed).is_err(), "смена режима");
+        assert!(
+            validate_hunk_patch("a.txt", renamed).is_err(),
+            "смена режима"
+        );
         assert!(validate_hunk_patch("a.txt", "").is_err());
         // Хунк из одних добавлений — законный: заголовки ---/+++ у него есть.
-        let addition = "diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1,2 @@\n one\n+two\n";
+        let addition =
+            "diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1,2 @@\n one\n+two\n";
         assert!(validate_hunk_patch("a.txt", addition).is_ok());
         // Без заголовка --- патч не примут: git не поймёт, от чего считать.
-        assert!(validate_hunk_patch("a.txt", "diff --git a/a.txt b/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n+x\n").is_err(), "нет стороны минус");
+        assert!(
+            validate_hunk_patch(
+                "a.txt",
+                "diff --git a/a.txt b/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n+x\n"
+            )
+            .is_err(),
+            "нет стороны минус"
+        );
         // Обход пути и запуск по несуществующему корню отсекаются до git.
-        assert!(apply_hunk_at(Path::new("Z:/aide-no-such-dir/nowhere"), "../x", patch, false).is_err());
-        assert!(apply_hunk_at(Path::new("Z:/aide-no-such-dir/nowhere"), "a.txt", "../etc/passwd", false).is_err());
+        assert!(apply_hunk_at(
+            Path::new("Z:/aide-no-such-dir/nowhere"),
+            "../x",
+            patch,
+            false
+        )
+        .is_err());
+        assert!(apply_hunk_at(
+            Path::new("Z:/aide-no-such-dir/nowhere"),
+            "a.txt",
+            "../etc/passwd",
+            false
+        )
+        .is_err());
     }
 
     #[test]
@@ -1601,8 +1859,14 @@ mod tests {
 
         apply_hunk_at(&dir, "a.txt", &hunks[0], false).unwrap();
         let cached = diff_unified_at(&dir, "a.txt", true).unwrap();
-        assert!(cached.contains("line 2 changed"), "первый кусок в индексе: {cached}");
-        assert!(!cached.contains("line 18 changed"), "второй ещё нет: {cached}");
+        assert!(
+            cached.contains("line 2 changed"),
+            "первый кусок в индексе: {cached}"
+        );
+        assert!(
+            !cached.contains("line 18 changed"),
+            "второй ещё нет: {cached}"
+        );
 
         apply_hunk_at(&dir, "a.txt", &hunks[1], true).unwrap();
         let text = fs::read_to_string(dir.join("a.txt")).unwrap();
@@ -1624,10 +1888,18 @@ mod tests {
         assert_eq!(list.len(), 1);
         assert_eq!(list[0].index, 0);
         assert!(list[0].message.contains("my wip"), "{}", list[0].message);
-        assert_eq!(fs::read_to_string(dir.join("a.txt")).unwrap(), "one\n", "изменение спрятано");
+        assert_eq!(
+            fs::read_to_string(dir.join("a.txt")).unwrap(),
+            "one\n",
+            "изменение спрятано"
+        );
 
         stash_apply_at(&dir, 0, true).unwrap();
-        assert_eq!(fs::read_to_string(dir.join("a.txt")).unwrap(), "two\n", "изменение вернулось");
+        assert_eq!(
+            fs::read_to_string(dir.join("a.txt")).unwrap(),
+            "two\n",
+            "изменение вернулось"
+        );
         assert!(stash_list_at(&dir).unwrap().is_empty());
 
         assert!(validate_stash_message("a\nb").is_err());
@@ -1645,11 +1917,20 @@ mod tests {
         commit_at(&dir, "base").unwrap();
 
         branch_create_at(&dir, "feature/y").unwrap();
-        assert_eq!(status_at(&dir).unwrap().unwrap().branch.as_deref(), Some("feature/y"));
-        assert!(branch_delete_at(&dir, "feature/y").is_err(), "текущую ветку git не удаляет");
+        assert_eq!(
+            status_at(&dir).unwrap().unwrap().branch.as_deref(),
+            Some("feature/y")
+        );
+        assert!(
+            branch_delete_at(&dir, "feature/y").is_err(),
+            "текущую ветку git не удаляет"
+        );
         checkout_at(&dir, "main").unwrap();
         branch_delete_at(&dir, "feature/y").unwrap();
-        assert!(!branches_at(&dir).unwrap().iter().any(|b| b.name == "feature/y"));
+        assert!(!branches_at(&dir)
+            .unwrap()
+            .iter()
+            .any(|b| b.name == "feature/y"));
         assert!(branch_create_at(&dir, "-x").is_err());
         assert!(branch_delete_at(&dir, "a;rm").is_err());
         fs::remove_dir_all(&dir).ok();
@@ -1659,7 +1940,9 @@ mod tests {
     fn head_full(dir: &Path) -> String {
         let mut c = git(dir);
         c.args(["rev-parse", "HEAD"]);
-        String::from_utf8_lossy(&run(c, None).unwrap()).trim().to_string()
+        String::from_utf8_lossy(&run(c, None).unwrap())
+            .trim()
+            .to_string()
     }
 
     #[test]
@@ -1710,7 +1993,10 @@ filename a.txt\n\
                 uncommitted: false,
             }
         );
-        assert_eq!((lines[1].line, lines[1].hash.as_str()), (2, &lines[0].hash.clone()[..]));
+        assert_eq!(
+            (lines[1].line, lines[1].hash.as_str()),
+            (2, &lines[0].hash.clone()[..])
+        );
         // Незакоммиченная строка: без хеша, помечена флагом.
         assert!(lines[2].uncommitted);
         assert_eq!(lines[2].line, 3);
@@ -1743,7 +2029,10 @@ filename a.txt\n\
 
         // История файла: от нового к старому. Лимит проверяется до запуска git.
         let hist = log_file_at(&dir, "a.txt", 10).unwrap();
-        assert_eq!(hist.iter().map(|e| e.subject.as_str()).collect::<Vec<_>>(), ["add three", "base"]);
+        assert_eq!(
+            hist.iter().map(|e| e.subject.as_str()).collect::<Vec<_>>(),
+            ["add three", "base"]
+        );
         assert!(log_file_at(&dir, "a.txt", 0).is_err());
         assert!(log_file_at(&dir, "a.txt", 999).is_err());
 

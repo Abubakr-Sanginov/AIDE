@@ -64,7 +64,12 @@ pub fn is_secret_path(path: &str) -> bool {
     if NAMES.contains(&base.as_str()) {
         return true;
     }
-    if base.ends_with(".pem") || base.ends_with(".p12") || base.ends_with(".pfx") || base.ends_with(".keystore") || base.ends_with(".jks") {
+    if base.ends_with(".pem")
+        || base.ends_with(".p12")
+        || base.ends_with(".pfx")
+        || base.ends_with(".keystore")
+        || base.ends_with(".jks")
+    {
         return true;
     }
     if base.ends_with(".key") && !base.ends_with(".pub.key") && base != "key.ts" {
@@ -77,7 +82,9 @@ pub fn is_secret_path(path: &str) -> bool {
         return true;
     }
     // Каталоги домашних ключей/облачных учётных данных внутри проекта.
-    normalized.split('/').any(|c| c == ".aws" || c == ".ssh" || c == ".gnupg")
+    normalized
+        .split('/')
+        .any(|c| c == ".aws" || c == ".ssh" || c == ".gnupg")
 }
 
 /// Похоже ли значение на секрет, а не на обычный идентификатор/вызов в коде.
@@ -90,7 +97,8 @@ fn looks_secret_value(v: &str) -> bool {
     if bare.contains('(') || bare.contains('<') || bare.contains('{') {
         return false;
     }
-    let quoted = (v.starts_with('"') && v.ends_with('"')) || (v.starts_with('\'') && v.ends_with('\''));
+    let quoted =
+        (v.starts_with('"') && v.ends_with('"')) || (v.starts_with('\'') && v.ends_with('\''));
     if quoted {
         return bare.chars().count() >= 4;
     }
@@ -106,7 +114,10 @@ pub fn redact_secrets(text: &str) -> (String, usize) {
     let count = Cell::new(0usize);
     let mut out = text.to_string();
 
-    let pem = p.pem.replace_all(&out, "***REDACTED PRIVATE KEY***").into_owned();
+    let pem = p
+        .pem
+        .replace_all(&out, "***REDACTED PRIVATE KEY***")
+        .into_owned();
     if pem != out {
         count.set(count.get() + 1);
     }
@@ -159,21 +170,41 @@ mod tests {
 
     #[test]
     fn secret_filenames_are_detected() {
-        for p in [".env", ".env.local", "config/.env.production", "keys/id_rsa", "certs/server.pem", "app.key", ".aws/credentials", "sa-service-account.json"] {
+        for p in [
+            ".env",
+            ".env.local",
+            "config/.env.production",
+            "keys/id_rsa",
+            "certs/server.pem",
+            "app.key",
+            ".aws/credentials",
+            "sa-service-account.json",
+        ] {
             assert!(is_secret_path(p), "{p}");
         }
-        for p in [".env.example", ".env.sample", "src/index.ts", "public/key.pub", "src/key.ts"] {
+        for p in [
+            ".env.example",
+            ".env.sample",
+            "src/index.ts",
+            "public/key.pub",
+            "src/key.ts",
+        ] {
             assert!(!is_secret_path(p), "{p}");
         }
     }
 
     #[test]
     fn assignments_are_masked_but_code_survives() {
-        let (out, n) = redact_secrets("api_key = \"sk-live-1234567890abcdef\"\nconst token = getToken();\npassword: hunter2");
+        let (out, n) = redact_secrets(
+            "api_key = \"sk-live-1234567890abcdef\"\nconst token = getToken();\npassword: hunter2",
+        );
         assert_eq!(n, 1, "{out}");
         assert!(out.contains("api_key = ***REDACTED***"));
         assert!(out.contains("getToken()"));
-        assert!(out.contains("password: hunter2"), "short unquoted words are not treated as secrets: {out}");
+        assert!(
+            out.contains("password: hunter2"),
+            "short unquoted words are not treated as secrets: {out}"
+        );
     }
 
     #[test]

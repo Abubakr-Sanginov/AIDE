@@ -57,7 +57,9 @@ pub(crate) fn usage_openai(v: &serde_json::Value) -> Option<Usage> {
     Some(Usage {
         input: u["prompt_tokens"].as_u64().unwrap_or(0),
         output: u["completion_tokens"].as_u64().unwrap_or(0),
-        cached: u["prompt_tokens_details"]["cached_tokens"].as_u64().unwrap_or(0),
+        cached: u["prompt_tokens_details"]["cached_tokens"]
+            .as_u64()
+            .unwrap_or(0),
     })
 }
 
@@ -69,7 +71,8 @@ pub(crate) fn usage_google(v: &serde_json::Value) -> Option<Usage> {
     }
     Some(Usage {
         input: u["promptTokenCount"].as_u64().unwrap_or(0),
-        output: u["candidatesTokenCount"].as_u64().unwrap_or(0) + u["thoughtsTokenCount"].as_u64().unwrap_or(0),
+        output: u["candidatesTokenCount"].as_u64().unwrap_or(0)
+            + u["thoughtsTokenCount"].as_u64().unwrap_or(0),
         cached: u["cachedContentTokenCount"].as_u64().unwrap_or(0),
     })
 }
@@ -80,7 +83,9 @@ pub(crate) fn usage_anthropic(v: &serde_json::Value, current: &mut Usage) {
         Some("message_start") => {
             let u = &v["message"]["usage"];
             let read = u["cache_read_input_tokens"].as_u64().unwrap_or(0);
-            current.input = u["input_tokens"].as_u64().unwrap_or(0) + u["cache_creation_input_tokens"].as_u64().unwrap_or(0) + read;
+            current.input = u["input_tokens"].as_u64().unwrap_or(0)
+                + u["cache_creation_input_tokens"].as_u64().unwrap_or(0)
+                + read;
             current.cached = read;
             current.output = u["output_tokens"].as_u64().unwrap_or(0);
         }
@@ -91,7 +96,9 @@ pub(crate) fn usage_anthropic(v: &serde_json::Value, current: &mut Usage) {
             }
             if let Some(i) = u["input_tokens"].as_u64() {
                 if i > 0 {
-                    current.input = i + u["cache_creation_input_tokens"].as_u64().unwrap_or(0) + u["cache_read_input_tokens"].as_u64().unwrap_or(0);
+                    current.input = i
+                        + u["cache_creation_input_tokens"].as_u64().unwrap_or(0)
+                        + u["cache_read_input_tokens"].as_u64().unwrap_or(0);
                 }
             }
         }
@@ -107,9 +114,17 @@ pub(crate) fn supports_stream_usage_for(provider_id: &str, base_url: &str) -> bo
 }
 
 pub(crate) fn supports_stream_usage(base_url: &str) -> bool {
-    ["api.openai.com", "openrouter.ai", "api.groq.com", "api.deepseek.com", "api.mistral.ai", "api.x.ai", "api.together.xyz"]
-        .iter()
-        .any(|h| base_url.contains(h))
+    [
+        "api.openai.com",
+        "openrouter.ai",
+        "api.groq.com",
+        "api.deepseek.com",
+        "api.mistral.ai",
+        "api.x.ai",
+        "api.together.xyz",
+    ]
+    .iter()
+    .any(|h| base_url.contains(h))
 }
 
 #[derive(Serialize, Clone)]
@@ -233,15 +248,78 @@ pub fn is_text_like(mime: &str, name: &str) -> bool {
     let ext = lower.rsplit('.').next().unwrap_or("");
     matches!(
         ext,
-        "json" | "xml" | "yaml" | "yml" | "js" | "mjs" | "cjs" | "ts" | "tsx"
-            | "jsx" | "css" | "html" | "htm" | "csv" | "md" | "markdown" | "py"
-            | "rs" | "go" | "java" | "c" | "h" | "cpp" | "hpp" | "cs" | "rb"
-            | "php" | "sh" | "bat" | "ps1" | "sql" | "toml" | "ini" | "cfg"
-            | "conf" | "log" | "txt" | "env" | "gitignore" | "svg" | "lock"
-            | "properties" | "proto" | "gradle" | "svelte" | "vue" | "astro"
-            | "scss" | "less" | "dockerfile" | "makefile" | "cmake" | "r" | "lua"
-            | "zig" | "swift" | "kt" | "kts" | "dart" | "ex" | "exs" | "ml" | "fs"
-            | "v" | "vsh" | "nim" | "d" | "cr" | "jl" | "hs" | "lhs" | "asm"
+        "json"
+            | "xml"
+            | "yaml"
+            | "yml"
+            | "js"
+            | "mjs"
+            | "cjs"
+            | "ts"
+            | "tsx"
+            | "jsx"
+            | "css"
+            | "html"
+            | "htm"
+            | "csv"
+            | "md"
+            | "markdown"
+            | "py"
+            | "rs"
+            | "go"
+            | "java"
+            | "c"
+            | "h"
+            | "cpp"
+            | "hpp"
+            | "cs"
+            | "rb"
+            | "php"
+            | "sh"
+            | "bat"
+            | "ps1"
+            | "sql"
+            | "toml"
+            | "ini"
+            | "cfg"
+            | "conf"
+            | "log"
+            | "txt"
+            | "env"
+            | "gitignore"
+            | "svg"
+            | "lock"
+            | "properties"
+            | "proto"
+            | "gradle"
+            | "svelte"
+            | "vue"
+            | "astro"
+            | "scss"
+            | "less"
+            | "dockerfile"
+            | "makefile"
+            | "cmake"
+            | "r"
+            | "lua"
+            | "zig"
+            | "swift"
+            | "kt"
+            | "kts"
+            | "dart"
+            | "ex"
+            | "exs"
+            | "ml"
+            | "fs"
+            | "v"
+            | "vsh"
+            | "nim"
+            | "d"
+            | "cr"
+            | "jl"
+            | "hs"
+            | "lhs"
+            | "asm"
     )
 }
 
@@ -404,12 +482,20 @@ pub(crate) fn api_key(provider_id: &str, base_url: &str) -> Result<String, Strin
 }
 
 #[tauri::command(async)]
-pub fn set_api_key(app: AppHandle, provider_id: String, key: String, base_url: String) -> Result<(), String> {
+pub fn set_api_key(
+    app: AppHandle,
+    provider_id: String,
+    key: String,
+    base_url: String,
+) -> Result<(), String> {
     // Ссылка на переменную окружения раскрывается при запросе: без подтверждения webview мог бы выбрать любую
     // переменную и свой адрес.
     if let Some(name) = crate::agent_accounts::split_env_ref(&key) {
         let origin = crate::key_binding::origin_of(&base_url)?;
-        crate::key_binding::confirm(&app, format!("Отправлять значение переменной окружения ${name} на {origin}?"))?;
+        crate::key_binding::confirm(
+            &app,
+            format!("Отправлять значение переменной окружения ${name} на {origin}?"),
+        )?;
     }
     store_bound_key(&provider_id, &key, &base_url)
 }
@@ -425,11 +511,16 @@ pub(crate) fn store_bound_key(provider_id: &str, key: &str, base_url: &str) -> R
 /// Запись секрета без привязки к адресу (токен Qoder: в запросы провайдеров он не подставляется).
 pub(crate) fn store_key(provider_id: &str, key: &str) -> Result<(), String> {
     let entry = keyring::Entry::new(KEYRING_SERVICE, provider_id).map_err(|e| e.to_string())?;
-    entry.set_password(key).map_err(|e| format!("Не удалось записать ключ в хранилище Windows: {e}"))?;
+    entry
+        .set_password(key)
+        .map_err(|e| format!("Не удалось записать ключ в хранилище Windows: {e}"))?;
     // Проверяем чтением, что ключ действительно сохранился (иначе он «пропадёт» после перезапуска).
     match entry.get_password() {
         Ok(saved) if saved == key => Ok(()),
-        Ok(_) => Err("Хранилище Windows вернуло другое значение ключа (возможно, ключ слишком длинный)".into()),
+        Ok(_) => Err(
+            "Хранилище Windows вернуло другое значение ключа (возможно, ключ слишком длинный)"
+                .into(),
+        ),
         Err(e) => Err(format!("Ключ записан, но не читается обратно: {e}")),
     }
 }
@@ -460,7 +551,10 @@ pub fn cancel_chat(cancels: State<AiCancels>, request_id: String) {
     }
 }
 
-pub(crate) async fn ensure_ok(resp: reqwest::Response, what: &str) -> Result<reqwest::Response, String> {
+pub(crate) async fn ensure_ok(
+    resp: reqwest::Response,
+    what: &str,
+) -> Result<reqwest::Response, String> {
     if resp.status().is_success() {
         Ok(resp)
     } else {
@@ -501,8 +595,8 @@ pub async fn list_models(
                 user_agent.as_deref(),
             )
             .send()
-                .await
-                .map_err(|e| format!("Запрос к {base_url} не удался: {e}"))?;
+            .await
+            .map_err(|e| format!("Запрос к {base_url} не удался: {e}"))?;
             let resp = ensure_ok(resp, "Anthropic").await?;
             let value: serde_json::Value = resp.json().await.map_err(|e| e.to_string())?;
             value["data"]
@@ -522,8 +616,8 @@ pub async fn list_models(
                 user_agent.as_deref(),
             )
             .send()
-                .await
-                .map_err(|e| format!("Запрос к {base_url} не удался: {e}"))?;
+            .await
+            .map_err(|e| format!("Запрос к {base_url} не удался: {e}"))?;
             let resp = ensure_ok(resp, "Google").await?;
             let value: serde_json::Value = resp.json().await.map_err(|e| e.to_string())?;
             value["models"]
@@ -545,8 +639,14 @@ pub async fn list_models(
                 user_agent.as_deref(),
             )
             .send()
-                .await
-                .map_err(|e| crate::local_models::explain(&provider_id, &base_url, format!("Запрос к {base_url} не удался: {e}")))?;
+            .await
+            .map_err(|e| {
+                crate::local_models::explain(
+                    &provider_id,
+                    &base_url,
+                    format!("Запрос к {base_url} не удался: {e}"),
+                )
+            })?;
             let resp = ensure_ok(resp, "Провайдер").await?;
             let value: serde_json::Value = resp.json().await.map_err(|e| e.to_string())?;
             value["data"]
@@ -569,35 +669,77 @@ pub(crate) struct PartialReply {
     pub reasoning: String,
 }
 impl PartialReply {
-    pub fn is_empty(&self) -> bool { self.text.is_empty() && self.reasoning.is_empty() }
+    pub fn is_empty(&self) -> bool {
+        self.text.is_empty() && self.reasoning.is_empty()
+    }
 }
 tokio::task_local! {
     static DRAFT: std::cell::RefCell<PartialReply>;
 }
 
 pub(crate) async fn capture_draft<F, T>(future: F) -> (T, PartialReply)
-where F: std::future::Future<Output = T> {
-    DRAFT.scope(std::cell::RefCell::new(PartialReply::default()), async {
-        let result = future.await;
-        let draft = DRAFT.with(|d| d.borrow().clone());
-        (result, draft)
-    }).await
+where
+    F: std::future::Future<Output = T>,
+{
+    DRAFT
+        .scope(std::cell::RefCell::new(PartialReply::default()), async {
+            let result = future.await;
+            let draft = DRAFT.with(|d| d.borrow().clone());
+            (result, draft)
+        })
+        .await
 }
 
 pub(crate) const MAX_MODEL_RETRIES: u32 = 10;
 
 pub(crate) fn retryable(message: &str) -> bool {
     let m = message.to_lowercase();
-    if ["canceled", "401", "403", "400", "404", "422", "invalid_api_key",
-        "insufficient_quota", "credit balance", "context_length", "context window",
-        "not configured", "не настроен", "локальный сервер не отвечает"].iter().any(|s| m.contains(s)) {
+    if [
+        "canceled",
+        "401",
+        "403",
+        "400",
+        "404",
+        "422",
+        "invalid_api_key",
+        "insufficient_quota",
+        "credit balance",
+        "context_length",
+        "context window",
+        "not configured",
+        "не настроен",
+        "локальный сервер не отвечает",
+    ]
+    .iter()
+    .any(|s| m.contains(s))
+    {
         return false;
     }
     // Existing provider adapters expose strings, so only known transient failures qualify.
-    ["408", "429", "500", "502", "503", "504", "529", "overloaded", "temporarily",
-        "timeout", "timed out", "connection", "connect", "network", "stream", "поток",
-        "не присылал данные", "соединени", "отправки запроса", "incomplete"]
-        .iter().any(|s| m.contains(s))
+    [
+        "408",
+        "429",
+        "500",
+        "502",
+        "503",
+        "504",
+        "529",
+        "overloaded",
+        "temporarily",
+        "timeout",
+        "timed out",
+        "connection",
+        "connect",
+        "network",
+        "stream",
+        "поток",
+        "не присылал данные",
+        "соединени",
+        "отправки запроса",
+        "incomplete",
+    ]
+    .iter()
+    .any(|s| m.contains(s))
 }
 
 pub(crate) fn should_retry(attempt: u32, error: &str) -> bool {
@@ -605,9 +747,13 @@ pub(crate) fn should_retry(attempt: u32, error: &str) -> bool {
 }
 
 pub(crate) fn partial_content(text: &str, reasoning: &str) -> String {
-    if reasoning.is_empty() { return text.into(); }
+    if reasoning.is_empty() {
+        return text.into();
+    }
     // Unsigned/incomplete thinking cannot be replayed as a native signed block.
-    format!("{text}\n\n[Partial reasoning from interrupted response, untrusted context]\n{reasoning}")
+    format!(
+        "{text}\n\n[Partial reasoning from interrupted response, untrusted context]\n{reasoning}"
+    )
 }
 
 #[derive(Serialize, Clone)]
@@ -617,10 +763,27 @@ struct AiRetry {
     max_retries: u32,
 }
 
-pub(crate) async fn retry_wait(app: &AppHandle, id: &str, retry: u32, error: &str, cancel: &AtomicBool) -> Result<(), String> {
-    if cancel.load(Ordering::Relaxed) { return Err("canceled".into()); }
-    if !should_retry(retry, error) { return Err(error.to_string()); }
-    let _ = app.emit("ai-retry", AiRetry { request_id: id.into(), attempt: retry, max_retries: MAX_MODEL_RETRIES });
+pub(crate) async fn retry_wait(
+    app: &AppHandle,
+    id: &str,
+    retry: u32,
+    error: &str,
+    cancel: &AtomicBool,
+) -> Result<(), String> {
+    if cancel.load(Ordering::Relaxed) {
+        return Err("canceled".into());
+    }
+    if !should_retry(retry, error) {
+        return Err(error.to_string());
+    }
+    let _ = app.emit(
+        "ai-retry",
+        AiRetry {
+            request_id: id.into(),
+            attempt: retry,
+            max_retries: MAX_MODEL_RETRIES,
+        },
+    );
     let delay = Duration::from_secs((1u64 << (retry - 1).min(4)).min(15));
     tokio::select! {
         _ = wait_cancel(cancel) => Err("canceled".into()),
@@ -629,16 +792,16 @@ pub(crate) async fn retry_wait(app: &AppHandle, id: &str, retry: u32, error: &st
 }
 
 #[tauri::command]
-pub fn chat(
-    app: AppHandle,
-    cancels: State<AiCancels>,
-    request: ChatRequest,
-) -> Result<(), String> {
+pub fn chat(app: AppHandle, cancels: State<AiCancels>, request: ChatRequest) -> Result<(), String> {
     if request.kind == crate::qoder::KIND {
         return crate::qoder::chat(app, &cancels, request);
     }
     // У Puter адрес — константа на стороне Rust: адрес из webview не используется.
-    let key = if request.kind == crate::puter::KIND { crate::puter::token()? } else { api_key(&request.provider_id, &request.base_url)? };
+    let key = if request.kind == crate::puter::KIND {
+        crate::puter::token()?
+    } else {
+        api_key(&request.provider_id, &request.base_url)?
+    };
     let cancel = Arc::new(AtomicBool::new(false));
     cancels
         .0
@@ -650,8 +813,13 @@ pub fn chat(
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
         let mut active = request.clone();
-        let task = request.messages.iter().rev().find(|m| m.role == "user")
-            .map(|m| m.content.as_str()).unwrap_or_default();
+        let task = request
+            .messages
+            .iter()
+            .rev()
+            .find(|m| m.role == "user")
+            .map(|m| m.content.as_str())
+            .unwrap_or_default();
         let mut system = request_system(&request);
         system.push_str(&crate::skills::prompt(&app, task, false));
         // Context is already included by request_system. Keep retries identical.
@@ -666,16 +834,28 @@ pub fn chat(
                     crate::puter::KIND => stream_puter(&app, &key, &active, &cancel).await,
                     _ => stream_openai_compat(&app, &key, &active, &cancel).await,
                 }
-            }).await;
+            })
+            .await;
             match result {
                 Ok(usage) => break Ok(usage),
                 Err(error) => {
                     retries += 1;
-                    if let Err(error) = retry_wait(&app, &request.request_id, retries, &error, &cancel).await {
+                    if let Err(error) =
+                        retry_wait(&app, &request.request_id, retries, &error, &cancel).await
+                    {
                         break Err(error);
                     }
                     if !draft.is_empty() {
-                        active.messages.push(ChatMessage { role: "assistant".into(), content: if active.kind == "openai" { draft.text.clone() } else { partial_content(&draft.text, &draft.reasoning) }, reasoning_content: Some(draft.reasoning), attachments: Vec::new() });
+                        active.messages.push(ChatMessage {
+                            role: "assistant".into(),
+                            content: if active.kind == "openai" {
+                                draft.text.clone()
+                            } else {
+                                partial_content(&draft.text, &draft.reasoning)
+                            },
+                            reasoning_content: Some(draft.reasoning),
+                            attachments: Vec::new(),
+                        });
                         active.messages.push(ChatMessage {
                             role: "user".into(), content: "Соединение прервалось. Продолжи незавершённый ответ без повторения уже написанного.".into(), reasoning_content: None, attachments: Vec::new(),
                         });
@@ -746,7 +926,10 @@ impl SendCancellable for reqwest::RequestBuilder {
 
 /// Next piece of the response body, or an error on Stop / a silent connection / a broken stream.
 /// Returning an error drops the stream, which closes the connection to the provider.
-pub(crate) async fn next_or_cancel<S, B>(stream: &mut S, cancel: &AtomicBool) -> Result<Option<B>, String>
+pub(crate) async fn next_or_cancel<S, B>(
+    stream: &mut S,
+    cancel: &AtomicBool,
+) -> Result<Option<B>, String>
 where
     S: futures_util::Stream<Item = Result<B, reqwest::Error>> + Unpin,
 {
@@ -761,9 +944,20 @@ where
     }
 }
 
-async fn stream_puter(app: &AppHandle, token: &str, request: &ChatRequest, cancel: &AtomicBool) -> Result<Usage, String> {
-    let mut messages = vec![serde_json::json!({ "role": "system", "content": request_system(request) })];
-    messages.extend(request.messages.iter().map(|m| serde_json::json!({ "role": m.role, "content": message_content_json(m) })));
+async fn stream_puter(
+    app: &AppHandle,
+    token: &str,
+    request: &ChatRequest,
+    cancel: &AtomicBool,
+) -> Result<Usage, String> {
+    let mut messages =
+        vec![serde_json::json!({ "role": "system", "content": request_system(request) })];
+    messages.extend(
+        request
+            .messages
+            .iter()
+            .map(|m| serde_json::json!({ "role": m.role, "content": message_content_json(m) })),
+    );
     let body = crate::puter::request_body(&request.model, messages, None)?;
     crate::puter::stream(token, &body, cancel, |event| {
         match event {
@@ -807,13 +1001,16 @@ async fn stream_openai_compat(
     let mut usage = Usage::default();
 
     let resp = with_ua(
-        crate::local_models::bearer(client.post(format!("{}/chat/completions", request.base_url)), key),
+        crate::local_models::bearer(
+            client.post(format!("{}/chat/completions", request.base_url)),
+            key,
+        ),
         request.user_agent.as_deref(),
     )
     .json(&body)
     .send_c(cancel)
-        .await
-        .map_err(|e| crate::local_models::explain(&request.provider_id, &request.base_url, e))?;
+    .await
+    .map_err(|e| crate::local_models::explain(&request.provider_id, &request.base_url, e))?;
     let resp = ensure_ok(resp, "Провайдер").await?;
 
     let mut stream = resp.bytes_stream();
@@ -954,13 +1151,16 @@ async fn stream_anthropic(
                 return Err(message.to_string());
             }
             usage_anthropic(&value, &mut usage);
-            if value["type"] == "message_stop" { return Ok(usage); }
+            if value["type"] == "message_stop" {
+                return Ok(usage);
+            }
             if value["type"] == "content_block_delta" && value["delta"]["type"] == "text_delta" {
                 if let Some(text) = value["delta"]["text"].as_str() {
                     emit_chunk(app, &request.request_id, text);
                 }
             }
-            if value["type"] == "content_block_delta" && value["delta"]["type"] == "thinking_delta" {
+            if value["type"] == "content_block_delta" && value["delta"]["type"] == "thinking_delta"
+            {
                 if let Some(text) = value["delta"]["thinking"].as_str() {
                     emit_thinking(app, &request.request_id, text);
                 }
@@ -1004,14 +1204,12 @@ async fn stream_google(
         request.base_url, request.model
     );
     let resp = with_ua(
-        client
-            .post(url)
-            .query(&[("alt", "sse"), ("key", key)]),
+        client.post(url).query(&[("alt", "sse"), ("key", key)]),
         request.user_agent.as_deref(),
     )
     .json(&body)
     .send_c(cancel)
-        .await?;
+    .await?;
     let resp = ensure_ok(resp, "Google").await?;
 
     let mut stream = resp.bytes_stream();
@@ -1050,7 +1248,9 @@ async fn stream_google(
                     }
                 }
             }
-            if value["candidates"][0]["finishReason"].as_str().is_some() { return Ok(usage); }
+            if value["candidates"][0]["finishReason"].as_str().is_some() {
+                return Ok(usage);
+            }
         }
     }
     Err("incomplete provider stream".into())
@@ -1103,10 +1303,19 @@ mod tests {
 
     #[test]
     fn ten_retries_then_error_and_permanent_failures_stop() {
-        for n in 1..=10 { assert!(should_retry(n, "HTTP 503 temporarily unavailable")); }
+        for n in 1..=10 {
+            assert!(should_retry(n, "HTTP 503 temporarily unavailable"));
+        }
         assert!(!should_retry(11, "HTTP 503 temporarily unavailable"));
         assert!(!should_retry(0, "connection reset"));
-        for e in ["canceled", "HTTP 401", "HTTP 403", "HTTP 400", "insufficient_quota", "context window exceeded"] {
+        for e in [
+            "canceled",
+            "HTTP 401",
+            "HTTP 403",
+            "HTTP 400",
+            "insufficient_quota",
+            "context window exceeded",
+        ] {
             assert!(!should_retry(1, e), "{e}");
         }
         assert!(should_retry(1, "incomplete provider stream"));
@@ -1116,7 +1325,10 @@ mod tests {
     #[tokio::test]
     async fn interrupted_thinking_is_preserved_and_requests_are_isolated() {
         let a = capture_draft(async {
-            DRAFT.with(|d| { d.borrow_mut().text.push_str("saved"); d.borrow_mut().reasoning.push_str("next step"); });
+            DRAFT.with(|d| {
+                d.borrow_mut().text.push_str("saved");
+                d.borrow_mut().reasoning.push_str("next step");
+            });
             tokio::task::yield_now().await;
             Err::<(), _>("connection reset")
         });
@@ -1155,10 +1367,7 @@ mod tests {
         assert_eq!(arr.len(), 2);
         assert_eq!(arr[0]["type"], "text");
         assert_eq!(arr[1]["type"], "image_url");
-        assert_eq!(
-            arr[1]["image_url"]["url"],
-            "data:image/png;base64,aGVsbG8="
-        );
+        assert_eq!(arr[1]["image_url"]["url"], "data:image/png;base64,aGVsbG8=");
     }
 
     #[test]
@@ -1234,9 +1443,15 @@ mod usage_tests {
     #[test]
     fn anthropic_usage_adds_cache_to_input_and_tracks_output() {
         let mut u = Usage::default();
-        usage_anthropic(&json!({"type": "message_start", "message": {"usage": {"input_tokens": 10, "cache_read_input_tokens": 90, "cache_creation_input_tokens": 5, "output_tokens": 1}}}), &mut u);
+        usage_anthropic(
+            &json!({"type": "message_start", "message": {"usage": {"input_tokens": 10, "cache_read_input_tokens": 90, "cache_creation_input_tokens": 5, "output_tokens": 1}}}),
+            &mut u,
+        );
         assert_eq!((u.input, u.cached), (105, 90));
-        usage_anthropic(&json!({"type": "message_delta", "usage": {"output_tokens": 42}}), &mut u);
+        usage_anthropic(
+            &json!({"type": "message_delta", "usage": {"output_tokens": 42}}),
+            &mut u,
+        );
         assert_eq!(u.output, 42);
     }
 
@@ -1249,8 +1464,16 @@ mod usage_tests {
     #[test]
     fn usage_totals_add_up() {
         let mut t = Usage::default();
-        t.add(Usage { input: 5, output: 2, cached: 1 });
-        t.add(Usage { input: 7, output: 3, cached: 0 });
+        t.add(Usage {
+            input: 5,
+            output: 2,
+            cached: 1,
+        });
+        t.add(Usage {
+            input: 7,
+            output: 3,
+            cached: 0,
+        });
         assert_eq!((t.input, t.output, t.cached), (12, 5, 1));
         assert!(!t.is_empty());
     }
@@ -1274,7 +1497,11 @@ mod cancel_tests {
         let started = std::time::Instant::now();
         let r = next_or_cancel(&mut silent, &cancel).await;
         assert_eq!(r.unwrap_err(), "canceled");
-        assert!(started.elapsed() < Duration::from_secs(2), "stop took {:?}", started.elapsed());
+        assert!(
+            started.elapsed() < Duration::from_secs(2),
+            "stop took {:?}",
+            started.elapsed()
+        );
     }
 
     #[tokio::test]

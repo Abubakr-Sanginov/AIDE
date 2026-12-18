@@ -57,7 +57,12 @@ pub fn random_token() -> Result<String, String> {
 
 impl Auth {
     pub fn new() -> Self {
-        Self { code: None, failures: 0, attempts: Vec::new(), session: None }
+        Self {
+            code: None,
+            failures: 0,
+            attempts: Vec::new(),
+            session: None,
+        }
     }
 
     /// Новый одноразовый код; прежний, ошибки и счётчик попыток сбрасываются. Вызывается только с компьютера.
@@ -71,7 +76,8 @@ impl Auth {
 
     /// Проверка кода от устройства. Верный код тут же сгорает: второе устройство с тем же кодом не пройдёт.
     pub fn take_code(&mut self, given: &str, now: Instant) -> Result<(), PairError> {
-        self.attempts.retain(|t| now.duration_since(*t) < PAIR_WINDOW);
+        self.attempts
+            .retain(|t| now.duration_since(*t) < PAIR_WINDOW);
         if self.failures >= MAX_FAILURES {
             return Err(PairError::Locked);
         }
@@ -95,14 +101,22 @@ impl Auth {
     /// Выдаёт сессию после подтверждения человеком. Прежняя сессия заменяется.
     pub fn grant(&mut self, device: &str, now: Instant) -> Result<String, String> {
         let token = random_token()?;
-        self.session = Some(Session { token: token.clone(), device: device.chars().take(120).collect(), started: now, seen: now });
+        self.session = Some(Session {
+            token: token.clone(),
+            device: device.chars().take(120).collect(),
+            started: now,
+            seen: now,
+        });
         Ok(token)
     }
 
     /// Есть ли действующая сессия с таким токеном. Заодно продлевает «простой» и гасит просроченную.
     pub fn check(&mut self, token: &str, now: Instant) -> bool {
-        let Some(s) = &mut self.session else { return false };
-        let expired = now.duration_since(s.started) >= SESSION_MAX || now.duration_since(s.seen) >= SESSION_IDLE;
+        let Some(s) = &mut self.session else {
+            return false;
+        };
+        let expired = now.duration_since(s.started) >= SESSION_MAX
+            || now.duration_since(s.seen) >= SESSION_IDLE;
         if expired {
             self.session = None;
             return false;
@@ -149,7 +163,12 @@ pub fn host_allowed(host: &str, port: u16, tunnel_host: Option<&str>) -> bool {
     host_allowed_with_lan(host, port, tunnel_host, None)
 }
 
-pub fn host_allowed_with_lan(host: &str, port: u16, tunnel_host: Option<&str>, lan_host: Option<&str>) -> bool {
+pub fn host_allowed_with_lan(
+    host: &str,
+    port: u16,
+    tunnel_host: Option<&str>,
+    lan_host: Option<&str>,
+) -> bool {
     let host = host.trim();
     let local = [format!("127.0.0.1:{port}"), format!("localhost:{port}")];
     if local.iter().any(|h| h.eq_ignore_ascii_case(host)) {
@@ -182,11 +201,23 @@ mod tests {
         let code = auth.issue_code(t0).unwrap();
         assert_eq!(auth.take_code("wrong", t0), Err(PairError::Rejected));
         assert_eq!(auth.take_code(&code, at(1, t0)), Ok(()));
-        assert_eq!(auth.take_code(&code, at(2, t0)), Err(PairError::Rejected), "a spent code is dead");
+        assert_eq!(
+            auth.take_code(&code, at(2, t0)),
+            Err(PairError::Rejected),
+            "a spent code is dead"
+        );
 
         let old = auth.issue_code(t0).unwrap();
-        assert_eq!(auth.take_code(&old, at(11 * 60, t0)), Err(PairError::Rejected), "expired");
-        assert_eq!(Auth::new().take_code("anything", t0), Err(PairError::Rejected), "no code issued");
+        assert_eq!(
+            auth.take_code(&old, at(11 * 60, t0)),
+            Err(PairError::Rejected),
+            "expired"
+        );
+        assert_eq!(
+            Auth::new().take_code("anything", t0),
+            Err(PairError::Rejected),
+            "no code issued"
+        );
     }
 
     #[test]
@@ -203,7 +234,11 @@ mod tests {
         }
         let _ = last;
         assert!(auth.pairing_locked());
-        assert_eq!(auth.take_code(&code, at(500, t0)), Err(PairError::Locked), "even the right code is refused");
+        assert_eq!(
+            auth.take_code(&code, at(500, t0)),
+            Err(PairError::Locked),
+            "even the right code is refused"
+        );
         let fresh = auth.issue_code(at(600, t0)).unwrap();
         assert_eq!(auth.take_code(&fresh, at(601, t0)), Ok(()));
         let _ = now;
@@ -227,12 +262,18 @@ mod tests {
         let token = auth.grant("phone", t0).unwrap();
         assert!(auth.check(&token, at(10, t0)));
         assert!(!auth.check("other-token", at(11, t0)));
-        assert!(!auth.check(&token, at(11 + SESSION_IDLE.as_secs(), t0)), "idle too long");
+        assert!(
+            !auth.check(&token, at(11 + SESSION_IDLE.as_secs(), t0)),
+            "idle too long"
+        );
         assert!(!auth.has_session());
 
         let token = auth.grant("phone", t0).unwrap();
         for hour in 1..12 {
-            assert!(auth.check(&token, at(hour * 3600, t0)), "active use keeps it, hour {hour}");
+            assert!(
+                auth.check(&token, at(hour * 3600, t0)),
+                "active use keeps it, hour {hour}"
+            );
         }
         assert!(!auth.check(&token, at(12 * 3600 + 1, t0)), "the hard limit");
 
@@ -254,16 +295,53 @@ mod tests {
     #[test]
     fn helpers() {
         assert!(same("abc", "abc") && !same("abc", "abd") && !same("abc", "ab"));
-        assert_eq!(cookie_value("a=1; aide_rc=tok; b=2", "aide_rc"), Some("tok"));
+        assert_eq!(
+            cookie_value("a=1; aide_rc=tok; b=2", "aide_rc"),
+            Some("tok")
+        );
         assert_eq!(cookie_value("xaide_rc=1", "aide_rc"), None);
-        assert!(host_allowed("127.0.0.1:5000", 5000, None) && host_allowed("LOCALHOST:5000", 5000, None));
-        assert!(!host_allowed("evil.example", 5000, None) && !host_allowed("127.0.0.1:5001", 5000, None));
-        assert!(host_allowed("abc.trycloudflare.com", 5000, Some("abc.trycloudflare.com")));
-        assert!(!host_allowed("abc.trycloudflare.com", 5000, Some("other.trycloudflare.com")));
+        assert!(
+            host_allowed("127.0.0.1:5000", 5000, None)
+                && host_allowed("LOCALHOST:5000", 5000, None)
+        );
+        assert!(
+            !host_allowed("evil.example", 5000, None)
+                && !host_allowed("127.0.0.1:5001", 5000, None)
+        );
+        assert!(host_allowed(
+            "abc.trycloudflare.com",
+            5000,
+            Some("abc.trycloudflare.com")
+        ));
+        assert!(!host_allowed(
+            "abc.trycloudflare.com",
+            5000,
+            Some("other.trycloudflare.com")
+        ));
         // Локальный адрес этого компьютера: телефон подключается по нему без туннеля.
-        assert!(host_allowed_with_lan("192.168.1.42:5000", 5000, None, Some("192.168.1.42")));
-        assert!(host_allowed_with_lan("192.168.1.42", 5000, None, Some("192.168.1.42")));
-        assert!(!host_allowed_with_lan("192.168.1.43:5000", 5000, None, Some("192.168.1.42")));
-        assert!(!host_allowed_with_lan("evil.example:5000", 5000, None, Some("192.168.1.42")));
+        assert!(host_allowed_with_lan(
+            "192.168.1.42:5000",
+            5000,
+            None,
+            Some("192.168.1.42")
+        ));
+        assert!(host_allowed_with_lan(
+            "192.168.1.42",
+            5000,
+            None,
+            Some("192.168.1.42")
+        ));
+        assert!(!host_allowed_with_lan(
+            "192.168.1.43:5000",
+            5000,
+            None,
+            Some("192.168.1.42")
+        ));
+        assert!(!host_allowed_with_lan(
+            "evil.example:5000",
+            5000,
+            None,
+            Some("192.168.1.42")
+        ));
     }
 }

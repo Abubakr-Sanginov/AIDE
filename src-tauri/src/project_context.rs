@@ -21,7 +21,10 @@ fn memory_path(app: &AppHandle) -> Result<std::path::PathBuf, String> {
 
 #[tauri::command(async)]
 pub fn memory_get(app: AppHandle) -> String {
-    memory_path(&app).ok().and_then(|p| fs::read_to_string(p).ok()).unwrap_or_default()
+    memory_path(&app)
+        .ok()
+        .and_then(|p| fs::read_to_string(p).ok())
+        .unwrap_or_default()
 }
 
 #[tauri::command]
@@ -38,7 +41,8 @@ pub(crate) const PROJECT_MEMORY_REL: &str = ".aide/memory.md";
 /// Дописывает новые строки (дословные дубли отбрасываются), старые при переполнении сбрасываются с начала.
 fn append_lines(existing: &str, text: &str, cap: usize) -> String {
     let mut lines: Vec<String> = existing.lines().map(|l| l.to_string()).collect();
-    let seen: std::collections::HashSet<String> = lines.iter().map(|l| l.trim().to_string()).collect();
+    let seen: std::collections::HashSet<String> =
+        lines.iter().map(|l| l.trim().to_string()).collect();
     let mut fresh: Vec<String> = Vec::new();
     for line in text.lines() {
         let t = line.trim();
@@ -96,20 +100,29 @@ pub(crate) fn cut_with_note(text: &str, limit: usize, what: &str) -> String {
 }
 
 /// Собирает дополнение к промпту: память и правила проекта, каждое не длиннее своего лимита.
-pub(crate) fn build_extra(memory: &str, rules: &[(&str, String)], memory_limit: usize, rules_limit: usize) -> String {
+pub(crate) fn build_extra(
+    memory: &str,
+    rules: &[(&str, String)],
+    memory_limit: usize,
+    rules_limit: usize,
+) -> String {
     let mut out = String::new();
     if !memory.trim().is_empty() {
-        out.push_str("
+        out.push_str(
+            "
 
 Память пользователя (его заметки и предпочтения):
-");
+",
+        );
         out.push_str(&cut_with_note(memory, memory_limit, "заметки"));
     }
     for (name, text) in rules {
-        out.push_str(&format!("
+        out.push_str(&format!(
+            "
 
 Правила проекта ({name}, их написал владелец проекта; следуй им в рамках задачи):
-"));
+"
+        ));
         out.push_str(&cut_with_note(text, rules_limit, "правила"));
     }
     out
@@ -120,8 +133,12 @@ fn extra_prompt_limited(app: &AppHandle, memory_limit: usize, rules_limit: usize
     let mut rules: Vec<(&str, String)> = Vec::new();
     if let Ok(root) = crate::fs_commands::workspace_root(&app.state::<crate::WorkspaceRoot>()) {
         for name in RULE_FILES {
-            let Ok(p) = crate::fs_commands::resolve_existing(&root, name) else { continue };
-            let Ok(text) = fs::read_to_string(&p) else { continue };
+            let Ok(p) = crate::fs_commands::resolve_existing(&root, name) else {
+                continue;
+            };
+            let Ok(text) = fs::read_to_string(&p) else {
+                continue;
+            };
             if !text.trim().is_empty() {
                 rules.push((name, text));
             }
@@ -144,24 +161,41 @@ pub fn extra_prompt(app: &AppHandle) -> String {
 
 /// Что именно уходит в запрос из памяти и правил проекта: (название, текст после сокращения). Нужно панели «Контекст».
 pub fn sent_parts(app: &AppHandle, compact: bool) -> Vec<(String, String)> {
-    let (memory_limit, rules_limit) = if compact { (1_200, 2_500) } else { (MAX_MEMORY_CHARS, MAX_RULES_CHARS) };
+    let (memory_limit, rules_limit) = if compact {
+        (1_200, 2_500)
+    } else {
+        (MAX_MEMORY_CHARS, MAX_RULES_CHARS)
+    };
     let mut out = Vec::new();
     let memory = memory_get(app.clone());
     if !memory.trim().is_empty() {
-        out.push(("memory.md".to_string(), cut_with_note(&memory, memory_limit, "заметки")));
+        out.push((
+            "memory.md".to_string(),
+            cut_with_note(&memory, memory_limit, "заметки"),
+        ));
     }
     if let Ok(root) = crate::fs_commands::workspace_root(&app.state::<crate::WorkspaceRoot>()) {
         for name in RULE_FILES {
-            let Ok(p) = crate::fs_commands::resolve_existing(&root, name) else { continue };
-            let Ok(text) = fs::read_to_string(&p) else { continue };
+            let Ok(p) = crate::fs_commands::resolve_existing(&root, name) else {
+                continue;
+            };
+            let Ok(text) = fs::read_to_string(&p) else {
+                continue;
+            };
             if !text.trim().is_empty() {
-                out.push((name.to_string(), cut_with_note(&text, rules_limit, "правила")));
+                out.push((
+                    name.to_string(),
+                    cut_with_note(&text, rules_limit, "правила"),
+                ));
             }
         }
         if let Ok(p) = crate::fs_commands::resolve_existing(&root, PROJECT_MEMORY_REL) {
             if let Ok(text) = fs::read_to_string(&p) {
                 if !text.trim().is_empty() {
-                    out.push((".aide/memory.md (память проекта)".to_string(), cut_with_note(&text, rules_limit, "правила")));
+                    out.push((
+                        ".aide/memory.md (память проекта)".to_string(),
+                        cut_with_note(&text, rules_limit, "правила"),
+                    ));
                 }
             }
         }
@@ -185,13 +219,26 @@ mod tests {
 
     #[test]
     fn long_text_is_cut_on_a_line_boundary_with_a_note() {
-        let text = (1..=200).map(|i| format!("rule number {i}")).collect::<Vec<_>>().join("
-");
+        let text = (1..=200)
+            .map(|i| format!("rule number {i}"))
+            .collect::<Vec<_>>()
+            .join(
+                "
+",
+            );
         let cut = cut_with_note(&text, 300, "правила");
-        let body = cut.split("
-…[").next().unwrap();
+        let body = cut
+            .split(
+                "
+…[",
+            )
+            .next()
+            .unwrap();
         assert!(body.chars().count() <= 300);
-        assert!(body.ends_with(|c: char| c.is_ascii_digit()), "режем по целой строке: {body}");
+        assert!(
+            body.ends_with(|c: char| c.is_ascii_digit()),
+            "режем по целой строке: {body}"
+        );
         assert!(cut.contains("правила сокращены") && cut.contains("read_file"));
         // кириллица режется по символам, а не по байтам
         let ru = "я".repeat(500);
@@ -200,16 +247,39 @@ mod tests {
 
     #[test]
     fn extra_prompt_respects_both_limits() {
-        let rules = vec![("AGENTS.md", "x
-".repeat(5000))];
-        let full = build_extra(&"m
-".repeat(5000), &rules, 20_000, 12_000);
-        let compact = build_extra(&"m
-".repeat(5000), &rules, 1_200, 2_500);
+        let rules = vec![(
+            "AGENTS.md",
+            "x
+"
+            .repeat(5000),
+        )];
+        let full = build_extra(
+            &"m
+"
+            .repeat(5000),
+            &rules,
+            20_000,
+            12_000,
+        );
+        let compact = build_extra(
+            &"m
+"
+            .repeat(5000),
+            &rules,
+            1_200,
+            2_500,
+        );
         // Лимиты считаются в символах, а не в байтах (кириллица — два байта на символ).
         assert!(full.chars().count() > 9_000);
-        assert!(compact.chars().count() < 4_200, "{}", compact.chars().count());
-        assert!(compact.contains("Правила проекта (AGENTS.md") && compact.contains("Память пользователя"));
+        assert!(
+            compact.chars().count() < 4_200,
+            "{}",
+            compact.chars().count()
+        );
+        assert!(
+            compact.contains("Правила проекта (AGENTS.md")
+                && compact.contains("Память пользователя")
+        );
         assert_eq!(build_extra("", &[], 10, 10), "");
     }
 }
