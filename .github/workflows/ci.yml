@@ -25,6 +25,8 @@ jobs:
       - run: npm ci
       - run: npx tsc --noEmit
       - run: npm test
+      - name: Dependency audit
+        run: npm audit --audit-level=high
       - name: Site build
         working-directory: site
         run: |
@@ -50,6 +52,20 @@ jobs:
       - name: Tests
         working-directory: src-tauri
         run: cargo test --lib --locked
+      - name: Clippy
+        working-directory: src-tauri
+        run: cargo clippy --lib --locked -- -D warnings
+
+  secrets:
+    name: Secret scan (gitleaks)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
   # AIDE is Windows-first. These jobs show what breaks on other systems; they do not block merges yet.
   rust-other:

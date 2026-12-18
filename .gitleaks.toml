@@ -1,0 +1,13 @@
+# gitleaks: searching for secrets in the repository and its history.
+# Run: gitleaks git --config .gitleaks.toml (also used by the CI job "Secret scan").
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Test fixtures and the built-in security audit hold example tokens on purpose; they are not live secrets"
+paths = [
+  '''tests/''',
+  '''src/lib/securityAudit.ts''',
+  '''site/''',
+]
