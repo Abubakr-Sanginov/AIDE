@@ -1,9 +1,11 @@
 [package]
 name = "tauri-app"
 version = "0.7.4"
-description = "A Tauri App"
+description = "AIDE — open-source Windows code editor with a built-in AI studio"
 authors = ["Abubakr Sanginov"]
 license = "MIT"
+repository = "https://github.com/Abubakr-Sanginov/AIDE"
+homepage = "https://aide.victoryapp.online/"
 edition = "2021"
 
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
