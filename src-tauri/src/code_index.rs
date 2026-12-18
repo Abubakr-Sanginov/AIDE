@@ -747,11 +747,7 @@ fn parse_file(l: &Listed) -> Option<Parsed> {
     }
     let symbols = extract_symbols(lang, &lines);
     let mut path_tokens = HashMap::new();
-    add_tokens(
-        &l.rel.replace('/', " ").replace('.', " "),
-        W_PATH,
-        &mut path_tokens,
-    );
+    add_tokens(&l.rel.replace(['/', '.'], " "), W_PATH, &mut path_tokens);
     let mut chunks = Vec::new();
     let n = lines.len();
     let mut start = 0;
@@ -1024,7 +1020,7 @@ impl Index {
                         )
                     })
                     .collect();
-                in_chunk.sort_by(|a, b| b.0.cmp(&a.0)); // стабильно: при равенстве порядок в файле
+                in_chunk.sort_by_key(|t| std::cmp::Reverse(t.0)); // стабильно: при равенстве порядок в файле
                 let symbols: Vec<String> = in_chunk
                     .into_iter()
                     .take(4)
@@ -1241,7 +1237,7 @@ impl Index {
                 format!("{label} ({} файлов): {}", files.len(), top.join(", "))
             };
             out.push_str(&clip(&line, 220));
-            out.push_str("\n");
+            out.push('\n');
         }
         out.trim_end().to_string()
     }

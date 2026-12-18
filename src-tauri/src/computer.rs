@@ -325,7 +325,7 @@ fn shortcut_score(query: &str, file_name: &str) -> Option<u8> {
     }
 }
 
-pub(crate) fn open_arg<'a>(args: &'a Value) -> Result<&'a str, String> {
+pub(crate) fn open_arg(args: &Value) -> Result<&str, String> {
     match args.get("target") {
         Some(Value::String(target)) => Ok(target),
         None | Some(Value::Null) => args
@@ -577,9 +577,7 @@ mod win {
                 return None;
             }
             let path = String::from_utf16_lossy(&buf[..len as usize]);
-            path.rsplit(|c: char| c == '\\' || c == '/')
-                .next()
-                .map(str::to_lowercase)
+            path.rsplit(['\\', '/']).next().map(str::to_lowercase)
         }
     }
 
@@ -836,14 +834,16 @@ mod win {
                 )
                 .as_bool()
             };
-            let mut bmi = BITMAPINFO::default();
-            bmi.bmiHeader = BITMAPINFOHEADER {
-                biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32,
-                biWidth: ow as i32,
-                biHeight: -(oh as i32), // сверху вниз
-                biPlanes: 1,
-                biBitCount: 32,
-                biCompression: BI_RGB.0,
+            let mut bmi = BITMAPINFO {
+                bmiHeader: BITMAPINFOHEADER {
+                    biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32,
+                    biWidth: ow as i32,
+                    biHeight: -(oh as i32), // сверху вниз
+                    biPlanes: 1,
+                    biBitCount: 32,
+                    biCompression: BI_RGB.0,
+                    ..Default::default()
+                },
                 ..Default::default()
             };
             let mut bgra = vec![0u8; (ow * oh * 4) as usize];

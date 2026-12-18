@@ -354,7 +354,7 @@ pub fn studio_list_assets(app: AppHandle) -> Result<Vec<AssetInfo>, String> {
     let mut found = Vec::new();
     let mut seen = 0;
     walk(&root, &root, 0, &mut seen, &mut found);
-    found.sort_by(|a, b| b.0.cmp(&a.0));
+    found.sort_by_key(|t| std::cmp::Reverse(t.0));
     Ok(found.into_iter().take(LIST_LIMIT).map(|(_, a)| a).collect())
 }
 

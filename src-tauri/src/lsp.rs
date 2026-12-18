@@ -1052,7 +1052,7 @@ fn apply_text_edits(content: &str, edits: &[Value]) -> Result<String, String> {
         }
         ranges.push((start, end, e["newText"].as_str().unwrap_or("").to_string()));
     }
-    ranges.sort_by(|a, b| b.0.cmp(&a.0));
+    ranges.sort_by_key(|r| std::cmp::Reverse(r.0));
     let mut out = content.to_string();
     for (start, end, text) in ranges {
         out.replace_range(start..end, &text);

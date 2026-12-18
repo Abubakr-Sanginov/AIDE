@@ -78,7 +78,7 @@ fn system32(exe: &str) -> Option<std::path::PathBuf> {
 fn git_bash() -> Option<std::path::PathBuf> {
     ["ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA"]
         .iter()
-        .filter_map(|v| std::env::var_os(v))
+        .filter_map(std::env::var_os)
         .flat_map(|base| {
             let b = std::path::PathBuf::from(base);
             [

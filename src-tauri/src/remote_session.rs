@@ -31,7 +31,7 @@ fn webview_args(
     already: Option<&str>,
 ) -> Option<&'static str> {
     let software = forced.unwrap_or(remote || server);
-    let free = already.map_or(true, |v| v.trim().is_empty());
+    let free = already.is_none_or(|v| v.trim().is_empty());
     (software && free).then_some(SOFTWARE)
 }
 

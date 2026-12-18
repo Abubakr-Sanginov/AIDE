@@ -305,13 +305,13 @@ fn walk(v: &Value, facts: &mut Facts, depth: usize, budget: &mut usize) {
                             || kn == "organization"
                         {
                             facts.add_extra("Организация", &text);
-                        } else if kn.contains("expire") || kn.contains("until") {
-                            if kn.contains("subscription") {
-                                facts.add_extra(
-                                    "Подписка до",
-                                    &text.chars().take(10).collect::<String>(),
-                                );
-                            }
+                        } else if (kn.contains("expire") || kn.contains("until"))
+                            && kn.contains("subscription")
+                        {
+                            facts.add_extra(
+                                "Подписка до",
+                                &text.chars().take(10).collect::<String>(),
+                            );
                         }
                     }
                     Value::Number(n) => {
@@ -320,10 +320,9 @@ fn walk(v: &Value, facts: &mut Facts, depth: usize, budget: &mut usize) {
                             || kn == "expirydate"
                             || kn == "expiresin" && false)
                             && !is_secret_key(k)
+                            && facts.expires_ms.is_none()
                         {
-                            if facts.expires_ms.is_none() {
-                                facts.expires_ms = n.as_f64().and_then(to_ms);
-                            }
+                            facts.expires_ms = n.as_f64().and_then(to_ms);
                         }
                     }
                     Value::Object(_) | Value::Array(_) => {
@@ -927,7 +926,7 @@ pub fn scan(home: &Path) -> Vec<AgentAccount> {
             f,
         ));
     }
-    out.sort_by(|a, b| (!a.known, a.name.to_lowercase()).cmp(&(!b.known, b.name.to_lowercase())));
+    out.sort_by_key(|a| (!a.known, a.name.to_lowercase()));
     out
 }
 

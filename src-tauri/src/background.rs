@@ -53,7 +53,10 @@ fn pump(mut reader: impl Read + Send + 'static, output: Arc<Mutex<Vec<u8>>>) {
     });
 }
 
-fn spawn(cwd: &Path, command: &str) -> Result<(Child, Arc<Mutex<Vec<u8>>>), String> {
+/// Процесс и общий буфер его вывода.
+type Spawned = (Child, Arc<Mutex<Vec<u8>>>);
+
+fn spawn(cwd: &Path, command: &str) -> Result<Spawned, String> {
     // Как run_shell_status: команду, одобренную пользователем, получает оболочка без правок.
     #[cfg(windows)]
     let mut cmd = {

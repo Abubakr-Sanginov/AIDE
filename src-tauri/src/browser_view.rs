@@ -251,6 +251,7 @@ macro_rules! blog {
 /// `new_tab=true` — создать новую вкладку, иначе — показать/перейти на активной.
 /// `tab_id` — вкладка агента или конкретная, если задана.
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub async fn bv_open(
     app: AppHandle,
     url: Option<String>,
@@ -277,9 +278,8 @@ pub async fn bv_open(
         let state = app.state::<BrowserTabs>();
         let mut guard = state.0.lock().unwrap();
         let tab_id = tab_id.or_else(|| {
-            if guard.tabs.is_empty() {
-                None
-            } else if new_tab {
+            // Новая вкладка нужна и в пустом окне, и когда об этом попросили явно.
+            if guard.tabs.is_empty() || new_tab {
                 None
             } else {
                 guard.active.clone()
@@ -959,11 +959,11 @@ async fn dom_json_tab(app: &AppHandle, tab_id: Option<&str>) -> String {
         Ok(v) => v,
         Err(_) => "{}".to_string(),
     };
-    let pretty = serde_json::from_str::<Value>(&inner)
+
+    serde_json::from_str::<Value>(&inner)
         .ok()
         .and_then(|v| serde_json::to_string_pretty(&v).ok())
-        .unwrap_or(inner);
-    pretty
+        .unwrap_or(inner)
 }
 
 async fn dom_snapshot_tab(app: &AppHandle, why: &str, tab_id: Option<&str>) -> String {

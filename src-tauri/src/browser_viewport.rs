@@ -69,7 +69,7 @@ pub fn layout(pane: (f64, f64, f64, f64), viewport: Viewport) -> Layout {
         };
     };
     let (vw, vh) = (vw as f64, vh as f64);
-    let scale = (pw / vw).min(ph / vh).min(1.0).max(MIN_SCALE);
+    let scale = (pw / vw).min(ph / vh).clamp(MIN_SCALE, 1.0);
     let (w, h) = (vw * scale, vh * scale);
     Layout {
         x: px + ((pw - w) / 2.0).max(0.0),

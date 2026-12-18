@@ -621,7 +621,7 @@ pub fn read(app: &AppHandle, id: &str, file: Option<&str>) -> Result<String, Str
     if let Some(file) = file.map(str::trim).filter(|f| !f.is_empty()) {
         let file = file.replace('\\', "/");
         // Only files from the listing (no traversal), re-checked against the skill folder.
-        if !skill.files.iter().any(|f| *f == file) {
+        if !skill.files.contains(&file) {
             return Err(format!(
                 "Файл не найден в навыке. Доступно: {}",
                 skill.files.join(", ")
@@ -713,7 +713,7 @@ fn build_prompt(skills: &[Skill], task: &str, tools: bool) -> String {
         .map(|s| (score(s, &lower, &task_stems), *s))
         .filter(|(sc, _)| *sc >= MIN_SCORE)
         .collect();
-    ranked.sort_by(|a, b| b.0.cmp(&a.0));
+    ranked.sort_by_key(|t| std::cmp::Reverse(t.0));
     let (limit, mut budget) = if tools {
         (1, AUTO_WITH_TOOLS)
     } else {

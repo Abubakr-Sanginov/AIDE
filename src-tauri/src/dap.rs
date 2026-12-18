@@ -280,35 +280,32 @@ impl Session {
 
 fn reader_loop(session: Arc<Session>, stdout: impl Read, sink: Sink) {
     let mut reader = BufReader::new(stdout);
-    loop {
-        match read_message(&mut reader) {
-            Ok(Some(msg)) => match msg["type"].as_str() {
-                Some("response") => {
-                    if let Some(seq) = msg["request_seq"].as_u64() {
-                        if let Some(tx) = session.pending.lock().unwrap().remove(&seq) {
-                            let _ = tx.send(msg);
-                        }
+    while let Ok(Some(msg)) = read_message(&mut reader) {
+        match msg["type"].as_str() {
+            Some("response") => {
+                if let Some(seq) = msg["request_seq"].as_u64() {
+                    if let Some(tx) = session.pending.lock().unwrap().remove(&seq) {
+                        let _ = tx.send(msg);
                     }
                 }
-                Some("event") => {
-                    if msg["event"] == "initialized" {
-                        if let Some(tx) = session.initialized.lock().unwrap().take() {
-                            let _ = tx.send(());
-                        }
+            }
+            Some("event") => {
+                if msg["event"] == "initialized" {
+                    if let Some(tx) = session.initialized.lock().unwrap().take() {
+                        let _ = tx.send(());
                     }
-                    sink(json!({ "event": msg["event"], "body": msg["body"] }));
                 }
-                Some("request") => {
-                    // Обратные запросы адаптера (runInTerminal и т.п.) не поддерживаются: отвечаем отказом.
-                    let _ = session.write(&json!({
-                        "seq": session.next_seq.fetch_add(1, Ordering::Relaxed), "type": "response",
-                        "request_seq": msg["seq"], "success": false, "command": msg["command"],
-                        "message": "not supported"
-                    }));
-                }
-                _ => {}
-            },
-            Ok(None) | Err(_) => break,
+                sink(json!({ "event": msg["event"], "body": msg["body"] }));
+            }
+            Some("request") => {
+                // Обратные запросы адаптера (runInTerminal и т.п.) не поддерживаются: отвечаем отказом.
+                let _ = session.write(&json!({
+                    "seq": session.next_seq.fetch_add(1, Ordering::Relaxed), "type": "response",
+                    "request_seq": msg["seq"], "success": false, "command": msg["command"],
+                    "message": "not supported"
+                }));
+            }
+            _ => {}
         }
     }
     std::thread::sleep(Duration::from_millis(100));

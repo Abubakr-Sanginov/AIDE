@@ -545,6 +545,7 @@ struct PathQuery {
     path: String,
 }
 
+#[allow(clippy::result_large_err)]
 fn open_root(s: &Shared) -> Result<std::path::PathBuf, Response> {
     if !s.files.load(Ordering::SeqCst) {
         return Err(forbidden("files are off"));

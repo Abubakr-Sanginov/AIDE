@@ -101,8 +101,8 @@ fn uuid_like() -> String {
 }
 
 fn run_browser(
-    browser: &PathBuf,
-    profile: &PathBuf,
+    browser: &std::path::Path,
+    profile: &std::path::Path,
     url: &str,
 ) -> Result<(String, String), String> {
     let mut child = Command::new(browser)

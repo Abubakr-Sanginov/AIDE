@@ -425,7 +425,7 @@ fn read_json_key(path: &PathBuf, keys: &[&str]) -> Option<String> {
     }
 }
 
-fn read_codex_key(dir: &PathBuf) -> Option<String> {
+fn read_codex_key(dir: &std::path::Path) -> Option<String> {
     // auth.json: { "OPENAI_API_KEY": "sk-...", "tokens": { ... } }
     let auth = dir.join("auth.json");
     for keys in [

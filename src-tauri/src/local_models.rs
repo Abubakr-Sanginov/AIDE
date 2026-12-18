@@ -457,7 +457,7 @@ pub async fn local_ollama_variant(
         return Err("это уже версия, созданная AIDE".into());
     }
     let ctx = num_ctx.unwrap_or(DEFAULT_VARIANT_CTX);
-    if !(MIN_VARIANT_CTX..=MAX_VARIANT_CTX).contains(&ctx) || ctx % 1024 != 0 {
+    if !(MIN_VARIANT_CTX..=MAX_VARIANT_CTX).contains(&ctx) || !ctx.is_multiple_of(1024) {
         return Err(format!(
             "контекст должен быть от {MIN_VARIANT_CTX} до {MAX_VARIANT_CTX} токенов, кратно 1024"
         ));

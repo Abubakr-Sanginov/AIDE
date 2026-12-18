@@ -8,7 +8,12 @@
 //! Безопасность: путь к файлу фиксирован, принимаются только ключи `aide.*`
 //! из ограниченного набора символов, размеры значений и файла ограничены.
 
-use std::{collections::BTreeMap, fs, path::PathBuf, sync::Mutex};
+use std::{
+    collections::BTreeMap,
+    fs,
+    path::{Path, PathBuf},
+    sync::Mutex,
+};
 
 use tauri::{Manager, State};
 
@@ -54,7 +59,7 @@ fn write_all(path: &PathBuf, map: &BTreeMap<String, String>) -> Result<(), Strin
     fs::rename(&tmp, path).map_err(|e| e.to_string())
 }
 
-fn backup_path(path: &PathBuf) -> PathBuf {
+fn backup_path(path: &Path) -> PathBuf {
     path.with_extension("json.bak")
 }
 

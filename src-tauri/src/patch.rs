@@ -245,10 +245,8 @@ pub fn apply_to_content(old: &str, patch: &FilePatch, label: &str) -> Result<Str
     }
     out.extend(old_lines[cursor..].iter().cloned());
     let mut result = out.join("\n");
-    if trailing_nl || patch.is_new() {
-        if !result.is_empty() && !result.ends_with('\n') {
-            result.push('\n');
-        }
+    if (trailing_nl || patch.is_new()) && !result.is_empty() && !result.ends_with('\n') {
+        result.push('\n');
     }
     let _ = &mut old_lines;
     Ok(result)
