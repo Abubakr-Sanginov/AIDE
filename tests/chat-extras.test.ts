@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { chatToMarkdown } from "../src/lib/chatExport.ts";
-import { cleanSuggestion, completionPrompt, isSecretPath, worthAsking } from "../src/lib/completion.ts";
+import { cleanSuggestion, completionPrompt, isSecretPath, redactSecrets, takeSuggestionPiece, worthAsking } from "../src/lib/completion.ts";
 import { costOf, formatCost, parsePrices } from "../src/lib/pricing.ts";
 import { formatDuration } from "../src/lib/tokenSpeed.ts";
 
@@ -34,10 +34,33 @@ test("secret files are never sent for completion", () => {
 });
 
 test("completion is asked at the end of a line and the reply is cleaned", () => {
-  assert.ok(worthAsking("const a = ", ")\nnext"));
-  assert.ok(!worthAsking("const a = ", "value\n"));
+  assert.ok(worthAsking(")\nnext"));
+  assert.ok(!worthAsking("value\n"));
+  assert.ok(worthAsking(""));
+  assert.ok(worthAsking("  \nnext"));
   assert.ok(completionPrompt("a.ts", "ab", "cd").includes("ab<CURSOR>cd"));
   assert.equal(cleanSuggestion("```ts\nfoo();\n```", "x\n"), "foo();");
   assert.equal(cleanSuggestion("const a = 1;", "const a = "), "1;");
   assert.equal(cleanSuggestion("   \n", "abc"), "");
+  assert.equal(cleanSuggestion("a\nb\nc\nd", "", 2), "a\nb");
+});
+
+test("secrets and tokens are removed from the completion context", () => {
+  const code = 'const apiKey = "sk-abcdefghijklmnopqrstuv";\nconst ok = 1;';
+  const safe = redactSecrets(code);
+  assert.ok(!safe.includes("sk-abcdef"));
+  assert.ok(safe.includes('apiKey = "[REDACTED]"'));
+  assert.ok(safe.includes("const ok = 1"));
+  assert.ok(redactSecrets('const author = "Pushkin";').includes("Pushkin"));
+  assert.equal(redactSecrets("-----BEGIN PRIVATE KEY-----\nAAAA\n-----END PRIVATE KEY-----"), "[REDACTED PRIVATE KEY]");
+  assert.ok(!redactSecrets("https://user:hunter2@example.com/x").includes("hunter2"));
+  assert.ok(!redactSecrets("token: ghp_abcdefghijklmnopqrstuvwxyz0123456789").includes("ghp_abc"));
+  assert.ok(!completionPrompt("a.ts", code, "x").includes("sk-abcdef"));
+});
+
+test("a suggestion can be accepted word by word", () => {
+  assert.deepEqual(takeSuggestionPiece("foo(bar)"), { piece: "foo", rest: "(bar)" });
+  assert.deepEqual(takeSuggestionPiece("  return x;"), { piece: "  return", rest: " x;" });
+  assert.deepEqual(takeSuggestionPiece('"hello world" + x'), { piece: '"hello world"', rest: " + x" });
+  assert.deepEqual(takeSuggestionPiece(""), { piece: "", rest: "" });
 });

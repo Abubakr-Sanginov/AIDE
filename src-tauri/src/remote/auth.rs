@@ -122,6 +122,7 @@ impl Auth {
         self.session = None;
     }
 
+    #[cfg(test)]
     pub fn has_session(&self) -> bool {
         self.session.is_some()
     }
@@ -143,6 +144,7 @@ pub fn cookie_value<'a>(header: &'a str, name: &str) -> Option<&'a str> {
 ///
 /// Локальный адрес телефона формируется из фактического IP этого компьютера в локальной сети,
 /// поэтому сюда передаются только loopback и этот адрес (с портом и без).
+#[cfg(test)]
 pub fn host_allowed(host: &str, port: u16, tunnel_host: Option<&str>) -> bool {
     host_allowed_with_lan(host, port, tunnel_host, None)
 }

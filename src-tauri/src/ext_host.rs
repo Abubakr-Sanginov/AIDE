@@ -330,15 +330,35 @@ fn mime_of(path: &Path) -> &'static str {
     }
 }
 
-fn reply(status: u16, mime: &str, body: Vec<u8>) -> tauri::http::Response<Vec<u8>> {
-    tauri::http::Response::builder()
+fn reply(status: u16, mime: &str, body: Vec<u8>, origin: Option<&str>) -> tauri::http::Response<Vec<u8>> {
+    let mut builder = tauri::http::Response::builder()
         .status(status)
         .header("Content-Type", mime)
-        .header("Access-Control-Allow-Origin", "*")
         .header("Cache-Control", "no-store")
-        .header("X-Content-Type-Options", "nosniff")
-        .body(body)
-        .unwrap_or_else(|_| tauri::http::Response::new(Vec::new()))
+        .header("X-Content-Type-Options", "nosniff");
+    if let Some(origin) = origin {
+        builder = builder.header("Access-Control-Allow-Origin", origin).header("Vary", "Origin");
+    }
+    builder.body(body).unwrap_or_else(|_| tauri::http::Response::new(Vec::new()))
+}
+
+/// Кому можно читать ответы схемы `aideext` по CORS: веб-вью расширений (та же схема),
+/// само приложение и дев-сервер Vite. Открытый `*` разрешал любой странице в системе,
+/// зная id, выгрести файлы доверенного расширения — теперь по умолчанию отказ.
+fn allowed_origin(req: &tauri::http::Request<Vec<u8>>) -> Option<String> {
+    let value = req.headers().get("Origin")?.to_str().ok()?;
+    let allowed = matches!(
+        value,
+        "aideext://localhost"
+            | "http://aideext.localhost"
+            | "https://aideext.localhost"
+            | "tauri://localhost"
+            | "http://tauri.localhost"
+            | "https://tauri.localhost"
+            | "http://localhost:1420"
+            | "http://127.0.0.1:1420"
+    );
+    allowed.then(|| value.to_string())
 }
 
 /// Прослойка подключается первой и внешним скриптом: так её не блокирует CSP страницы.
@@ -367,28 +387,29 @@ fn safe_join(base: &Path, parts: &[String]) -> Option<PathBuf> {
 pub fn serve_webview<R: tauri::Runtime>(ctx: tauri::UriSchemeContext<'_, R>, req: tauri::http::Request<Vec<u8>>) -> tauri::http::Response<Vec<u8>> {
     let app = ctx.app_handle();
     let path = req.uri().path().to_string();
+    let origin = allowed_origin(&req);
     let decode = |s: &str| percent_encoding::percent_decode_str(s).decode_utf8_lossy().to_string();
     let parts: Vec<String> = path.split('/').filter(|s| !s.is_empty()).map(decode).collect();
     if parts.is_empty() {
-        return reply(404, "text/plain", b"not found".to_vec());
+        return reply(404, "text/plain", b"not found".to_vec(), origin.as_deref());
     }
     if parts[0] == "__shim.js" {
-        return reply(200, "application/javascript; charset=utf-8", SHIM_JS.as_bytes().to_vec());
+        return reply(200, "application/javascript; charset=utf-8", SHIM_JS.as_bytes().to_vec(), origin.as_deref());
     }
     if parts[0] == "__webview" && parts.len() == 2 {
         let html = app.state::<WebviewHtml>().0.lock().unwrap().get(&parts[1]).cloned().unwrap_or_default();
-        return reply(200, "text/html; charset=utf-8", inject_shim(&html).into_bytes());
+        return reply(200, "text/html; charset=utf-8", inject_shim(&html).into_bytes(), origin.as_deref());
     }
     // /<id расширения>/<путь внутри расширения>
     let id = &parts[0];
     if !valid_id(id) || !read_trust(app).iter().any(|t| t == id) {
-        return reply(403, "text/plain", b"forbidden".to_vec());
+        return reply(403, "text/plain", b"forbidden".to_vec(), origin.as_deref());
     }
-    let Ok(root) = data_dir(app).map(|d| d.join("extensions").join(id)) else { return reply(500, "text/plain", Vec::new()) };
-    let Ok(base) = root.canonicalize() else { return reply(404, "text/plain", b"not found".to_vec()) };
-    let Some(full) = safe_join(&base, &parts[1..]) else { return reply(404, "text/plain", b"not found".to_vec()) };
+    let Ok(root) = data_dir(app).map(|d| d.join("extensions").join(id)) else { return reply(500, "text/plain", Vec::new(), origin.as_deref()) };
+    let Ok(base) = root.canonicalize() else { return reply(404, "text/plain", b"not found".to_vec(), origin.as_deref()) };
+    let Some(full) = safe_join(&base, &parts[1..]) else { return reply(404, "text/plain", b"not found".to_vec(), origin.as_deref()) };
     match fs::read(&full) {
-        Ok(bytes) => reply(200, mime_of(&full), bytes),
-        Err(_) => reply(404, "text/plain", b"not found".to_vec()),
+        Ok(bytes) => reply(200, mime_of(&full), bytes, origin.as_deref()),
+        Err(_) => reply(404, "text/plain", b"not found".to_vec(), origin.as_deref()),
     }
 }

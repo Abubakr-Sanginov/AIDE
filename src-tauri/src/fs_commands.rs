@@ -100,7 +100,7 @@ pub fn read_file(state: State<WorkspaceRoot>, path: String) -> Result<String, St
     fs::read_to_string(p).map_err(|e| e.to_string())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn write_file(
     state: State<WorkspaceRoot>,
     path: String,
@@ -111,7 +111,7 @@ pub fn write_file(
     fs::write(p, content).map_err(|e| e.to_string())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn create_entry(state: State<WorkspaceRoot>, path: String, is_dir: bool) -> Result<(), String> {
     let root = workspace_root(&state)?;
     let p = resolve_new(&root, &path)?;
@@ -125,7 +125,7 @@ pub fn create_entry(state: State<WorkspaceRoot>, path: String, is_dir: bool) -> 
     }
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn delete_entry(state: State<WorkspaceRoot>, path: String) -> Result<(), String> {
     let root = workspace_root(&state)?;
     let p = resolve_existing(&root, &path)?;
@@ -141,7 +141,7 @@ pub fn delete_entry(state: State<WorkspaceRoot>, path: String) -> Result<(), Str
     result.map_err(|e| e.to_string())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn rename_entry(
     state: State<WorkspaceRoot>,
     path: String,
@@ -335,7 +335,7 @@ fn display_name(p: &Path) -> String {
 }
 
 /// Удаляет выбранное навсегда (Shift+Delete). Ошибка одного объекта не мешает остальным.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn delete_entries(state: State<WorkspaceRoot>, paths: Vec<String>) -> Result<DeleteReport, String> {
     let root = workspace_root(&state)?;
     let targets = delete_targets(&root, &paths)?;
@@ -367,7 +367,7 @@ fn double_null_list(paths: &[PathBuf]) -> Vec<u16> {
 }
 
 /// Отправляет выбранное в корзину Windows (Delete): файлы можно вернуть из корзины.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn trash_entries(state: State<WorkspaceRoot>, paths: Vec<String>) -> Result<DeleteReport, String> {
     let root = workspace_root(&state)?;
     let targets = delete_targets(&root, &paths)?;

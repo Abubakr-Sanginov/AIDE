@@ -99,6 +99,7 @@ pub(crate) fn friendly_error(stderr: &[u8], stdout: &[u8]) -> String {
         ("would be overwritten", "Несохранённые изменения мешают операции"),
         ("local changes", "Несохранённые изменения мешают операции"),
         ("unmerged", "Есть неразрешённые конфликты"),
+        ("could not apply", "Коммит не применился: есть конфликт или устаревшие правки"),
         ("conflict", "Есть неразрешённые конфликты"),
         ("invalid reference", "Ветка не найдена"),
         ("unknown revision", "Ветка не найдена"),
@@ -705,6 +706,179 @@ pub(crate) fn log_at(root: &Path, limit: i64) -> Result<Vec<GitLogEntry>, String
     Ok(parse_log(&String::from_utf8_lossy(&raw)))
 }
 
+/// Максимум строк файла, которые отдаёт blame за один раз.
+const MAX_BLAME_LINES: usize = 4000;
+
+#[derive(Serialize, Clone, Debug, PartialEq)]
+pub struct GitBlameLine {
+    /// Номер строки в файле (1-based).
+    pub line: u32,
+    /// Короткий (8 символов) хеш коммита; пустая строка у незакоммиченной строки.
+    pub hash: String,
+    pub author: String,
+    /// Время коммита, unix-секунды: форматирует клиент, с локалью и часовым поясом.
+    pub time: i64,
+    pub summary: String,
+    /// Строка ещё не в коммите (рабочее дерево или индекс).
+    pub uncommitted: bool,
+}
+
+/// Разбор вывода `git blame --line-porcelain`.
+///
+/// В этом формате запись каждой строки начинается заголовком
+/// `<sha> <orig-line> <final-line> [<count>]` и заканчивается строкой с ведущим
+/// табулятором (само содержимое строки). Хеш из одних нулей — незакоммиченная строка.
+pub(crate) fn parse_blame(raw: &str, max_lines: usize) -> Vec<GitBlameLine> {
+    let mut out: Vec<GitBlameLine> = Vec::new();
+    let mut line_no: u32 = 0;
+    let mut sha = String::new();
+    let mut author = String::new();
+    let mut time: i64 = 0;
+    let mut summary = String::new();
+    for text in raw.lines() {
+        if text.starts_with('\t') {
+            if out.len() >= max_lines {
+                break;
+            }
+            if line_no == 0 {
+                continue;
+            }
+            let uncommitted = sha.is_empty() || sha.chars().all(|c| c == '0');
+            out.push(GitBlameLine {
+                line: line_no,
+                hash: if uncommitted { String::new() } else { sha.chars().take(8).collect() },
+                author: author.clone(),
+                time,
+                summary: summary.clone(),
+                uncommitted,
+            });
+            continue;
+        }
+        // Заголовок записи: первый токен — 40-символьный hex (у граничных коммитов с `^`).
+        let first = text.split(' ').next().unwrap_or("");
+        let hash = first.trim_start_matches('^');
+        if hash.len() >= 40 && hash.chars().all(|c| c.is_ascii_hexdigit()) {
+            sha = hash.to_string();
+            line_no = text.split(' ').nth(2).and_then(|n| n.parse().ok()).unwrap_or(0);
+            author.clear();
+            summary.clear();
+            time = 0;
+        } else if let Some(rest) = text.strip_prefix("author ") {
+            author = rest.to_string();
+        } else if let Some(rest) = text.strip_prefix("author-time ") {
+            time = rest.trim().parse().unwrap_or(0);
+        } else if let Some(rest) = text.strip_prefix("summary ") {
+            summary = rest.to_string();
+        }
+    }
+    out
+}
+
+/// Автор последнего изменения каждой строки файла в рабочем дереве.
+pub(crate) fn blame_at(root: &Path, path: &str) -> Result<Vec<GitBlameLine>, String> {
+    let top = require_top(root)?;
+    let rel = safe_rel(&top, root, path)?;
+    let mut cmd = git(&top);
+    cmd.args(["blame", "--line-porcelain", "--"]).arg(&rel);
+    let raw = run(cmd, None)?;
+    Ok(parse_blame(&String::from_utf8_lossy(&raw), MAX_BLAME_LINES))
+}
+
+/// Коммиты, затронувшие файл (`--follow` идёт за переименованиями).
+pub(crate) fn log_file_at(root: &Path, path: &str, limit: i64) -> Result<Vec<GitLogEntry>, String> {
+    if !(1..=i64::from(MAX_LOG_LIMIT)).contains(&limit) {
+        return Err("Лимит должен быть от 1 до 200".into());
+    }
+    let top = require_top(root)?;
+    let rel = safe_rel(&top, root, path)?;
+    if !has_head(&top)? {
+        return Ok(Vec::new());
+    }
+    let count = limit.to_string();
+    let mut cmd = git(&top);
+    cmd.args(["log", "-n", count.as_str(), "--follow", "--format=%H%x1f%an%x1f%aI%x1f%s%x1e", "--"])
+        .arg(&rel);
+    let raw = run(cmd, None)?;
+    Ok(parse_log(&String::from_utf8_lossy(&raw)))
+}
+
+/// Хеш коммита из клиента: только шестнадцатеричные цифры, 4..=40 символов.
+fn validate_hash(hash: &str) -> Result<String, String> {
+    let h = hash.trim().trim_start_matches('^');
+    if !(4..=40).contains(&h.len()) || !h.chars().all(|c| c.is_ascii_hexdigit()) {
+        return Err("Некорректный хеш коммита".into());
+    }
+    Ok(h.to_ascii_lowercase())
+}
+
+/// Родитель коммита; `Ok(None)` — корневой коммит.
+fn parent_of(top: &Path, hash: &str) -> Result<Option<String>, String> {
+    let mut cmd = git(top);
+    cmd.args(["rev-parse", "--verify", "--quiet"]).arg(format!("{hash}^"));
+    let out = cmd.output().map_err(spawn_err)?;
+    if !out.status.success() {
+        return Ok(None);
+    }
+    let s = String::from_utf8_lossy(&out.stdout).trim().to_string();
+    if s.len() == 40 && s.chars().all(|c| c.is_ascii_hexdigit()) {
+        Ok(Some(s))
+    } else {
+        Ok(None)
+    }
+}
+
+/// Как коммит изменил файл (M/A/R/…) и путь, под которым файл лежал в родителе.
+fn change_in_commit(top: &Path, parent: &str, hash: &str, rel: &str) -> Result<(char, String), String> {
+    let mut cmd = git(top);
+    cmd.args(["diff", "--name-status", "-M", parent, hash, "--"]).arg(rel);
+    let raw = run(cmd, None)?;
+    let text = String::from_utf8_lossy(&raw);
+    let first = text.lines().next().unwrap_or("").trim_end_matches('\r');
+    let mut parts = first.split('\t');
+    let status = parts.next().and_then(|s| s.chars().next()).unwrap_or(' ');
+    // У переименования (`R100\tстарый\tновый`) вторым полем идёт прежний путь.
+    let old = parts.next().unwrap_or(rel);
+    Ok((status, old.to_string()))
+}
+
+/// Текст файла в коммите и в его родителе — diff «что изменил этот коммит».
+pub(crate) fn diff_commit_at(root: &Path, path: &str, hash: &str) -> Result<GitDiff, String> {
+    let top = require_top(root)?;
+    let rel = safe_rel(&top, root, path)?;
+    let h = validate_hash(hash)?;
+    let modified = blob_text(&top, &format!("{h}:{rel}"))?
+        .ok_or_else(|| "Файл отсутствует в этом коммите".to_string())?;
+    let Some(parent) = parent_of(&top, &h)? else {
+        // Корневой коммит: слева пусто, файл целиком новый.
+        return Ok(GitDiff { path: rel, original: String::new(), modified });
+    };
+    let (status, old) = change_in_commit(&top, &parent, &h, &rel)?;
+    let original = if status == 'A' {
+        String::new()
+    } else {
+        blob_text(&top, &format!("{parent}:{old}"))?.unwrap_or_default()
+    };
+    Ok(GitDiff { path: rel, original, modified })
+}
+
+/// Перенос коммита в текущую ветку (`git cherry-pick`).
+pub(crate) fn cherry_pick_at(root: &Path, hash: &str) -> Result<(), String> {
+    let top = require_top(root)?;
+    let h = validate_hash(hash)?;
+    let mut cmd = git(&top);
+    cmd.args(["-c", "core.editor=true", "cherry-pick"]).arg(&h);
+    run(cmd, None).map(|_| ())
+}
+
+/// Отмена коммита (`git revert --no-edit`): обратный коммит в текущей ветке.
+pub(crate) fn revert_at(root: &Path, hash: &str) -> Result<(), String> {
+    let top = require_top(root)?;
+    let h = validate_hash(hash)?;
+    let mut cmd = git(&top);
+    cmd.args(["-c", "core.editor=true", "revert", "--no-edit"]).arg(&h);
+    run(cmd, None).map(|_| ())
+}
+
 #[derive(Serialize, Clone, Debug, PartialEq)]
 pub struct GitBranch {
     pub name: String,
@@ -868,6 +1042,63 @@ pub async fn git_log(
     blocking(move || log_at(&root, limit)).await
 }
 
+/// Авторы строк файла: кто и когда последним менял каждую строку.
+#[tauri::command]
+pub async fn git_blame(
+    state: State<'_, WorkspaceRoot>,
+    root: Option<String>,
+    path: String,
+) -> Result<Vec<GitBlameLine>, String> {
+    let root = scoped_root(&state, root.as_deref())?;
+    blocking(move || blame_at(&root, &path)).await
+}
+
+/// История одного файла (с переходом по переименованиям).
+#[tauri::command]
+pub async fn git_log_file(
+    state: State<'_, WorkspaceRoot>,
+    root: Option<String>,
+    path: String,
+    limit: i64,
+) -> Result<Vec<GitLogEntry>, String> {
+    let root = scoped_root(&state, root.as_deref())?;
+    blocking(move || log_file_at(&root, &path, limit)).await
+}
+
+/// Что изменил конкретный коммит в файле: родитель против коммита.
+#[tauri::command]
+pub async fn git_file_commit(
+    state: State<'_, WorkspaceRoot>,
+    root: Option<String>,
+    path: String,
+    hash: String,
+) -> Result<GitDiff, String> {
+    let root = scoped_root(&state, root.as_deref())?;
+    blocking(move || diff_commit_at(&root, &path, &hash)).await
+}
+
+/// Перенести коммит в текущую ветку.
+#[tauri::command]
+pub async fn git_cherry_pick(
+    state: State<'_, WorkspaceRoot>,
+    root: Option<String>,
+    hash: String,
+) -> Result<(), String> {
+    let root = scoped_root(&state, root.as_deref())?;
+    blocking(move || cherry_pick_at(&root, &hash)).await
+}
+
+/// Отменить коммит обратным коммитом.
+#[tauri::command]
+pub async fn git_revert(
+    state: State<'_, WorkspaceRoot>,
+    root: Option<String>,
+    hash: String,
+) -> Result<(), String> {
+    let root = scoped_root(&state, root.as_deref())?;
+    blocking(move || revert_at(&root, &hash)).await
+}
+
 #[tauri::command]
 pub async fn git_branches(
     state: State<'_, WorkspaceRoot>,
@@ -1002,7 +1233,28 @@ mod tests {
         assert_eq!(parse_branch("dev...origin/dev [behind 3]"), (Some("dev".into()), 0, 3));
     }
 
+    /// Значения, которые раньше задавались четырьмя `git config` на каждый тестовый
+    /// репозиторий (4 лишних запуска git.exe, на Windows ~1 с каждый), уходят в окружение
+    /// процесса: git читает GIT_CONFIG_* как `-c`, и их наследуют все запуски из тестов.
+    fn repo_env() {
+        static ONCE: std::sync::Once = std::sync::Once::new();
+        ONCE.call_once(|| {
+            for (key, value) in [
+                ("user.name", "AIDE Test"),
+                ("user.email", "test@example.invalid"),
+                ("core.autocrlf", "false"),
+                ("commit.gpgsign", "false"),
+            ] {
+                let n = std::env::var("GIT_CONFIG_COUNT").ok().and_then(|v| v.parse::<usize>().ok()).unwrap_or(0);
+                std::env::set_var(format!("GIT_CONFIG_KEY_{n}"), key);
+                std::env::set_var(format!("GIT_CONFIG_VALUE_{n}"), value);
+                std::env::set_var("GIT_CONFIG_COUNT", (n + 1).to_string());
+            }
+        });
+    }
+
     fn temp_dir(tag: &str) -> PathBuf {
+        repo_env();
         let nanos = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .unwrap()
@@ -1026,14 +1278,6 @@ mod tests {
     fn repository_flow() {
         let dir = temp_dir("flow");
         git_ok(&dir, &["init", "-q", "-b", "main"]);
-        for (k, v) in [
-            ("user.name", "AIDE Test"),
-            ("user.email", "test@example.invalid"),
-            ("core.autocrlf", "false"),
-            ("commit.gpgsign", "false"),
-        ] {
-            git_ok(&dir, &["config", k, v]);
-        }
         fs::write(dir.join("a.txt"), "one\n").unwrap();
 
         // До первого коммита: stage и unstage (через rm --cached).
@@ -1089,14 +1333,6 @@ mod tests {
     fn init_repo(tag: &str) -> PathBuf {
         let dir = temp_dir(tag);
         git_ok(&dir, &["init", "-q", "-b", "main"]);
-        for (k, v) in [
-            ("user.name", "AIDE Test"),
-            ("user.email", "test@example.invalid"),
-            ("core.autocrlf", "false"),
-            ("commit.gpgsign", "false"),
-        ] {
-            git_ok(&dir, &["config", k, v]);
-        }
         dir
     }
 
@@ -1416,6 +1652,148 @@ mod tests {
         assert!(!branches_at(&dir).unwrap().iter().any(|b| b.name == "feature/y"));
         assert!(branch_create_at(&dir, "-x").is_err());
         assert!(branch_delete_at(&dir, "a;rm").is_err());
+        fs::remove_dir_all(&dir).ok();
+    }
+
+    /// Полный хеш HEAD (для сравнения с коротким хешем blame).
+    fn head_full(dir: &Path) -> String {
+        let mut c = git(dir);
+        c.args(["rev-parse", "HEAD"]);
+        String::from_utf8_lossy(&run(c, None).unwrap()).trim().to_string()
+    }
+
+    #[test]
+    fn blame_parsing() {
+        let first = "1".repeat(40);
+        let zero = "0".repeat(40);
+        let raw = format!(
+            "{first} 1 1 2\n\
+author Иван Петров\n\
+author-mail <i@example.invalid>\n\
+author-time 1700000000\n\
+author-tz +0300\n\
+committer Иван Петров\n\
+committer-mail <i@example.invalid>\n\
+committer-time 1700000000\n\
+committer-tz +0300\n\
+summary fix: первая правка\n\
+filename a.txt\n\
+\tone\n\
+{first} 1 2\n\
+author Иван Петров\n\
+author-mail <i@example.invalid>\n\
+author-time 1700000000\n\
+author-tz +0300\n\
+summary fix: первая правка\n\
+filename a.txt\n\
+\ttwo\n\
+{zero} 3 3 1\n\
+author Not Committed Yet\n\
+author-mail <not@yet.invalid>\n\
+author-time 1700000100\n\
+author-tz +0300\n\
+summary Version of a.txt\n\
+filename a.txt\n\
+\tthree\n"
+        );
+
+        let lines = parse_blame(&raw, 100);
+        assert_eq!(lines.len(), 3);
+        assert_eq!(
+            lines[0],
+            GitBlameLine {
+                line: 1,
+                hash: first.chars().take(8).collect(),
+                author: "Иван Петров".into(),
+                time: 1700000000,
+                summary: "fix: первая правка".into(),
+                uncommitted: false,
+            }
+        );
+        assert_eq!((lines[1].line, lines[1].hash.as_str()), (2, &lines[0].hash.clone()[..]));
+        // Незакоммиченная строка: без хеша, помечена флагом.
+        assert!(lines[2].uncommitted);
+        assert_eq!(lines[2].line, 3);
+        assert_eq!(lines[2].hash, "");
+        // Лимит строк соблюдается, пустой ввод — пустой ответ.
+        assert_eq!(parse_blame(&raw, 2).len(), 2);
+        assert!(parse_blame("", 10).is_empty());
+    }
+
+    #[test]
+    fn blame_history_and_commit_diff_flow() {
+        let dir = init_repo("history");
+        fs::write(dir.join("a.txt"), "one\ntwo\n").unwrap();
+        stage_at(&dir, &["a.txt".into()]).unwrap();
+        commit_at(&dir, "base").unwrap();
+        let first = head_full(&dir);
+
+        fs::write(dir.join("a.txt"), "one\ntwo\nthree\n").unwrap();
+        stage_at(&dir, &["a.txt".into()]).unwrap();
+        commit_at(&dir, "add three").unwrap();
+        let second = head_full(&dir);
+
+        // Blame: строки 1-2 из первого коммита, строка 3 — из второго.
+        let blame = blame_at(&dir, "a.txt").unwrap();
+        assert_eq!(blame.len(), 3);
+        assert_eq!(blame[0].hash, first[..8], "первая строка: {:?}", blame[0]);
+        assert_eq!(blame[2].hash, second[..8], "третья строка: {:?}", blame[2]);
+        assert!(!blame[2].uncommitted);
+        assert_eq!(blame[2].line, 3);
+
+        // История файла: от нового к старому. Лимит проверяется до запуска git.
+        let hist = log_file_at(&dir, "a.txt", 10).unwrap();
+        assert_eq!(hist.iter().map(|e| e.subject.as_str()).collect::<Vec<_>>(), ["add three", "base"]);
+        assert!(log_file_at(&dir, "a.txt", 0).is_err());
+        assert!(log_file_at(&dir, "a.txt", 999).is_err());
+
+        // Diff коммита: родитель против самого коммита.
+        let d = diff_commit_at(&dir, "a.txt", &hist[0].hash).unwrap();
+        assert_eq!(d.original, "one\ntwo\n");
+        assert_eq!(d.modified, "one\ntwo\nthree\n");
+        // Корневой коммит: слева пусто.
+        let root_diff = diff_commit_at(&dir, "a.txt", &first).unwrap();
+        assert_eq!(root_diff.original, "");
+        assert_eq!(root_diff.modified, "one\ntwo\n");
+        // Пути и хеши проверяются до запуска git.
+        assert!(diff_commit_at(&dir, "../x", &first).is_err());
+        assert!(diff_commit_at(&dir, "a.txt", "--all").is_err());
+        assert!(validate_hash("a; rm -rf /").is_err());
+        assert!(validate_hash("abc").is_err());
+        assert_eq!(validate_hash(" ABC123 ").unwrap(), "abc123");
+        fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn cherry_pick_and_revert_flow() {
+        let dir = init_repo("pick");
+        fs::write(dir.join("a.txt"), "one\n").unwrap();
+        stage_at(&dir, &["a.txt".into()]).unwrap();
+        commit_at(&dir, "base").unwrap();
+
+        // Коммит в отдельной ветке, который перенесём в main.
+        branch_create_at(&dir, "feature").unwrap();
+        checkout_at(&dir, "feature").unwrap();
+        fs::write(dir.join("b.txt"), "feature\n").unwrap();
+        stage_at(&dir, &["b.txt".into()]).unwrap();
+        commit_at(&dir, "feature commit").unwrap();
+        let picked = head_full(&dir);
+
+        checkout_at(&dir, "main").unwrap();
+        assert!(!dir.join("b.txt").exists(), "в main файла ещё нет");
+        cherry_pick_at(&dir, &picked).unwrap();
+        assert_eq!(fs::read_to_string(dir.join("b.txt")).unwrap(), "feature\n");
+        let hist = log_file_at(&dir, "b.txt", 5).unwrap();
+        assert_eq!(hist.len(), 1);
+        assert_eq!(hist[0].subject, "feature commit");
+
+        // Revert отменяет изменения коммита обратным коммитом.
+        revert_at(&dir, &picked).unwrap();
+        assert!(!dir.join("b.txt").exists(), "revert убрал файл");
+        // Мусор в хеше отсекается до запуска git.
+        assert!(cherry_pick_at(&dir, "not-a-hash").is_err());
+        assert!(revert_at(&dir, "-x").is_err());
+        assert!(cherry_pick_at(&dir, "deadbeefdeadbeefdeadbeefdeadbeefdeadbeef").is_err());
         fs::remove_dir_all(&dir).ok();
     }
 }

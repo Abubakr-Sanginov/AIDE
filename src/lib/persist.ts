@@ -52,13 +52,18 @@ export async function hydrateStorage(): Promise<void> {
 
 let pending: Changes = {};
 let timer: ReturnType<typeof setTimeout> | null = null;
+// Сохранения идут строго по одному и в порядке появления: команда выполняется в пуле
+// потоков, и два параллельных «прочитать-изменить-записать» могли затереть друг друга.
+let chain: Promise<void> = Promise.resolve();
 
 function flush() {
   if (timer) clearTimeout(timer);
   timer = null;
   const changes = pending;
   pending = {};
-  void save(changes);
+  chain = chain.then(() => save(changes)).catch(() => {
+    /* save сам сообщает об ошибке; цепочку это не должно ронять */
+  });
 }
 
 function queue(key: string, value: string | null) {

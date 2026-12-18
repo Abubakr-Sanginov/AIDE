@@ -17,7 +17,8 @@ import { StatusBar } from "@/shell/StatusBar";
 import { CommandPalette } from "@/features/palette/CommandPalette";
 import { RecentProjects } from "@/features/recent/RecentProjects";
 import { Changelog } from "@/features/changelog/Changelog";
-import { shortcutKey } from "@/lib/keys";
+import { actionForCombo, comboFromEvent, hotkeyOverrides } from "@/lib/hotkeys";
+import { saveTab } from "@/features/editor/saveTab";
 import { useUi } from "@/stores/ui";
 import { useTabs } from "@/stores/tabs";
 import { useTree } from "@/stores/tree";
@@ -117,36 +118,47 @@ function AppInner() {
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (!(e.ctrlKey || e.metaKey)) return;
-      const key = shortcutKey(e);
-      if (key === "b") {
-        e.preventDefault();
-        toggleSidebar();
-      } else if (key === "w") {
-        e.preventDefault();
-        if (activeId) close(activeId);
-      } else if (key === "s") {
-        e.preventDefault();
-        if (activeId) void save(activeId);
-      } else if (key === "o") {
-        e.preventDefault();
-        void openFolder();
-      } else if (key === "j") {
-        e.preventDefault();
-        toggleTerminal();
-        if (!terminalVisible) void useTerminal.getState().ensure();
-      } else if (key === "f" && e.shiftKey) {
-        e.preventDefault();
-        useUi.getState().setPanel("search");
-      } else if (key === "g" && e.shiftKey) {
-        e.preventDefault();
-        useUi.getState().setPanel("git");
-      } else if (key === "p") {
-        e.preventDefault();
-        openPalette(t as (key: string) => string);
-      } else if (key === "r" && !e.shiftKey) {
-        e.preventDefault();
-        useRecent.getState().toggle();
+      // Сочетания задаются в Settings → Горячие клавиши (src/lib/hotkeys.ts).
+      const action = actionForCombo(comboFromEvent(e), hotkeyOverrides());
+      if (!action) return;
+      switch (action) {
+        case "toggle-sidebar":
+          e.preventDefault();
+          toggleSidebar();
+          break;
+        case "close-tab":
+          e.preventDefault();
+          if (activeId) close(activeId);
+          break;
+        case "save":
+          e.preventDefault();
+          if (activeId) void saveTab(activeId);
+          break;
+        case "open-folder":
+          e.preventDefault();
+          void openFolder();
+          break;
+        case "toggle-terminal":
+          e.preventDefault();
+          toggleTerminal();
+          if (!terminalVisible) void useTerminal.getState().ensure();
+          break;
+        case "search-project":
+          e.preventDefault();
+          useUi.getState().setPanel("search");
+          break;
+        case "open-scm":
+          e.preventDefault();
+          useUi.getState().setPanel("git");
+          break;
+        case "palette":
+          e.preventDefault();
+          openPalette(t as (key: string) => string);
+          break;
+        case "recent":
+          e.preventDefault();
+          useRecent.getState().toggle();
+          break;
       }
     };
     window.addEventListener("keydown", onKeyDown);

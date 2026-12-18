@@ -4,14 +4,19 @@ import {
   gitBranchCreate,
   gitBranchDelete,
   gitBranches,
+  gitCherryPick,
   gitCheckout,
+  gitRevert,
   gitStashApply,
   gitStashDrop,
   gitStashList,
   gitStashSave,
+  gitWorktreeRemove,
+  gitWorktrees,
   type GitBranch,
   type GitStash,
   type GitStatus,
+  type GitWorktree,
 } from "@/api/git";
 import { useWorkspace } from "@/stores/workspace";
 import { featureText } from "@/i18n/features";
@@ -33,6 +38,11 @@ interface GitState {
   branches: GitBranch[];
   /** Stash entries, newest first. */
   stashes: GitStash[];
+  /** Рабочие копии подсессий (git worktree в папке данных AIDE). */
+  worktrees: GitWorktree[];
+  /** Полоса blame в редакторе: авторы строк на полях. Живёт до перезапуска. */
+  blameOn: boolean;
+  toggleBlame: () => void;
   setMessage: (message: string) => void;
   clearError: () => void;
   refresh: () => Promise<void>;
@@ -49,6 +59,12 @@ interface GitState {
   stashSave: (message: string) => Promise<void>;
   stashApply: (index: number, pop: boolean) => Promise<void>;
   stashDrop: (index: number) => Promise<void>;
+  /** Перенести коммит в текущую ветку (cherry-pick). */
+  cherryPick: (hash: string) => Promise<void>;
+  /** Отменить коммит обратным коммитом (revert). */
+  revert: (hash: string) => Promise<void>;
+  /** Удалить рабочую копию подсессии; грязная — только с force (правки теряются). */
+  worktreeRemove: (dir: string, force: boolean) => Promise<void>;
 }
 
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -83,6 +99,9 @@ export const useGit = create<GitState>((set, get) => {
     message: "",
     branches: [],
     stashes: [],
+    worktrees: [],
+    blameOn: false,
+    toggleBlame: () => set((s) => ({ blameOn: !s.blameOn })),
     setMessage: (message) => set({ message }),
     clearError: () => set({ error: null }),
     refresh: () => {
@@ -135,16 +154,18 @@ export const useGit = create<GitState>((set, get) => {
     },
     refreshMeta: async () => {
       const root = callRoot();
+      // Рабочие копии подсессий живут в папке AIDE и видны и без git-репозитория в открытой папке.
+      const worktrees = await gitWorktrees().catch(() => get().worktrees);
       if (!root || !get().status) {
-        set({ branches: [], stashes: [] });
+        set({ branches: [], stashes: [], worktrees });
         return;
       }
       try {
         const [branches, stashes] = await Promise.all([gitBranches(root), gitStashList(root)]);
-        set({ branches, stashes });
+        set({ branches, stashes, worktrees });
       } catch (e) {
         // Панель уже показывает ошибку статуса; метаданные просто остаются прежними.
-        set({ error: get().error ?? errText(e) });
+        set({ error: get().error ?? errText(e), worktrees });
       }
     },
     checkout: (branch) => act(() => gitCheckout(callRoot() ?? "", branch)),
@@ -168,6 +189,12 @@ export const useGit = create<GitState>((set, get) => {
       await act(() => gitStashDrop(callRoot() ?? "", index));
       await get().refreshMeta();
     },
+    cherryPick: (hash) => act(() => gitCherryPick(callRoot() ?? "", hash)),
+    revert: (hash) => act(() => gitRevert(callRoot() ?? "", hash)),
+    worktreeRemove: async (dir, force) => {
+      await act(() => gitWorktreeRemove(dir, force));
+      await get().refreshMeta();
+    },
   };
 });
 
@@ -182,6 +209,7 @@ useWorkspace.subscribe((s, prev) => {
     message: "",
     branches: [],
     stashes: [],
+    worktrees: [],
   });
   void useGit.getState().refresh();
 });

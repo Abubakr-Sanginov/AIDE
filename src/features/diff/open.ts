@@ -1,5 +1,5 @@
 import { fs } from "@/api/fs";
-import { git, type GitFile } from "@/api/git";
+import { git, gitFileCommit, type GitFile } from "@/api/git";
 import { useTabs, type Tab } from "@/stores/tabs";
 import { featureText } from "@/i18n/features";
 import { useGit } from "@/features/git/store";
@@ -87,6 +87,24 @@ export function openDiff(opts: {
     right: opts.modified,
     leftLabel: opts.leftLabel ?? ft.diffHead,
     rightLabel: opts.rightLabel ?? ft.diffWorktree,
+  });
+}
+
+/** Diff of one file in a commit: its parent (empty for a root commit) vs that commit. */
+export function openCommitDiff(root: string, rel: string, hash: string) {
+  return withLoading(async () => {
+    const ft = featureText();
+    const diff = await gitFileCommit(root, rel, hash);
+    if (diff.original.length + diff.modified.length > MAX_CHARS) throw new Error(ft.diffTooLarge);
+    const short = hash.slice(0, 7);
+    useDiff.getState().show({
+      title: `${splitRel(rel).name} @ ${short}`,
+      path: joinRepoPath(root, rel),
+      left: diff.original,
+      right: diff.modified,
+      leftLabel: `${short}^`,
+      rightLabel: short,
+    });
   });
 }
 

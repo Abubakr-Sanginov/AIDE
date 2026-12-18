@@ -124,3 +124,51 @@ export const gitBranchCreate = (root: string, name: string) =>
 /** Deletes a merged branch; git itself refuses the current or unmerged one. */
 export const gitBranchDelete = (root: string, name: string) =>
   invoke<null>("git_branch_delete", { root, name });
+
+export interface GitBlameLine {
+  /** 1-based line number in the working-tree file. */
+  line: number;
+  /** Short (8 chars) commit hash; empty for an uncommitted line. */
+  hash: string;
+  author: string;
+  /** Commit time in unix seconds. */
+  time: number;
+  summary: string;
+  uncommitted: boolean;
+}
+
+/** Who last touched each line of the file (working tree). */
+export const gitBlame = (root: string, path: string) => invoke<GitBlameLine[]>("git_blame", { root, path });
+
+/** Commits that touched the file, newest first. `limit` must be 1..200. */
+export const gitLogFile = (root: string, path: string, limit: number) =>
+  invoke<GitLogEntry[]>("git_log_file", { root, path, limit });
+
+/** The file as that commit changed it: its parent (empty for a root commit) vs the commit. */
+export const gitFileCommit = (root: string, path: string, hash: string) =>
+  invoke<GitDiff>("git_file_commit", { root, path, hash });
+
+/** Moves a commit into the current branch. Rejects when the hash is not hex. */
+export const gitCherryPick = (root: string, hash: string) =>
+  invoke<null>("git_cherry_pick", { root, hash });
+
+/** Reverts a commit with an inverse commit in the current branch. */
+export const gitRevert = (root: string, hash: string) => invoke<null>("git_revert", { root, hash });
+
+export interface GitWorktree {
+  /** Folder name inside the AIDE worktrees directory. */
+  dir: string;
+  /** Full path of the working copy — the key used to remove it. */
+  path: string;
+  /** Checked out branch (or HEAD when detached). */
+  branch: string;
+  /** True when the copy has uncommitted changes. */
+  dirty: boolean;
+}
+
+/** Sub-session working copies (git worktrees) kept in the AIDE data folder. */
+export const gitWorktrees = () => invoke<GitWorktree[]>("worktree_list");
+
+/** Removes a working copy; a dirty one only with force (uncommitted changes are lost). */
+export const gitWorktreeRemove = (dir: string, force: boolean) =>
+  invoke<null>("worktree_remove", { dir, force });

@@ -20,13 +20,50 @@ const MAX_TOTAL_BYTES: usize = 64 * 1024 * 1024;
 #[derive(Default)]
 pub struct KvLock(pub Mutex<()>);
 
+/// Файл состояния — в ЛОКАЛЬНОМ каталоге данных, а не в roaming-профиле.
+/// На сервере `%APPDATA%` часто переадресован в сетевую папку, и запись туда
+/// вешала окно на секунды и минуты: команда шла на главном потоке WebView.
 fn state_path(app: &tauri::AppHandle) -> Result<PathBuf, String> {
     let dir = app
         .path()
-        .app_config_dir()
-        .map_err(|e| format!("Не удалось определить директорию конфигурации: {e}"))?;
+        .app_local_data_dir()
+        .or_else(|_| app.path().app_config_dir())
+        .map_err(|e| format!("Не удалось определить директорию данных: {e}"))?;
     fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     Ok(dir.join("state.json"))
+}
+
+/// Прежнее место состояния (roaming-профиль): читаем один раз, чтобы не потерять настройки.
+fn legacy_path(app: &tauri::AppHandle) -> Option<PathBuf> {
+    app.path().app_config_dir().ok().map(|d| d.join("state.json"))
+}
+
+/// Атомарная запись: обрыв посреди записи не портит сохранённое.
+fn write_all(path: &PathBuf, map: &BTreeMap<String, String>) -> Result<(), String> {
+    let json = serde_json::to_string(map).map_err(|e| e.to_string())?;
+    let tmp = path.with_extension("json.tmp");
+    fs::write(&tmp, json).map_err(|e| e.to_string())?;
+    fs::rename(&tmp, path).map_err(|e| e.to_string())
+}
+
+/// Переносит состояние из прежнего файла, если в новом месте его ещё нет.
+fn migrate(app: &tauri::AppHandle, path: &PathBuf, map: &mut BTreeMap<String, String>) {
+    // Новый файл существует, даже если пользователь удалил все ключи (`{}`):
+    // в этом случае старый roaming-файл не должен воскрешать настройки при каждом запуске.
+    if path.exists() || !map.is_empty() {
+        return;
+    }
+    let Some(old) = legacy_path(app).filter(|p| p != path) else {
+        return;
+    };
+    *map = read_all(&old);
+    if map.is_empty() {
+        return;
+    }
+    if write_all(path, map).is_ok() {
+        // Убираем старый файл в сторону, чтобы он не вернулся, если новый потеряется или повредится.
+        let _ = fs::rename(&old, old.with_extension("json.migrated"));
+    }
 }
 
 fn valid_key(key: &str) -> bool {
@@ -55,11 +92,17 @@ fn read_all(path: &PathBuf) -> BTreeMap<String, String> {
 pub fn kv_load(app: tauri::AppHandle, lock: State<KvLock>) -> Result<BTreeMap<String, String>, String> {
     let _guard = lock.0.lock().map_err(|e| e.to_string())?;
     let path = state_path(&app)?;
-    Ok(read_all(&path))
+    let mut map = read_all(&path);
+    migrate(&app, &path, &mut map);
+    Ok(map)
 }
 
 /// `changes`: ключ → новое значение, либо `null` для удаления.
-#[tauri::command]
+///
+/// Команда обязана быть `async`: чтение и запись всего файла идут в пуле потоков.
+/// Синхронный вариант выполнялся на главном потоке WebView и на медленном диске
+/// (Windows Server, антивирус, переадресованный профиль) замораживал окно.
+#[tauri::command(async)]
 pub fn kv_save(
     app: tauri::AppHandle,
     lock: State<KvLock>,
@@ -86,9 +129,5 @@ pub fn kv_save(
     if total > MAX_TOTAL_BYTES {
         return Err("Состояние приложения слишком велико для сохранения".into());
     }
-    let json = serde_json::to_string(&map).map_err(|e| e.to_string())?;
-    // Запись через временный файл: обрыв посреди записи не портит сохранённое.
-    let tmp = path.with_extension("json.tmp");
-    fs::write(&tmp, json).map_err(|e| e.to_string())?;
-    fs::rename(&tmp, &path).map_err(|e| e.to_string())
+    write_all(&path, &map)
 }

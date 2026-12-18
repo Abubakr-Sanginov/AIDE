@@ -8,6 +8,7 @@ import React from "react";
 import ReactDOM from "react-dom/client";
 import { hydrateStorage } from "@/lib/persist";
 import { applyMotionPref } from "@/lib/motion";
+import { startStartupTrace, stopStartupTrace, tracePhase } from "@/lib/startupTrace";
 import { CrashBoundary, CrashView } from "@/lib/crashScreen";
 import "@/styles/index.css";
 
@@ -33,6 +34,8 @@ window.addEventListener("unhandledrejection", (e) => {
 
 // The stores read localStorage when they are created, so the saved state must be
 // restored from disk BEFORE the app (and its stores) is imported.
+// Фазы запуска и сердцебиение уходят в startup.log: по ним видно, где окно замерло.
+startStartupTrace();
 void hydrateStorage()
   .catch(() => {})
   .then(() => applyMotionPref())
@@ -45,5 +48,7 @@ void hydrateStorage()
         </CrashBoundary>
       </React.StrictMode>,
     );
+    tracePhase("интерфейс отрисован");
+    stopStartupTrace();
   })
   .catch((e) => root.render(<CrashView error={e} />));

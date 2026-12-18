@@ -6,6 +6,7 @@ import { useTabs } from "@/stores/tabs";
 import { useChats } from "@/stores/chats";
 import { flushPersist, useAi } from "@/stores/ai";
 import { t } from "@/i18n/t";
+import { tracePhase } from "@/lib/startupTrace";
 
 interface WorkspaceState {
   root: string | null;
@@ -98,5 +99,6 @@ export const useWorkspace = create<WorkspaceState>((set, get) => ({
     } catch {
       localStorage.removeItem(ROOT_KEY);
     }
+    tracePhase("проект восстановлен");
   },
 }));

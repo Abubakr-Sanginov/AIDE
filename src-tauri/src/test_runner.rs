@@ -27,6 +27,8 @@ pub struct TestRunner {
     pub command: String,
     /// Умеет ли этот раннер выбрать отдельные тесты по имени («повторить упавшие»).
     pub filter: bool,
+    /// Умеет ли этот раннер прогнать один файл целиком.
+    pub file: bool,
 }
 
 #[derive(Serialize)]
@@ -53,6 +55,7 @@ fn runner(id: &str, label: &str, filter: bool) -> TestRunner {
         label: label.to_string(),
         command: command_for(id, None).unwrap_or_default(),
         filter,
+        file: command_for_file(id, "tests/a.test.ts").is_some(),
     }
 }
 
@@ -165,6 +168,33 @@ fn command_for(id: &str, needle: Option<&str>) -> Option<String> {
     })
 }
 
+/// Команда «прогнать только этот файл». Путь уже проверен safe_filter: без кавычек и
+/// оболочки, только буквы, цифры и `_-.:/,#+@`. `None` — раннер так не умеет.
+fn command_for_file(id: &str, file: &str) -> Option<String> {
+    let path = file.trim_matches('/');
+    if path.is_empty() || path.split('/').any(|part| part == "..") {
+        return None;
+    }
+    Some(match id {
+        "npm-test-vitest" | "npm-test-jest" | "npm-test-mocha" => format!("npm test -- \"{path}\""),
+        "vitest" => format!("npx --no-install vitest run \"{path}\""),
+        "jest" => format!("npx --no-install jest \"{path}\""),
+        "mocha" => format!("npx --no-install mocha \"{path}\""),
+        "pytest" => format!("python -m pytest -q \"{path}\""),
+        "go" => {
+            let dir = path.rsplit_once('/').map(|(d, _)| d).filter(|d| !d.is_empty()).unwrap_or(".");
+            format!("go test ./{dir}/...")
+        }
+        // cargo не принимает файл: имя файла интеграционных тестов совпадает с именем
+        // теста-крейта, а для src/*.rs подходит имя модуля.
+        "cargo" => {
+            let stem = path.rsplit('/').next().unwrap_or(path).trim_end_matches(".rs");
+            format!("cargo test --color never \"{stem}\"")
+        }
+        _ => return None,
+    })
+}
+
 /// Фильтр по имени теста: обрезаем, проверяем алфавит. Пустой — значит «все тесты».
 fn safe_filter(raw: &str) -> Result<Option<String>, String> {
     let trimmed = raw.trim();
@@ -191,6 +221,7 @@ pub fn tests_run(
     state: State<'_, WorkspaceRoot>,
     id: String,
     filter: Option<String>,
+    file: Option<String>,
 ) -> Result<TestRun, String> {
     let root = workspace_root(&state)?;
     // Повторная проверка: проект мог измениться с момента обнаружения.
@@ -199,12 +230,21 @@ pub fn tests_run(
         .into_iter()
         .find(|r| r.id == id)
         .ok_or("Такого раннера тестов в проекте нет")?;
-    let needle = match filter {
+    let target = match file {
         Some(raw) => safe_filter(&raw)?,
         None => None,
     };
-    let needle = needle.filter(|_| runner.filter);
-    let command = command_for(&runner.id, needle.as_deref()).ok_or("Неизвестный раннер")?;
+    let command = match target.filter(|_| runner.file) {
+        Some(path) => command_for_file(&runner.id, &path).ok_or("Этот раннер не умеет гонять один файл")?,
+        None => {
+            let needle = match filter {
+                Some(raw) => safe_filter(&raw)?,
+                None => None,
+            };
+            let needle = needle.filter(|_| runner.filter);
+            command_for(&runner.id, needle.as_deref()).ok_or("Неизвестный раннер")?
+        }
+    };
 
     let started = Instant::now();
     // CI=1 и NO_COLOR: раннеры не рисуют прогресс-бары и цвет, вывод проще разобрать.
@@ -258,6 +298,27 @@ mod tests {
         let ids: Vec<&str> = found.iter().map(|r| r.id.as_str()).collect();
         assert_eq!(ids, vec!["npm-test-node", "vitest"]);
         assert!(found[0].filter);
+        assert!(!found[0].file);
+        assert!(found[1].file);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_single_file_runs_only_where_the_runner_can() {
+        assert_eq!(
+            command_for_file("vitest", "tests/a.test.ts").unwrap(),
+            "npx --no-install vitest run \"tests/a.test.ts\""
+        );
+        assert_eq!(
+            command_for_file("pytest", "tests/test_a.py").unwrap(),
+            "python -m pytest -q \"tests/test_a.py\""
+        );
+        assert_eq!(command_for_file("go", "pkg/a_test.go").unwrap(), "go test ./pkg/...");
+        assert_eq!(
+            command_for_file("cargo", "tests/a.rs").unwrap(),
+            "cargo test --color never \"a\""
+        );
+        assert!(command_for_file("npm-test-node", "tests/a.test.ts").is_none());
+        assert!(command_for_file("vitest", "../secret.ts").is_none());
     }
 }

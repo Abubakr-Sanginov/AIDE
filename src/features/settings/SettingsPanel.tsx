@@ -9,6 +9,7 @@ import {
   Braces,
   Cpu,
   FileSearch,
+  FileCode2,
   Brain,
   FileText,
   Check,
@@ -49,7 +50,51 @@ import { Switch } from "@/ui/Switch";
 import { RemoteControlSection } from "@/features/settings/RemoteControlSection";
 import { PuterProviderRow } from "@/features/settings/PuterProviderRow";
 import { VoiceControlSection } from "@/features/settings/VoiceControlSection";
-import { completionEnabled, setCompletionEnabled } from "@/features/editor/ghost";
+import {
+  COMPLETION_DELAY_OPTIONS,
+  COMPLETION_HOURLY_LIMIT,
+  COMPLETION_MAX_LINES_OPTIONS,
+  completionDelayMs,
+  completionEnabled,
+  completionHitsLeft,
+  completionMaxLines,
+  completionModelFor,
+  completionOnCursor,
+  setCompletionDelayMs,
+  setCompletionEnabled,
+  setCompletionMaxLines,
+  setCompletionModelFor,
+  setCompletionOnCursor,
+} from "@/lib/completionSettings";
+import {
+  AUTO_SAVE_OPTIONS,
+  EDITOR_FONT_SIZES,
+  EDITOR_TAB_SIZES,
+  autoSaveDelayMs,
+  editorFontSize,
+  editorTabSize,
+  editorWordWrap,
+  formatOnSave,
+  setAutoSaveDelayMs,
+  setEditorFontSize,
+  setEditorTabSize,
+  setEditorWordWrap,
+  setFormatOnSave,
+} from "@/lib/editorSettings";
+import {
+  HOTKEY_ACTIONS,
+  comboFromEvent,
+  comboOf,
+  conflictOf,
+  formatCombo,
+  hotkeyOverrides,
+  onHotkeysChange,
+  resetAllHotkeys,
+  resetHotkey,
+  setHotkey,
+} from "@/lib/hotkeys";
+import { setCompletionStatus } from "@/features/editor/completionState";
+import { completionStrings } from "@/features/editor/completionStrings";
 import { AgentAccountsSection } from "@/features/settings/AgentAccountsSection";
 import { QoderProviderRow } from "@/features/settings/QoderProviderRow";
 import { CodeIndexSection } from "@/features/settings/CodeIndexSection";
@@ -129,7 +174,7 @@ export function Btn({
 
 /* ── Navigation ────────────────────────────────────────────── */
 
-type PageId = "agent" | "memory" | "rules" | "voice" | "mcp" | "skills" | "extensions" | "appearance" | "terminal" | "hotkeys" | "lsp" | "local" | "index" | "notifications" | "updates" | "accounts" | "computerlog";
+type PageId = "agent" | "memory" | "rules" | "voice" | "mcp" | "skills" | "extensions" | "appearance" | "editor" | "terminal" | "hotkeys" | "lsp" | "local" | "index" | "notifications" | "updates" | "accounts" | "computerlog";
 
 interface NavItem {
   id: PageId;
@@ -163,6 +208,7 @@ const NAV: { id: string; ru: string; en: string; items: NavItem[] }[] = [
     en: "This computer",
     items: [
       { id: "appearance", ru: "Внешний вид", en: "Appearance", keys: "тема язык theme language", icon: Palette },
+      { id: "editor", ru: "Редактор", en: "Editor", keys: "редактор шрифт перенос строк автосохранение форматирование таб editor font wrap autosave format tab", icon: FileCode2 },
       { id: "terminal", ru: "Терминал", en: "Terminal", keys: "шелл powershell cmd bash shell", icon: SquareTerminal },
       { id: "lsp", ru: "Языковые серверы", en: "Language servers", keys: "lsp автодополнение completion typescript rust python go clangd ошибки errors", icon: Braces },
       { id: "notifications", ru: "Уведомления", en: "Notifications", keys: "уведомления звук тихие часы push notifications sound quiet", icon: Bell },
@@ -185,6 +231,7 @@ const TITLES: Record<PageId, { ru: [string, string]; en: [string, string] }> = {
   skills: { ru: ["Навыки", "Готовые инструкции, которые агент подключает по задаче."], en: ["Skills", "Ready-made instructions the agent loads when a task needs them."] },
   extensions: { ru: ["Расширения", "Расширения VS Code из Open VSX: темы, языки, форматтеры."], en: ["Extensions", "VS Code extensions from Open VSX: themes, languages, formatters."] },
   appearance: { ru: ["Внешний вид", "Тема и язык интерфейса."], en: ["Appearance", "Theme and interface language."] },
+  editor: { ru: ["Редактор", "Шрифт, перенос строк, отступы, автосохранение и форматирование."], en: ["Editor", "Font, line wrap, indentation, autosave and formatting."] },
   terminal: { ru: ["Терминал", "Какая оболочка открывается по умолчанию."], en: ["Terminal", "Which shell opens by default."] },
   hotkeys: { ru: ["Горячие клавиши", "Сочетания клавиш в редакторе."], en: ["Hotkeys", "Keyboard shortcuts in the editor."] },
   index: { ru: ["Индекс кода", "Карта проекта и умный поиск: агент сам находит нужные файлы."], en: ["Code index", "A map of the project and smart search: the agent finds the right files itself."] },
@@ -198,26 +245,196 @@ const TITLES: Record<PageId, { ru: [string, string]; en: [string, string] }> = {
 const title = (p: PageId, ru: boolean) => (ru ? rt(TITLES[p].ru[0]) : TITLES[p].en[0]);
 const subtitle = (p: PageId, ru: boolean) => (ru ? rt(TITLES[p].ru[1]) : TITLES[p].en[1]);
 
-function CompletionSetting({ ru }: { ru: boolean }) {
-  const [on, setOn] = useState(completionEnabled);
-  const label = ru ? "Автодополнение кода от модели" : "Code completion by the model";
+function EditorSettingsSection({ ru }: { ru: boolean }) {
+  const [wrap, setWrap] = useState(editorWordWrap);
+  const [font, setFont] = useState(editorFontSize);
+  const [tabSize, setTabSize] = useState(editorTabSize);
+  const [autoSave, setAutoSave] = useState(autoSaveDelayMs);
+  const [formatSave, setFormatSave] = useState(formatOnSave);
   return (
     <Section title={ru ? "Редактор" : "Editor"}>
       <Row
-        title={label}
+        title={ru ? "Переносить длинные строки" : "Wrap long lines"}
+        hint={ru ? "Длинная строка переносится по ширине окна вместо горизонтальной прокрутки." : "A long line wraps to the window width instead of scrolling sideways."}
+      >
+        <Switch
+          on={wrap}
+          label={ru ? "Перенос строк" : "Word wrap"}
+          onChange={() => {
+            const next = !wrap;
+            setEditorWordWrap(next);
+            setWrap(next);
+          }}
+        />
+      </Row>
+      <Row
+        title={ru ? "Размер шрифта" : "Font size"}
+        hint={ru ? "Применяется сразу к открытым файлам, переоткрывать не нужно." : "Applies to open files at once, no need to reopen."}
+      >
+        <Select
+          variant="field"
+          value={String(font)}
+          onChange={(v) => {
+            setEditorFontSize(Number(v));
+            setFont(editorFontSize());
+          }}
+          options={EDITOR_FONT_SIZES.map((n) => ({ value: String(n), label: `${n} px` }))}
+        />
+      </Row>
+      <Row
+        title={ru ? "Ширина отступа" : "Tab width"}
+        hint={ru ? "Сколько пробелов даёт Tab и автоотступ." : "How many spaces Tab and auto-indent insert."}
+      >
+        <Select
+          variant="field"
+          value={String(tabSize)}
+          onChange={(v) => {
+            setEditorTabSize(Number(v));
+            setTabSize(editorTabSize());
+          }}
+          options={EDITOR_TAB_SIZES.map((n) => ({ value: String(n), label: String(n) }))}
+        />
+      </Row>
+      <Row
+        title={ru ? "Автосохранение" : "Autosave"}
         hint={
           ru
-            ? "Серый текст после паузы в наборе: Tab — принять, Esc — убрать. Код вокруг курсора отправляется выбранному провайдеру и расходует токены. Файлы с секретами (.env, ключи) не отправляются."
-            : "Grey text after a pause in typing: Tab accepts, Esc dismisses. The code around the cursor goes to the chosen provider and costs tokens. Secret files (.env, keys) are never sent."
+            ? "Файл записывается сам после паузы в правке. Пока изменений нет, на диск ничего не пишется."
+            : "The file is written by itself after a pause in editing. Nothing is written while there are no changes."
         }
+      >
+        <Select
+          variant="field"
+          value={String(autoSave)}
+          onChange={(v) => {
+            setAutoSaveDelayMs(Number(v));
+            setAutoSave(autoSaveDelayMs());
+          }}
+          options={AUTO_SAVE_OPTIONS.map((ms) => ({
+            value: String(ms),
+            label:
+              ms === 0
+                ? ru
+                  ? "Выключено"
+                  : "Off"
+                : ru
+                  ? `через ${ms / 1000} с`
+                  : `after ${ms / 1000} s`,
+          }))}
+        />
+      </Row>
+      <Row
+        title={ru ? "Форматировать при сохранении" : "Format on save"}
+        hint={
+          ru
+            ? "Перед записью документ форматируется установленным форматтером (языковой сервер или расширение). Если форматтера нет, файл сохраняется как есть."
+            : "Before writing, the document is formatted by an installed formatter (a language server or an extension). Without one the file is saved as it is."
+        }
+      >
+        <Switch
+          on={formatSave}
+          label={ru ? "Форматировать при сохранении" : "Format on save"}
+          onChange={() => {
+            const next = !formatSave;
+            setFormatOnSave(next);
+            setFormatSave(next);
+          }}
+        />
+      </Row>
+    </Section>
+  );
+}
+
+function CompletionSetting({ ru }: { ru: boolean }) {
+  const cs = completionStrings(ru ? "ru" : "en");
+  const providerId = useAi((s) => s.providerId);
+  const models = useAi((s) => s.models);
+  const chatModel = useAi((s) => s.model);
+  const [on, setOn] = useState(completionEnabled);
+  const [delay, setDelay] = useState(completionDelayMs);
+  const [onCursor, setOnCursor] = useState(completionOnCursor);
+  const [maxLines, setMaxLines] = useState(completionMaxLines);
+  const [model, setModel] = useState(() => completionModelFor(providerId));
+
+  useEffect(() => {
+    setModel(completionModelFor(providerId));
+  }, [providerId]);
+
+  const modelOptions = [
+    { value: "", label: cs.modelSame.replace("{model}", chatModel || "—") },
+    ...models.map((m) => ({ value: m, label: m })),
+  ];
+  if (model && !models.includes(model)) modelOptions.push({ value: model, label: model });
+
+  const label = cs.settingTitle;
+  return (
+    <Section title={cs.title}>
+      <Row
+        title={label}
+        hint={`${cs.settingHint.replace("{n}", String(COMPLETION_HOURLY_LIMIT))} ${
+          ru ? "Осталось в этом часе" : "Left this hour"
+        }: ${completionHitsLeft()}.`}
       >
         <Switch
           on={on}
           label={label}
           onChange={() => {
-            setCompletionEnabled(!on);
-            setOn(!on);
+            const next = !on;
+            setCompletionEnabled(next);
+            setOn(next);
+            setCompletionStatus(next ? "idle" : "off");
           }}
+        />
+      </Row>
+      <Row title={cs.modelTitle} hint={cs.modelHint}>
+        <Select
+          variant="field"
+          value={model}
+          onChange={(v) => {
+            setCompletionModelFor(providerId, v);
+            setModel(v);
+          }}
+          className="w-full min-w-0"
+          options={modelOptions}
+        />
+      </Row>
+      <Row title={cs.delayTitle} hint={cs.delayHint}>
+        <Select
+          variant="field"
+          value={String(delay)}
+          onChange={(v) => {
+            setCompletionDelayMs(Number(v));
+            setDelay(completionDelayMs());
+          }}
+          options={COMPLETION_DELAY_OPTIONS.map((ms) => ({
+            value: String(ms),
+            label: ms === 400 ? cs.delayFast : ms === 700 ? cs.delayNormal : cs.delaySlow,
+          }))}
+        />
+      </Row>
+      <Row title={cs.cursorTitle} hint={cs.cursorHint}>
+        <Switch
+          on={onCursor}
+          label={cs.cursorTitle}
+          onChange={() => {
+            const next = !onCursor;
+            setCompletionOnCursor(next);
+            setOnCursor(next);
+          }}
+        />
+      </Row>
+      <Row title={cs.linesTitle} hint={cs.linesHint}>
+        <Select
+          variant="field"
+          value={String(maxLines)}
+          onChange={(v) => {
+            setCompletionMaxLines(Number(v));
+            setMaxLines(completionMaxLines());
+          }}
+          options={COMPLETION_MAX_LINES_OPTIONS.map((n) => ({
+            value: String(n),
+            label: cs.linesN.replace("{n}", String(n)),
+          }))}
         />
       </Row>
     </Section>
@@ -369,25 +586,119 @@ function TerminalSettings({ ru }: { ru: boolean }) {
 }
 
 function HotkeysSection({ ru }: { ru: boolean }) {
-  const rows: [string, string, string][] = [
-    ["Ctrl + P", "Файлы и команды", "Files and commands"],
+  const [overrides, setOverrides] = useState(hotkeyOverrides);
+  const [capturing, setCapturing] = useState<string | null>(null);
+  const [note, setNote] = useState<string | null>(null);
+
+  useEffect(() => onHotkeysChange(() => setOverrides(hotkeyOverrides())), []);
+
+  // Пока идёт запись сочетания, перехватываем следующее нажатие (в фазе захвата, до редактора).
+  useEffect(() => {
+    if (!capturing) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        setCapturing(null);
+        setNote(null);
+        return;
+      }
+      const combo = comboFromEvent(e);
+      if (!combo) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      const clash = conflictOf(combo, hotkeyOverrides(), capturing);
+      if (clash) {
+        const other = HOTKEY_ACTIONS.find((a) => a.id === clash);
+        setNote((ru ? "Сочетание уже занято: " : "Already used by: ") + (other ? (ru ? other.ru : other.en) : clash));
+        return;
+      }
+      setHotkey(capturing, combo);
+      setNote(null);
+      setCapturing(null);
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [capturing, ru]);
+
+  const fixed: [string, string, string][] = [
+    ["Alt + \\", "Запросить подсказку модели", "Ask the model for a suggestion"],
+    ["Tab / Esc", "Принять / скрыть серую подсказку", "Accept / dismiss the grey suggestion"],
+    ["Alt + ↓", "Принять следующую строку подсказки", "Accept the next line of the suggestion"],
+    ["Ctrl + →", "Принять часть серой подсказки", "Accept part of the grey suggestion"],
     ["Ctrl + Shift + M", "Голосовой ввод в чате", "Voice input in the chat"],
-    ["Ctrl + Shift + F", "Поиск по проекту", "Search in project"],
-    ["Ctrl + Shift + G", "Система контроля версий", "Source control"],
-    ["Ctrl + B", "Показать или скрыть боковую панель", "Toggle the sidebar"],
-    ["Ctrl + J", "Показать или скрыть терминал", "Toggle the terminal"],
-    ["Ctrl + O", "Открыть папку", "Open folder"],
-    ["Ctrl + S", "Сохранить файл", "Save file"],
-    ["Ctrl + W", "Закрыть вкладку", "Close tab"],
+    ["Ctrl + Alt + ↑ / ↓", "Добавить курсор выше или ниже", "Add a cursor above or below"],
+    ["Ctrl + D / Ctrl + Shift + L", "Следующее совпадение / все совпадения", "Next occurrence / all occurrences"],
+    ["Shift + Alt + F", "Форматировать документ", "Format document"],
+    ["Ctrl + K", "Правка выделенного агентом", "Edit the selection with the agent"],
   ];
+
   return (
-    <Section title={ru ? rt("Сочетания") : "Shortcuts"}>
-      {rows.map(([keys, r, e]) => (
-        <Row key={keys} title={ru ? rt(r) : e}>
-          <kbd className="ml-auto block w-fit rounded-md bg-white/[0.07] px-2 py-1 font-mono text-[12.5px] text-ink-200">{keys}</kbd>
-        </Row>
-      ))}
-    </Section>
+    <>
+      <Section title={ru ? rt("Сочетания") : "Shortcuts"}>
+        {HOTKEY_ACTIONS.map((a) => {
+          const combo = comboOf(a.id, overrides);
+          const changed = overrides[a.id] !== undefined;
+          const busy = capturing === a.id;
+          const title = ru ? rt(a.ru) : a.en;
+          return (
+            <Row
+              key={a.id}
+              title={title}
+              hint={changed ? `${ru ? "Изменено; по умолчанию" : "Changed; default"} ${formatCombo(a.combo)}` : undefined}
+            >
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  aria-label={`${ru ? "Изменить сочетание" : "Change shortcut"}: ${title}`}
+                  aria-pressed={busy}
+                  onClick={() => {
+                    setNote(null);
+                    setCapturing(busy ? null : a.id);
+                  }}
+                  className={
+                    "rounded-md px-2 py-1 font-mono text-[12.5px] transition-colors duration-150 " +
+                    (busy
+                      ? "bg-brand-300/20 text-brand-200 ring-1 ring-brand-300/50"
+                      : "bg-white/[0.07] text-ink-200 hover:bg-white/[0.12]")
+                  }
+                >
+                  {busy ? (ru ? "нажмите клавиши…" : "press keys…") : formatCombo(combo)}
+                </button>
+                {changed && (
+                  <button
+                    type="button"
+                    title={ru ? "Вернуть по умолчанию" : "Reset to default"}
+                    aria-label={`${ru ? "Вернуть по умолчанию" : "Reset to default"}: ${title}`}
+                    onClick={() => resetHotkey(a.id)}
+                    className="rounded-md p-1 text-ink-500 transition-colors hover:bg-white/[0.06] hover:text-ink-100"
+                  >
+                    <RefreshCw size={12} />
+                  </button>
+                )}
+              </div>
+            </Row>
+          );
+        })}
+        {note && (
+          <p role="alert" className="px-1 py-1 text-[12px] text-amber-300">
+            {note}
+          </p>
+        )}
+        {!!Object.keys(overrides).length && (
+          <div className="px-1 pt-1">
+            <Btn onClick={resetAllHotkeys}>{ru ? "Вернуть все сочетания" : "Reset all shortcuts"}</Btn>
+          </div>
+        )}
+      </Section>
+      <Section title={ru ? "Закреплённые за редактором" : "Fixed in the editor"}>
+        {fixed.map(([keys, r, e]) => (
+          <Row key={keys} title={ru ? rt(r) : e}>
+            <kbd className="ml-auto block w-fit rounded-md bg-white/[0.07] px-2 py-1 font-mono text-[12.5px] text-ink-200">{keys}</kbd>
+          </Row>
+        ))}
+      </Section>
+    </>
   );
 }
 
@@ -864,6 +1175,7 @@ export function SettingsPage() {
             </>
           )}
           {EXTENSIONS_ENABLED && page === "extensions" && <ExtensionsSection />}
+          {page === "editor" && <EditorSettingsSection ru={ru} />}
           {page === "appearance" && (
             <>
         <Section title={t("settings.theme")}>

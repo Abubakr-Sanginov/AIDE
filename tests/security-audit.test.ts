@@ -7,6 +7,7 @@ import {
   formatReport,
   gitignoreCovers,
   isScannable,
+  isTestPath,
   maskValue,
   summarize,
   type AuditInputFile,
@@ -21,7 +22,7 @@ function rulesOf(files: AuditInputFile[], ruleId?: string): AuditFinding[] {
 }
 
 test("секреты в коде находятся, но в находке и отчёте они замаскированы", () => {
-  const key = "sk-proj-abcdefghijklmnopqrstuvwxyz012345";
+  const key = "sk-proj-9fQ2xT7bK1mZ4vR6wY8cL3pN5hJ0";
   const files = [file("src/config.ts", [`export const apiKey = "${key}";`])];
   const { findings } = auditProject(files);
 
@@ -256,4 +257,54 @@ test("пустой отчёт говорит, что находок нет", () 
   });
   assert.ok(text.includes("Проблем не найдено."));
   assert.ok(!text.includes("##"));
+});
+
+test("тест и фикстура распознаются по пути", () => {
+  assert.ok(isTestPath("tests/security-audit.test.ts"));
+  assert.ok(isTestPath("src/lib/db.spec.ts"));
+  assert.ok(isTestPath("server/app_test.py"));
+  assert.ok(isTestPath("spec/api/login.ts"));
+  assert.ok(!isTestPath("src/lib/securityAudit.ts"));
+  assert.ok(!isTestPath("src/latest.ts"));
+});
+
+test("примеры кода в тестах — образец, а не находка", () => {
+  const sample = 'file("api/http.ts", ["res.setHeader(\'Access-Control-Allow-Origin\', \'*\');", "localStorage.setItem(\'token\', t);"]),';
+  const inTests = rulesOf([file("tests/sample.test.ts", [sample])]);
+  assert.equal(inTests.length, 0, `в тесте не должно быть находок: ${inTests.map((f) => f.ruleId)}`);
+
+  // Тот же код в обычном файле — уже настоящая находка.
+  const inSource = rulesOf([file("api/http.ts", [sample])]);
+  assert.ok(inSource.some((f) => f.ruleId === "cors-any"));
+  assert.equal(rulesOf([file("api/http.ts", [sample])], "token-in-storage").length, 1);
+
+  // То, что в тесте написано кодом, а не строкой, проверяется как обычно.
+  assert.equal(rulesOf([file("tests/helper.ts", ["el.innerHTML = value;"])], "inner-html").length, 1);
+});
+
+test("заглушки вместо ключей не считаются секретами", () => {
+  const placeholders = [
+    file("src-tauri/src/agent_accounts.rs", ['let v = json!({"accessToken": "sk-ant-oat01-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"});']),
+    file("examples/demo.ts", ['const key = "sk-proj-abcdefghijklmnopqrstuvwx";']),
+    file("src/github.ts", ['const t = "ghp_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx";']),
+  ];
+  assert.equal(rulesOf(placeholders, "provider-key").length, 0);
+  assert.equal(rulesOf(placeholders, "github-token").length, 0);
+
+  // Настоящий ключ по-прежнему виден.
+  const live = file("src/config.ts", ['const key = "sk-proj-9fQ2xT7bK1mZ4vR6wY8cL3pN5hJ0";']);
+  assert.equal(rulesOf([live], "provider-key").length, 1);
+});
+
+test("макет приватного ключа без тела — не находка", () => {
+  const stub = file("src-tauri/src/secret_guard.rs", ['let text = "-----BEGIN RSA PRIVATE KEY-----\\nMIIabc\\n-----END RSA PRIVATE KEY-----";']);
+  assert.equal(rulesOf([stub], "private-key").length, 0);
+  assert.equal(rulesOf([file("deploy.pem", ["-----BEGIN RSA PRIVATE KEY-----"])], "private-key").length, 1);
+});
+
+test("шаблон внутри регулярного выражения — не вызов", () => {
+  const files = [file("src/rules.ts", ["  re: /dangerouslySetInnerHTML/g,", "const re = /\\beval\\s*\\(/;"])];
+  assert.equal(rulesOf(files, "dangerous-html").length, 0);
+  assert.equal(rulesOf(files, "eval").length, 0);
+  assert.equal(rulesOf([file("src/view.tsx", ["dangerouslySetInnerHTML = x;"])], "dangerous-html").length, 1);
 });

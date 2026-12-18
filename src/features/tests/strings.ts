@@ -49,6 +49,18 @@ export interface TestsText {
   all: string;
   cmdOpen: string;
   cmdRun: string;
+  cmdRunAtCursor: string;
+  noTestAtCursor: string;
+  cmdRunFailed: string;
+  cmdRunFile: string;
+  noTestFile: string;
+  fileUnsupported: string;
+  runFailed: string;
+  runFailedHint: string;
+  runFile: string;
+  runFileHint: string;
+  history: string;
+  historyHint: string;
   statusBar: string;
 }
 
@@ -99,6 +111,18 @@ const ru: TestsText = {
   all: "Все",
   cmdOpen: "Тесты: открыть панель",
   cmdRun: "Тесты: прогнать",
+  cmdRunAtCursor: "Тесты: прогнать тест под курсором",
+  noTestAtCursor: "Курсор не внутри теста — поставьте его в объявление теста",
+  cmdRunFailed: "Тесты: прогнать только упавшие",
+  cmdRunFile: "Тесты: прогнать файл активной вкладки",
+  noTestFile: "Файл вне проекта — его тесты не прогнать",
+  fileUnsupported: "Этот раннер не умеет гонять один файл",
+  runFailed: "Упавшие ({n})",
+  runFailedHint: "Прогнать заново только упавшие тесты",
+  runFile: "Файл",
+  runFileHint: "Прогнать только тесты этого файла",
+  history: "История прогонов",
+  historyHint: "Нажмите, чтобы прогнать снова",
   statusBar: "Тесты",
 };
 
@@ -149,6 +173,18 @@ const en: TestsText = {
   all: "All",
   cmdOpen: "Tests: open the panel",
   cmdRun: "Tests: run the suite",
+  cmdRunAtCursor: "Tests: run the test at cursor",
+  noTestAtCursor: "No test at cursor — put the cursor inside a test declaration",
+  cmdRunFailed: "Tests: run only the failed ones",
+  cmdRunFile: "Tests: run the active file's tests",
+  noTestFile: "The file is outside the project — its tests cannot be run",
+  fileUnsupported: "This runner cannot run a single file",
+  runFailed: "Failed ({n})",
+  runFailedHint: "Run just the failed tests again",
+  runFile: "File",
+  runFileHint: "Run just this file's tests",
+  history: "Run history",
+  historyHint: "Click to run again",
   statusBar: "Tests",
 };
 

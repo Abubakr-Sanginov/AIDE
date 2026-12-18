@@ -173,10 +173,14 @@ if (!("__TAURI_INTERNALS__" in window)) {
       // Dev stand-in for src-tauri/src/git_service.rs: an in-memory repository.
       if (cmd === "tests_detect") {
         // Stand-in for src-tauri/src/test_runner.rs: this project's own npm test.
-        return [{ id: "npm-test-node", label: "npm test", command: "npm test -- --test-name-pattern", filter: true }];
+        return [
+          { id: "npm-test-node", label: "npm test", command: "npm test -- --test-name-pattern", filter: true, file: false },
+          { id: "vitest", label: "Vitest", command: "npx --no-install vitest run", filter: true, file: true },
+        ];
       }
       if (cmd === "tests_run") {
-        const needle = (args as unknown as { filter?: string | null }).filter ?? null;
+        const args0 = args as unknown as { filter?: string | null; file?: string | null };
+        const needle = args0.file ? null : (args0.filter ?? null);
         const output = [
           "✔ a provider key is never shown in the log (4.1203ms)",
           "✔ the plan is read from the tool result (1.0344ms)",

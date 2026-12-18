@@ -296,3 +296,42 @@ export function lastLines(output: string, count = 40): string {
   const lines = output.replace(ANSI, "").trimEnd().split(/\r?\n/);
   return lines.slice(Math.max(0, lines.length - count)).join("\n");
 }
+
+export interface TestRunPart {
+  cases: TestCase[];
+  summary: TestSummary | null;
+  output: string;
+  /** null — прогон прерван по таймауту. */
+  ok: boolean | null;
+}
+
+/** Сводит несколько прогонов (по одному на имя теста) в один: тесты без повторов, итог — сумма. */
+export function mergeRuns(parts: TestRunPart[]): TestRunPart {
+  const cases: TestCase[] = [];
+  const seen = new Set<string>();
+  let summary: TestSummary | null = null;
+  let ok: boolean | null = parts.length ? true : null;
+  const outputs: string[] = [];
+  for (const part of parts) {
+    for (const c of part.cases) {
+      const key = `${c.file}\u0000${c.name}\u0000${c.status}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      cases.push(c);
+    }
+    if (part.summary) {
+      summary = summary
+        ? {
+            passed: summary.passed + part.summary.passed,
+            failed: summary.failed + part.summary.failed,
+            skipped: summary.skipped + part.summary.skipped,
+          }
+        : { ...part.summary };
+    }
+    if (part.ok === false) ok = false;
+    else if (part.ok === null && ok !== false) ok = null;
+    const text = part.output.trimEnd();
+    if (text) outputs.push(text);
+  }
+  return { cases, summary, ok, output: outputs.join("\n\n") };
+}

@@ -8,17 +8,23 @@ import { formatView } from "@/features/exthost/cm";
 import { viewFor } from "@/features/exthost/views";
 import { addCursorAbove, addCursorBelow } from "@codemirror/commands";
 import { selectNextOccurrence, selectSelectionMatches } from "@codemirror/search";
-import { featureText } from "@/i18n/features";
+import { featureText, fmt } from "@/i18n/features";
 import { useGit } from "@/features/git/store";
 import { compareWithSaved } from "@/features/diff/open";
 import { newSnippetFromSelection } from "@/features/snippets/actions";
 import { useSecurity } from "@/features/security/store";
 import { currentSecurityText } from "@/features/security/strings";
 import { useTests } from "@/features/tests/store";
+import { testNameAtCursor } from "@/features/tests/cursor";
 import { currentTestsText } from "@/features/tests/strings";
 import { useChangelog } from "@/features/changelog/store";
 import { currentChangelogText } from "@/features/changelog/strings";
 import { cursorsAtLineEnds, runOnActive } from "@/lib/multiCursor";
+import { triggerGhost } from "@/features/editor/ghost";
+import { setCompletionStatus } from "@/features/editor/completionState";
+import { currentCompletionStrings } from "@/features/editor/completionStrings";
+import { saveTab } from "@/features/editor/saveTab";
+import { toggleCompletionMuted } from "@/lib/completionSettings";
 
 export interface CommandItem {
   id: string;
@@ -53,7 +59,7 @@ function buildItems(t: (key: string) => string): CommandItem[] {
       title: t("command.saveFile"),
       hint: "Ctrl+S",
       run: () => {
-        if (activeId) void tabs.save(activeId);
+        if (activeId) void saveTab(activeId);
       },
     },
     {
@@ -142,6 +148,83 @@ function openTests(run: boolean): void {
   if (run && state.runnerId) void useTests.getState().run({ filter: state.filter });
 }
 
+/** Прогнать тест, внутри которого стоит курсор: имя берём из объявления выше курсора. */
+function runTestAtCursor(): void {
+  const tabs = useTabs.getState();
+  const active = tabs.tabs.find((x) => x.id === tabs.activeId);
+  if (!active) return;
+  const name = testNameAtCursor(active.content, tabs.cursor.line);
+  const tst = currentTestsText();
+  if (!name) {
+    tabs.setError(tst.noTestAtCursor);
+    return;
+  }
+  const ui = useUi.getState();
+  if (!ui.sidebarVisible) ui.toggleSidebar();
+  ui.setPanel("tests");
+  const root = useWorkspace.getState().root;
+  if (!root) return;
+  const state = useTests.getState();
+  state.setFilter(name);
+  const start = () => void useTests.getState().run({ filter: name });
+  if (state.root !== root || !state.runnerId) {
+    state.reset(root);
+    void useTests.getState().detect().then(() => {
+      if (useTests.getState().runnerId) start();
+    });
+    return;
+  }
+  if (state.status === "running") return;
+  start();
+}
+
+/** Прогнать тесты только из файла активной вкладки (путь от корня проекта). */
+function runTestFileOfActive(): void {
+  const tabs = useTabs.getState();
+  const active = tabs.tabs.find((x) => x.id === tabs.activeId);
+  const root = useWorkspace.getState().root;
+  const tst = currentTestsText();
+  if (!active || !root) return;
+  const rel = active.path.replace(/\\/g, "/");
+  const base = root.replace(/\\/g, "/").replace(/\/+$/, "").toLowerCase();
+  if (!rel.toLowerCase().startsWith(base + "/")) {
+    tabs.setError(tst.noTestFile);
+    return;
+  }
+  const file = rel.slice(base.length + 1);
+  const ui = useUi.getState();
+  if (!ui.sidebarVisible) ui.toggleSidebar();
+  ui.setPanel("tests");
+  const state = useTests.getState();
+  if (state.status === "running") return;
+  const runIt = () => {
+    const st = useTests.getState();
+    const runner = st.runners.find((r) => r.id === st.runnerId);
+    if (!runner?.file) {
+      useTabs.getState().setError(tst.fileUnsupported);
+      return;
+    }
+    void st.run({ file });
+  };
+  if (state.root !== root || !state.runnerId) {
+    state.reset(root);
+    void useTests
+      .getState()
+      .detect()
+      .then(runIt);
+    return;
+  }
+  runIt();
+}
+
+/** Прогнать только упавшие тесты последнего прогона (по одному имени за раз). */
+function runFailedTests(): void {
+  const ui = useUi.getState();
+  if (!ui.sidebarVisible) ui.toggleSidebar();
+  ui.setPanel("tests");
+  void useTests.getState().runFailed();
+}
+
 /** Путь от корня проекта (или абсолютный, если файл вне его) и номер строки — для ссылок в чате. */
 async function copyPathLine(path: string): Promise<void> {
   const root = useWorkspace.getState().root;
@@ -171,11 +254,36 @@ function featureItems(): CommandItem[] {
   const items: CommandItem[] = [
     { id: "git-open", title: ft.cmdOpenScm, hint: "Ctrl+Shift+G", run: () => ui.setPanel("git") },
     { id: "git-refresh", title: ft.cmdGitRefresh, run: () => void useGit.getState().refresh() },
+    { id: "git-blame", title: ft.cmdToggleBlame, run: () => useGit.getState().toggleBlame() },
     { id: "snippets-open", title: ft.cmdOpenSnippets, run: () => ui.setPanel("snippets") },
     { id: "security-open", title: sec.cmdOpen, run: () => openSecurity(false) },
     { id: "security-scan", title: sec.cmdScan, run: () => openSecurity(true) },
     { id: "tests-open", title: tst.cmdOpen, run: () => openTests(false) },
     { id: "tests-run", title: tst.cmdRun, run: () => openTests(true) },
+    { id: "tests-run-at-cursor", title: tst.cmdRunAtCursor, run: runTestAtCursor },
+    { id: "tests-run-failed", title: tst.cmdRunFailed, run: runFailedTests },
+    { id: "tests-run-file", title: tst.cmdRunFile, run: runTestFileOfActive },
+    {
+      id: "completion-ask",
+      title: currentCompletionStrings().cmdAsk,
+      hint: "Alt+\\",
+      run: () => {
+        const view = active ? viewFor(active.path) : undefined;
+        if (view) triggerGhost(view);
+        else setCompletionStatus("no-editor");
+      },
+    },
+    {
+      id: "completion-mute",
+      title: currentCompletionStrings().cmdMute,
+      run: () => {
+        if (!active) return;
+        const cs = currentCompletionStrings();
+        const muted = toggleCompletionMuted(active.path);
+        setCompletionStatus(muted ? "muted" : "idle");
+        useTabs.getState().setError(fmt(muted ? cs.mutedOn : cs.mutedOff, { name: active.name }));
+      },
+    },
     { id: "zen-toggle", title: ft.cmdZen, run: () => ui.toggleZen() },
     { id: "changelog-open", title: cl.command, run: () => void useChangelog.getState().show() },
   ];

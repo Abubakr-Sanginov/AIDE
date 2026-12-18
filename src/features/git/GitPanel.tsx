@@ -6,6 +6,7 @@ import {
   Check,
   ChevronDown,
   ChevronRight,
+  Copy,
   Download,
   FileText,
   GitBranch,
@@ -16,14 +17,15 @@ import {
   Trash2,
   Undo2,
 } from "lucide-react";
-import type { GitFile } from "@/api/git";
+import { gitLogFile, type GitFile, type GitLogEntry } from "@/api/git";
 import { useI18n } from "@/i18n";
 import { fmt, useFeatureText } from "@/i18n/features";
 import { useWorkspace } from "@/stores/workspace";
 import { useTabs } from "@/stores/tabs";
 import { useGit } from "@/features/git/store";
-import { groupFiles, isUntracked, joinRepoPath, pathsFor, splitRel, statusLetter } from "@/features/git/model";
-import { openGitDiff } from "@/features/diff/open";
+import { groupFiles, isUntracked, joinRepoPath, pathsFor, splitRel, statusLetter, toRepoPath } from "@/features/git/model";
+import { openCommitDiff, openGitDiff } from "@/features/diff/open";
+import { useSecurity } from "@/features/security/store";
 
 const LETTER_COLOR: Record<string, string> = {
   M: "text-amber-300",
@@ -35,6 +37,8 @@ const LETTER_COLOR: Record<string, string> = {
   T: "text-amber-300",
   "!": "text-red-400",
 };
+
+const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 type SectionId = "conflicts" | "staged" | "changes";
 
@@ -54,10 +58,14 @@ export function GitPanel() {
   const [collapsed, setCollapsed] = useState<Record<SectionId, boolean>>({ conflicts: false, staged: false, changes: false });
   /** Показанный ввод имени новой ветки; `null` — скрыт. */
   const [branchInput, setBranchInput] = useState<string | null>(null);
-  const [metaOpen, setMetaOpen] = useState({ branches: false, stash: false });
+  const [metaOpen, setMetaOpen] = useState({ branches: false, stash: false, history: true, worktrees: false });
   const confirmTimer = useRef<number | undefined>(undefined);
+  /** Второе нажатие «Коммит» при критичных находках аудита (первое только предупреждает). */
+  const [highArmed, setHighArmed] = useState(false);
+  const highTimer = useRef<number | undefined>(undefined);
   const branches = useGit((s) => s.branches);
   const stashes = useGit((s) => s.stashes);
+  const worktrees = useGit((s) => s.worktrees);
 
   // The .git folder is not watched, so poll while the panel is open (commands run in the terminal).
   // Branches and stashes change far less often: they are refreshed on every third tick.
@@ -74,9 +82,54 @@ export function GitPanel() {
     return () => window.clearInterval(timer);
   }, [root]);
 
-  useEffect(() => () => window.clearTimeout(confirmTimer.current), []);
+  useEffect(
+    () => () => {
+      window.clearTimeout(confirmTimer.current);
+      window.clearTimeout(highTimer.current);
+    },
+    [],
+  );
 
   const groups = useMemo(() => groupFiles(status?.files ?? []), [status]);
+
+  // История активного файла: перезагружается при смене файла, ветки и состава
+  // изменений (коммит, cherry-pick, revert), а также по кнопке «обновить».
+  const active = useTabs((s) => s.tabs.find((x) => x.id === s.activeId));
+  const rel = active && status ? toRepoPath(status.top, active.path) : null;
+  const [fileLog, setFileLog] = useState<GitLogEntry[]>([]);
+  const [logLoading, setLogLoading] = useState(false);
+  const [logError, setLogError] = useState<string | null>(null);
+  const [logTick, setLogTick] = useState(0);
+  const top = status?.top ?? null;
+  const branch = status?.branch ?? null;
+  const fileCount = status?.files.length ?? 0;
+  useEffect(() => {
+    if (!rel || !top) {
+      setFileLog([]);
+      setLogError(null);
+      setLogLoading(false);
+      return;
+    }
+    let alive = true;
+    setLogLoading(true);
+    void gitLogFile(top, rel, 30)
+      .then((list) => {
+        if (!alive) return;
+        setFileLog(list);
+        setLogError(null);
+      })
+      .catch((e) => {
+        if (!alive) return;
+        setFileLog([]);
+        setLogError(errText(e));
+      })
+      .finally(() => {
+        if (alive) setLogLoading(false);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [rel, top, branch, fileCount, logTick]);
 
   const askDiscard = (key: string, run: () => void) => {
     if (confirm === key) {
@@ -90,8 +143,25 @@ export function GitPanel() {
     confirmTimer.current = window.setTimeout(() => setConfirm(null), 3000);
   };
 
+  // Перед коммитом — быстрый аудит безопасности (один раз на проект): при критичных находках
+  // первый клик только предупреждает, второй (в течение 5 с) коммитит всё равно. Сбой скана не блокирует.
   const doCommit = async () => {
     setNotice(null);
+    if (!highArmed) {
+      const sec = useSecurity.getState();
+      if (sec.root !== root) sec.reset(root);
+      if (useSecurity.getState().status === "idle") await useSecurity.getState().scan();
+      const high = useSecurity.getState().summary.high;
+      if (high > 0) {
+        setHighArmed(true);
+        setNotice(fmt(ft.commitHighFindings, { count: high }));
+        window.clearTimeout(highTimer.current);
+        highTimer.current = window.setTimeout(() => setHighArmed(false), 5000);
+        return;
+      }
+    }
+    window.clearTimeout(highTimer.current);
+    setHighArmed(false);
     const hash = await useGit.getState().commit();
     if (hash) setNotice(fmt(ft.committed, { hash }));
   };
@@ -242,7 +312,7 @@ export function GitPanel() {
 
   const canCommit = !busy && message.trim() !== "" && groups.staged.length > 0;
 
-  const metaHeader = (id: "branches" | "stash", title: string, count: number, action: React.ReactNode) => {
+  const metaHeader = (id: "branches" | "stash" | "history" | "worktrees", title: string, count: number, action?: React.ReactNode) => {
     const open = metaOpen[id];
     return (
       <div className="group flex h-7 items-center gap-1 pl-1.5 pr-1.5">
@@ -259,6 +329,50 @@ export function GitPanel() {
       </div>
     );
   };
+
+  // Рабочие копии подсессий: удаление вторым нажатием; с несохранёнными правками — с force.
+  const worktreesSection = (
+    <div>
+      {metaHeader("worktrees", ft.worktreesTitle, worktrees.length)}
+      {metaOpen.worktrees &&
+        worktrees.map((w) => {
+          const key = "worktree:" + w.path;
+          const armed = confirm === key;
+          return (
+            <div key={key} className="flex h-7 items-center gap-1.5 pl-5 pr-1.5 text-[12.5px] hover:bg-white/[0.04]">
+              <GitBranch size={12} className="shrink-0 text-ink-500" />
+              <span className="min-w-0 flex-1 truncate text-ink-200" title={w.path}>
+                {w.branch}
+                <span className="ml-1.5 text-[10px] text-ink-600">{w.dir}</span>
+              </span>
+              {w.dirty && (
+                <span
+                  role="img"
+                  aria-label={ft.worktreeDirty}
+                  title={ft.worktreeDirty}
+                  className="size-1.5 shrink-0 rounded-full bg-amber-300"
+                />
+              )}
+              <IconBtn
+                label={armed ? ft.worktreeRemoveConfirm : ft.worktreeRemove}
+                danger={armed}
+                disabled={busy}
+                onClick={() =>
+                  askDiscard(key, () => {
+                    void useGit
+                      .getState()
+                      .worktreeRemove(w.path, w.dirty)
+                      .then(() => setNotice(ft.worktreeRemoved));
+                  })
+                }
+              >
+                {armed ? <Check size={12} /> : <Trash2 size={12} />}
+              </IconBtn>
+            </div>
+          );
+        })}
+    </div>
+  );
 
   // Ветки: переключение кликом, удаление — с подтверждением вторым нажатием.
   const branchesSection = (
@@ -359,6 +473,69 @@ export function GitPanel() {
     </div>
   );
 
+  // История активного файла: клик по строке — diff коммита (родитель → коммит),
+  // перенос и отмена коммита — с подтверждением вторым нажатием.
+  const historyRow = (e: GitLogEntry, path: string) => {
+    const pickKey = "pick:" + e.hash;
+    const revertKey = "revert:" + e.hash;
+    const short = e.hash.slice(0, 7);
+    return (
+      <div key={e.hash} className="group flex h-7 items-center gap-1.5 pl-5 pr-1.5 text-[12.5px] hover:bg-white/[0.04]">
+        <button
+          onClick={() => void openCommitDiff(status.top, path, e.hash)}
+          title={`${short} · ${e.subject}`}
+          className="flex min-w-0 flex-1 items-center gap-1.5 text-left"
+        >
+          <span className="shrink-0 font-mono text-[11px] text-ink-500">{short}</span>
+          <span className="truncate text-ink-200">{e.subject}</span>
+        </button>
+        <div className="flex shrink-0 items-center opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100">
+          <IconBtn
+            label={confirm === pickKey ? ft.cherryPickConfirm : ft.cherryPick}
+            danger={confirm === pickKey}
+            disabled={busy}
+            onClick={() => askDiscard(pickKey, () => void useGit.getState().cherryPick(e.hash))}
+          >
+            {confirm === pickKey ? <Check size={12} /> : <Copy size={12} />}
+          </IconBtn>
+          <IconBtn
+            label={confirm === revertKey ? ft.revertConfirm : ft.revert}
+            danger={confirm === revertKey}
+            disabled={busy}
+            onClick={() => askDiscard(revertKey, () => void useGit.getState().revert(e.hash))}
+          >
+            {confirm === revertKey ? <Check size={12} /> : <Undo2 size={12} />}
+          </IconBtn>
+        </div>
+      </div>
+    );
+  };
+
+  const historySection = (
+    <div>
+      {metaHeader(
+        "history",
+        ft.fileHistoryTitle,
+        fileLog.length,
+        <IconBtn label={ft.refresh} disabled={!rel} onClick={() => setLogTick((n) => n + 1)}>
+          <RefreshCw size={12} />
+        </IconBtn>,
+      )}
+      {metaOpen.history && (
+        <>
+          {!rel && <div className="px-4 py-2 text-[11.5px] leading-4 text-ink-600">{ft.fileHistoryNeedFile}</div>}
+          {rel && logError && <div className="px-4 py-2 text-[11.5px] leading-4 text-red-400">{logError}</div>}
+          {rel && !logError && fileLog.length === 0 && (
+            <div className="px-4 py-2 text-[11.5px] leading-4 text-ink-600">
+              {logLoading ? ft.fileHistoryLoading : ft.fileHistoryEmpty}
+            </div>
+          )}
+          {rel && fileLog.map((e) => historyRow(e, rel))}
+        </>
+      )}
+    </div>
+  );
+
   return (
     <div className="flex h-full flex-col">
       {header}
@@ -445,8 +622,10 @@ export function GitPanel() {
         )}
         {status.truncated && <div className="px-4 py-2 text-[11px] text-amber-300">{ft.truncated}</div>}
         <div className="mt-1 border-t border-white/[0.055] pt-1">
+          {historySection}
           {branchesSection}
           {stashSection}
+        {worktreesSection}
         </div>
       </div>
     </div>

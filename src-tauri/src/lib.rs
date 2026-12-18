@@ -18,6 +18,7 @@ mod mcp;
 mod studio;
 mod project_context;
 mod remote_session;
+mod startup_log;
 mod skills;
 mod skills_remote;
 mod checkpoints;
@@ -454,8 +455,15 @@ fn read_toml_key(path: &PathBuf, key: &str) -> Option<String> {
     None
 }
 
+/// Отметка от интерфейса: какая фаза запуска идёт. Нужна только журналу.
+#[tauri::command(async)]
+fn startup_ping(phase: String) {
+    startup_log::ping(&phase);
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    startup_log::init();
     remote_session::prepare_webview();
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
@@ -481,7 +489,9 @@ pub fn run() {
         .manage(ext_host::HostState::default())
         .manage(ext_host::WebviewHtml::default())
         .register_uri_scheme_protocol("aideext", ext_host::serve_webview)
-        .invoke_handler(tauri::generate_handler![
+        .invoke_handler({
+            let inner: fn(tauri::ipc::Invoke<tauri::Wry>) -> bool = tauri::generate_handler![
+            startup_ping,
             open_workspace,
             fs_commands::list_dir,
             fs_commands::read_file,
@@ -501,6 +511,11 @@ pub fn run() {
             git_service::git_commit,
             git_service::git_diff_file,
             git_service::git_log,
+            git_service::git_blame,
+            git_service::git_log_file,
+            git_service::git_file_commit,
+            git_service::git_cherry_pick,
+            git_service::git_revert,
             git_service::git_branches,
             git_service::git_checkout,
             git_service::git_diff_unified,
@@ -634,11 +649,24 @@ pub fn run() {
             background::background_read,
             background::background_stop,
             worktree::worktree_create,
+            worktree::worktree_list,
+            worktree::worktree_remove,
             websearch::search_key_save,
             websearch::search_key_has,
             websearch::search_key_clear,
-        ])
+            ];
+            // Обёртка нужна журналу: на чужой машине видно, какая команда выполняется
+            // и какая не вернулась — это и есть место зависания.
+            move |invoke| {
+                let name = invoke.message.command().to_string();
+                startup_log::command_start(&name);
+                let handled = inner(invoke);
+                startup_log::command_end(&name);
+                handled
+            }
+        })
         .setup(|app| {
+            startup_log::event("окно создано");
             mcp::autostart(app.handle());
             Ok(())
         })
@@ -646,7 +674,11 @@ pub fn run() {
         .expect("error while building tauri application");
 
     app.run(|app_handle, event| {
+        if let tauri::RunEvent::Ready = event {
+            startup_log::event("Ready: интерфейс загружен");
+        }
         if let tauri::RunEvent::Exit = event {
+            startup_log::event("выход");
             terminal::kill_on_exit(app_handle);
             lsp::stop_all(app_handle);
             dap::stop(app_handle);

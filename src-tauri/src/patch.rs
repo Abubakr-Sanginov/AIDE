@@ -8,8 +8,6 @@ use std::path::{Component, Path, PathBuf};
 #[derive(Debug, Clone)]
 pub struct Hunk {
     pub old_start: usize,
-    pub old_count: usize,
-    pub new_count: usize,
     /// (' ', '-', '+', text)
     pub lines: Vec<(char, String)>,
 }
@@ -111,7 +109,7 @@ pub fn parse_patch(diff: &str) -> Result<Vec<FilePatch>, String> {
                     break;
                 }
             }
-            let mut hunk = Hunk { old_start, old_count, new_count, lines: Vec::new() };
+            let mut hunk = Hunk { old_start, lines: Vec::new() };
             let mut need_old = old_count;
             let mut need_new = new_count;
             while need_old > 0 || need_new > 0 {

@@ -28,6 +28,7 @@ import {
   foldGutter,
   foldKeymap,
   indentOnInput,
+  indentUnit,
 } from "@codemirror/language";
 import { highlightSelectionMatches, searchKeymap } from "@codemirror/search";
 import { useTabs, type Tab } from "@/stores/tabs";
@@ -47,9 +48,11 @@ import { lspExtensionFor, useLsp } from "@/features/lsp/client";
 import { bindDebug, debugExtension } from "@/features/debug/cm";
 import { ghostCompletion } from "@/features/editor/ghost";
 import { canDebug } from "@/lib/breakpoints";
-import { gitDiffUnified } from "@/api/git";
+import { gitBlame, gitDiffUnified } from "@/api/git";
 import { useGit } from "@/features/git/store";
 import { createGitGutter, type GitGutter } from "@/features/git/gutter";
+import { createBlameGutter, type BlameGutter } from "@/features/git/blameGutter";
+import { blameRows } from "@/features/git/blameModel";
 import { isConflict, isUntracked, isUnstaged, toRepoPath } from "@/features/git/model";
 import { changedLines, parseUnifiedDiff, type ChangeKind } from "@/lib/gitDiff";
 import { openGitDiff } from "@/features/diff/open";
@@ -60,12 +63,44 @@ import {
   removedLineMarks,
   setInlineEditDecos,
 } from "@/lib/inlineEdit";
+import {
+  autoSaveDelayMs,
+  editorFontSize,
+  editorTabSize,
+  editorWordWrap,
+  onEditorSettingsChange,
+} from "@/lib/editorSettings";
+import { saveTab } from "@/features/editor/saveTab";
 
 // Theme / snippets / grammars from installed VS Code extensions are swapped at runtime.
 const appearance = new Compartment();
 const extra = new Compartment();
 // Language server (completion by types, hover, F12, F2, errors): attached once its server is ready.
 const lspConf = new Compartment();
+// Look and behaviour from Settings → Editor: changed while the file stays open.
+const lookConf = new Compartment();
+const wrapConf = new Compartment();
+const tabConf = new Compartment();
+
+/** Font size and the line height that goes with it (the base theme fixes 25px at 14px). */
+function lookTheme() {
+  const px = editorFontSize();
+  const line = Math.round(px * 1.75);
+  return EditorView.theme({
+    "&": { fontSize: `${px}px` },
+    ".cm-content": { lineHeight: `${line}px` },
+    ".cm-gutters": { fontSize: `${Math.max(10, px - 2)}px`, lineHeight: `${line}px` },
+  });
+}
+
+function wrapExt() {
+  return editorWordWrap() ? EditorView.lineWrapping : [];
+}
+
+function tabExt() {
+  const n = editorTabSize();
+  return [EditorState.tabSize.of(n), indentUnit.of(" ".repeat(n))];
+}
 
 export function CodeEditor({ tab }: { tab: Tab }) {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -75,6 +110,7 @@ export function CodeEditor({ tab }: { tab: Tab }) {
   const pendingInsert = useTabs((s) => s.pendingInsert);
   const inlineEdit = useInlineEdit();
   const gutterRef = useRef<GitGutter | null>(null);
+  const blameRef = useRef<BlameGutter | null>(null);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -93,12 +129,29 @@ export function CodeEditor({ tab }: { tab: Tab }) {
       },
     });
     gutterRef.current = gitGutter;
+    // Полоса blame: подписи ставит эффект ниже, когда переключатель включён.
+    const blameGutter = createBlameGutter();
+    blameRef.current = blameGutter;
+
+    // Autosave: after the configured pause a dirty tab is written; 0 — off.
+    let autoSaveTimer: number | undefined;
+    const scheduleAutoSave = () => {
+      window.clearTimeout(autoSaveTimer);
+      const delay = autoSaveDelayMs();
+      if (!delay) return;
+      autoSaveTimer = window.setTimeout(() => {
+        autoSaveTimer = undefined;
+        const t = useTabs.getState().tabs.find((x) => x.id === tab.id);
+        if (t?.dirty) void saveTab(tab.id);
+      }, delay);
+    };
 
     const view = new EditorView({
       state: EditorState.create({
         doc: tab.content,
         extensions: [
           gitGutter.extension,
+          blameGutter.extension,
           debugExtension(tab.path, canDebug(tab.name)),
           lineNumbers(),
           highlightActiveLineGutter(),
@@ -140,6 +193,9 @@ export function CodeEditor({ tab }: { tab: Tab }) {
           inlineEditField,
           ghostCompletion(tab.path),
           editorTheme,
+          lookConf.of(lookTheme()),
+          wrapConf.of(wrapExt()),
+          tabConf.of(tabExt()),
           appearance.of(appearanceFor()),
           extra.of([]),
           lspConf.of([]),
@@ -148,6 +204,7 @@ export function CodeEditor({ tab }: { tab: Tab }) {
           EditorView.updateListener.of((update) => {
             if (update.docChanged) {
               setContent(tab.id, update.state.doc.toString());
+              scheduleAutoSave();
               if (useInlineEdit.getState().tabId === tab.id) {
                 useInlineEdit.getState().close();
               }
@@ -201,6 +258,16 @@ export function CodeEditor({ tab }: { tab: Tab }) {
         applyExtensions();
       }
     });
+    // Settings → Editor changes apply to the open file at once.
+    const unsubscribeSettings = onEditorSettingsChange(() => {
+      view.dispatch({
+        effects: [
+          lookConf.reconfigure(lookTheme()),
+          wrapConf.reconfigure(wrapExt()),
+          tabConf.reconfigure(tabExt()),
+        ],
+      });
+    });
 
     const head = view.state.selection.main.head;
     const line = view.state.doc.lineAt(head);
@@ -221,9 +288,11 @@ export function CodeEditor({ tab }: { tab: Tab }) {
 
     return () => {
       alive = false;
+      window.clearTimeout(autoSaveTimer);
       unsubscribe();
       unsubscribeLsp();
       unsubscribeDiag();
+      unsubscribeSettings();
       unbindDebug();
       unregisterView(tab.path, view);
       window.removeEventListener("aide-inline-accept", onAccept);
@@ -231,6 +300,7 @@ export function CodeEditor({ tab }: { tab: Tab }) {
         useInlineEdit.getState().close();
       }
       gutterRef.current = null;
+      blameRef.current = null;
       viewRef.current = null;
       view.destroy();
     };
@@ -250,6 +320,7 @@ export function CodeEditor({ tab }: { tab: Tab }) {
   // Полоски против индекса: пересчитываются при смене статуса Git и после сохранения файла.
   // У несохранённого файла номера строк не совпадают с диском, поэтому полоски снимаются.
   const gitStatus = useGit((s) => s.status);
+  const blameOn = useGit((s) => s.blameOn);
   useEffect(() => {
     const view = viewRef.current;
     const gutter = gutterRef.current;
@@ -290,6 +361,41 @@ export function CodeEditor({ tab }: { tab: Tab }) {
       alive = false;
     };
   }, [gitStatus, tab.path, tab.dirty]);
+
+  // Полоса blame: автор и возраст последнего изменения каждой строки.
+  // У несохранённого файла номера строк расходятся с диском — подписи снимаются.
+  useEffect(() => {
+    const view = viewRef.current;
+    const blame = blameRef.current;
+    if (!view || !blame) return;
+    const hide = () => blame.set(view, null);
+    if (!blameOn || tab.dirty || !gitStatus) {
+      hide();
+      return;
+    }
+    const rel = toRepoPath(gitStatus.top, tab.path);
+    const file = rel ? gitStatus.files.find((f) => f.path === rel || f.orig_path === rel) : undefined;
+    if (!rel || !file || isUntracked(file) || isConflict(file)) {
+      hide();
+      return;
+    }
+    let alive = true;
+    void gitBlame(gitStatus.top, file.path)
+      .then((lines) => {
+        if (!alive || !viewRef.current || !blameRef.current) return;
+        const ft = featureText();
+        blameRef.current.set(
+          viewRef.current,
+          blameRows(lines, Math.floor(Date.now() / 1000), ft.blameUncommitted, (t) => new Date(t * 1000).toLocaleString()),
+        );
+      })
+      .catch(() => {
+        if (alive && viewRef.current) blameRef.current?.set(viewRef.current, null);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [blameOn, gitStatus, tab.path, tab.dirty]);
 
   const pendingGoto = useTabs((s) => s.pendingGoto);
   useEffect(() => {

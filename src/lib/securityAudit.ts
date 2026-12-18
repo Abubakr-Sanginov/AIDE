@@ -151,6 +151,21 @@ export function isSkippedDir(name: string): boolean {
   return SKIP_DIRS.has(name.toLowerCase());
 }
 
+/** По каким путям видно, что файл — тест или фикстура. */
+const TEST_PATH = /(?:^|\/)(?:tests?|__tests__|__mocks__|spec|specs|fixtures?|testdata)\//i;
+const TEST_FILE = /(?:\.(?:test|spec)\.[a-z0-9]+$|_test\.(?:py|go|rs|ts)$|^test_.*\.py$)/i;
+
+/**
+ * Файл — тест или фикстура. В них опасный код и поддельные ключи лежат
+ * строками-примерами (`file("src/x.ts", ["eval(v);"])`), поэтому совпадение
+ * внутри кавычек здесь считается образцом, а не настоящей уязвимостью.
+ * Всё, что в тесте написано кодом, а не строкой, проверяется как обычно.
+ */
+export function isTestPath(path: string): boolean {
+  const normalized = path.replace(/\\/g, "/");
+  return TEST_PATH.test(normalized) || TEST_FILE.test(normalized);
+}
+
 /** Смотрим ли такой файл (бинарники, сгенерированное и чужие папки — нет). */
 export function isScannable(path: string): boolean {
   const normalized = path.replace(/\\/g, "/");
@@ -218,7 +233,7 @@ interface LineRule {
   /** Файлы, которые правилу не интересны. */
   skipFiles?: RegExp;
   /** Дополнительный фильтр: вернуть false, чтобы не показывать находку. */
-  accept?: (match: RegExpExecArray) => boolean;
+  accept?: (match: RegExpExecArray, line: string) => boolean;
   maxPerFile?: number;
 }
 
@@ -227,18 +242,47 @@ const DOCS = /\.(?:md|mdx|markdown|rst|txt|adoc)$/i;
 /** Тестовые заглушки и примеры: токен в строке assert — это не утёкший ключ. */
 const FIXTURE = /assert|expect\(|fixture|example|sample|dummy|fake|redact_secrets|looks_like_secret/i;
 
+/**
+ * Значение похоже на настоящий случайный ключ. Заглушки из тестов и примеров
+ * (`sk-ant-oat01-AAAA…`, `sk-proj-abcdefghijklmnop…`) случайными не выглядят:
+ * в них длинные повторы, алфавитные последовательности или слова-маркеры.
+ * Иначе аудит находит собственные фикстуры и перестаёт быть полезным.
+ */
+export function isPlausibleToken(value: string): boolean {
+  const body = value.replace(/^(?:sk-(?:ant-|proj-)?|github_pat_|gh[pousr]_|glpat-|xox[abprs]-|AKIA|ASIA|AIza)/, "");
+  if (body.length < 16) return false;
+  if (/(?:test|dummy|example|sample|fake|redact|placeholder|changeme|your[_-])/i.test(body)) return false;
+  if (/(.)\1{5,}/.test(body)) return false;
+  if (/(?:abcdefgh|ijklmnop|qrstuvwx|zyxwvuts|12345678|98765432|ABCDEFGH)/i.test(body)) return false;
+  if (new Set(body).size < 8) return false;
+  return true;
+}
+
+/**
+ * Заголовок ключа без правдоподобного тела — макет. Настоящий PEM либо
+ * заканчивается на этом заголовке (тело начнётся со следующей строки), либо
+ * несёт длинную base64-строку сразу за ним.
+ */
+function looksLikeRealPem(line: string, match: RegExpExecArray): boolean {
+  const rest = line.slice((match.index ?? 0) + match[0].length);
+  if (!rest.replace(/^[\s"'`;,\\]+/, "")) return true;
+  return /[A-Za-z0-9+/=]{40,}/.test(rest);
+}
+
 const RULES: LineRule[] = [
   {
     id: "private-key",
     severity: "high",
     re: /-----BEGIN (?:[A-Z0-9 ]+ )?PRIVATE KEY-----/g,
     skipFiles: DOCS,
+    accept: (m, line) => looksLikeRealPem(line, m),
   },
   {
     id: "aws-key",
     severity: "high",
     re: /\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/g,
     mask: 0,
+    accept: (m) => isPlausibleToken(m[0]),
     skipFiles: NO_ENV_LIKE,
     skipLine: FIXTURE,
   },
@@ -247,6 +291,7 @@ const RULES: LineRule[] = [
     severity: "high",
     re: /\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})\b/g,
     mask: 0,
+    accept: (m) => isPlausibleToken(m[0]),
     skipFiles: NO_ENV_LIKE,
     skipLine: FIXTURE,
   },
@@ -255,6 +300,7 @@ const RULES: LineRule[] = [
     severity: "high",
     re: /\b(?:sk-(?:ant-|proj-)?[A-Za-z0-9_-]{20,}|AIza[0-9A-Za-z_-]{30,}|xox[abprs]-[A-Za-z0-9-]{10,}|glpat-[A-Za-z0-9_-]{20,})\b/g,
     mask: 0,
+    accept: (m) => isPlausibleToken(m[0]),
     skipFiles: NO_ENV_LIKE,
     skipLine: FIXTURE,
   },
@@ -417,6 +463,71 @@ export function insideStringLiteral(line: string, index: number): boolean {
   return single || double || tick;
 }
 
+/**
+ * Совпадение внутри литерала регулярного выражения — это шаблон, а не вызов:
+ * `re: /dangerouslySetInnerHTML/g` сам по себе ничего не рендерит, а `eval(`
+ * в регулярке ничего не выполняет.
+ */
+export function insideRegexLiteral(line: string, index: number): boolean {
+  let i = 0;
+  while (i < index) {
+    const ch = line[i];
+    // Строки пропускаем целиком: в них и `//`, и `/.../` — просто текст.
+    if (ch === '"' || ch === "'" || ch === "`") {
+      const quote = ch;
+      i++;
+      while (i < line.length && line[i] !== quote) {
+        if (line[i] === "\\") i++;
+        i++;
+      }
+      i++;
+      continue;
+    }
+    if (ch !== "/") {
+      i++;
+      continue;
+    }
+    if (line[i + 1] === "/" || line[i + 1] === "*") return false;
+    if (!canStartRegex(line, i)) {
+      i++;
+      continue;
+    }
+    let j = i + 1;
+    let inClass = false;
+    let closed = -1;
+    while (j < line.length) {
+      const c = line[j];
+      if (c === "\\") {
+        j += 2;
+        continue;
+      }
+      if (c === "[") inClass = true;
+      else if (c === "]") inClass = false;
+      else if (c === "/" && !inClass) {
+        closed = j;
+        break;
+      }
+      j++;
+    }
+    if (closed < 0) {
+      i++;
+      continue;
+    }
+    if (index > i && index < closed) return true;
+    i = closed + 1;
+  }
+  return false;
+}
+
+/** Перед `/` стоит то, после чего начинается литерал регулярного выражения. */
+function canStartRegex(line: string, i: number): boolean {
+  let k = i - 1;
+  while (k >= 0 && /\s/.test(line[k])) k--;
+  if (k < 0) return true;
+  if (/[=(,:;[!&|?{}+\-*%<>~^]/.test(line[k])) return true;
+  return /\b(?:return|typeof|case|in|of|new|delete|void|throw|else|do)$/.test(line.slice(0, k + 1));
+}
+
 /** Правило unsafe-yaml не должно срабатывать на безопасный загрузчик. */
 function safeYaml(line: string): boolean {
   return /\bSafeLoader\b|\bsafe_load\b/.test(line);
@@ -451,6 +562,7 @@ function auditFile(file: AuditInputFile, ctx: FileContext, out: AuditFinding[], 
   // Минифицированный файл: одна гигантская строка — разбирать бессмысленно.
   if (lines.length <= 3 && (lines[0]?.length ?? 0) > 4000) return;
   const applicable = RULES.filter((r) => ruleApplies(r, file.path, ctx.lang));
+  const testFile = isTestPath(file.path);
 
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
@@ -464,8 +576,12 @@ function auditFile(file: AuditInputFile, ctx: FileContext, out: AuditFinding[], 
       if ((ctx.counts.get(rule.id) ?? 0) >= cap) continue;
       for (const match of line.matchAll(rule.re)) {
         if (match.index === undefined) continue;
-        if (rule.accept && !rule.accept(match)) continue;
+        if (rule.accept && !rule.accept(match, line)) continue;
+        // В тестах опасный код и ключи лежат строками-примерами: это образец, не нарушение.
+        if (testFile && insideStringLiteral(line, match.index)) continue;
         if (!SECRET_IN_STRING.has(rule.id) && insideStringLiteral(line, match.index)) continue;
+        // Шаблон внутри регулярного выражения ничего не вызывает и не рендерит.
+        if (insideRegexLiteral(line, match.index)) continue;
         const groupIndex = rule.mask ?? 0;
         const secret = match[groupIndex] ?? match[0];
         const secretAt = line.indexOf(secret, match.index);

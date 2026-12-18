@@ -82,6 +82,9 @@ export function TestPanel() {
   const ranFilter = useTests((s) => s.ranFilter);
   const error = useTests((s) => s.error);
   const filter = useTests((s) => s.filter);
+  const history = useTests((s) => s.history);
+  const ranFile = useTests((s) => s.ranFile);
+  const [historyOpen, setHistoryOpen] = useState(false);
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
   const [failedOnly, setFailedOnly] = useState(false);
   const [showOutput, setShowOutput] = useState(false);
@@ -115,6 +118,11 @@ export function TestPanel() {
     for (const c of cases) counts[c.status] += 1;
     return counts;
   }, [cases]);
+  // Имён для «прогнать упавшие»: по одному прогону на имя, поэтому считаем уникальные.
+  const failedNames = useMemo(
+    () => [...new Set(cases.filter((c) => c.status === "failed").map((c) => c.name.trim()).filter(Boolean))],
+    [cases],
+  );
 
   const visible = useMemo(
     () => (failedOnly ? cases.filter((c) => c.status === "failed") : cases),
@@ -208,6 +216,77 @@ export function TestPanel() {
                   <X size={12} />
                 </IconButton>
               )}
+              {!!failedNames.length && !!runner?.filter && (
+                <button
+                  type="button"
+                  disabled={running}
+                  title={text.runFailedHint}
+                  onClick={() => {
+                    const names = failedNames.slice(0, 12);
+                    if (names.length === 1) void useTests.getState().run({ filter: names[0] });
+                    else void useTests.getState().runFailed();
+                  }}
+                  className="flex h-7 shrink-0 items-center gap-1 rounded-md border border-red-400/30 bg-red-400/10 px-1.5 text-[10px] whitespace-nowrap text-red-200 transition-colors duration-150 hover:bg-red-400/20 disabled:opacity-50"
+                >
+                  <RotateCcw size={10} />
+                  {fmt(text.runFailed, { n: failedNames.length })}
+                </button>
+              )}
+            </div>
+          )}
+
+          {!!history.length && (
+            <div className="mb-2">
+              <button
+                type="button"
+                aria-expanded={historyOpen}
+                onClick={() => setHistoryOpen((v) => !v)}
+                className="flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wide text-ink-500 hover:text-ink-200"
+              >
+                <ChevronRight
+                  size={11}
+                  className={historyOpen ? "rotate-90 transition-transform" : "transition-transform"}
+                />
+                {text.history}
+                <span className="rounded-full bg-white/[0.07] px-1.5 text-center font-normal text-ink-300">
+                  {history.length}
+                </span>
+              </button>
+              {historyOpen && (
+                <div className="mt-1 space-y-0.5">
+                  {history.map((h, i) => (
+                    <button
+                      key={`${h.at}-${i}`}
+                      type="button"
+                      title={text.historyHint}
+                      disabled={running || !h.runnerId}
+                      onClick={() => {
+                        useTests.getState().setRunner(h.runnerId);
+                        void useTests.getState().rerun(h);
+                      }}
+                      className="flex w-full items-center gap-1.5 rounded px-1 py-0.5 text-left text-[10px] text-ink-400 hover:bg-white/[0.05] disabled:opacity-50"
+                    >
+                      {h.ok === null ? (
+                        <CircleSlash size={10} className="shrink-0 text-amber-300" />
+                      ) : h.ok ? (
+                        <CheckCircle2 size={10} className="shrink-0 text-emerald-300" />
+                      ) : (
+                        <XCircle size={10} className="shrink-0 text-red-300" />
+                      )}
+                      <span className="shrink-0">
+                        {new Date(h.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+                      </span>
+                      <span className="shrink-0">
+                        {h.passed}/{h.failed}
+                      </span>
+                      <span className="min-w-0 flex-1 truncate text-ink-600">
+                        {h.file ?? (h.filters?.length ? h.filters.join(", ") : (h.filter ?? ""))}
+                      </span>
+                      <span className="shrink-0">{seconds(h.durationMs)}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
           )}
 
@@ -269,6 +348,11 @@ export function TestPanel() {
                       {ranFilter}
                     </span>
                   )}
+                  {!ranFilter && !!ranFile && (
+                    <span className="ml-auto max-w-[45%] truncate text-[10px] text-ink-600" title={ranFile}>
+                      {ranFile}
+                    </span>
+                  )}
                 </div>
               )}
             </>
@@ -301,20 +385,33 @@ export function TestPanel() {
               return (
                 <div key={key}>
                   {!!group.file && (
-                    <button
-                      type="button"
-                      onClick={() => setCollapsed((c) => ({ ...c, [key]: !c[key] }))}
-                      className="flex w-full items-center gap-1 rounded-md px-1 py-1 text-left text-[11px] text-ink-400 hover:bg-white/[0.04] hover:text-ink-100"
-                    >
-                      <ChevronRight
-                        size={12}
-                        className={"transition-transform duration-150 " + (closed ? "" : "rotate-90")}
-                      />
-                      <FileCode2 size={12} className="shrink-0" />
-                      <span className="truncate" title={group.file}>
-                        {group.file}
-                      </span>
-                    </button>
+                    <div className="flex items-center gap-0.5">
+                      <button
+                        type="button"
+                        onClick={() => setCollapsed((c) => ({ ...c, [key]: !c[key] }))}
+                        className="flex min-w-0 flex-1 items-center gap-1 rounded-md px-1 py-1 text-left text-[11px] text-ink-400 hover:bg-white/[0.04] hover:text-ink-100"
+                      >
+                        <ChevronRight
+                          size={12}
+                          className={"transition-transform duration-150 " + (closed ? "" : "rotate-90")}
+                        />
+                        <FileCode2 size={12} className="shrink-0" />
+                        <span className="truncate" title={group.file}>
+                          {group.file}
+                        </span>
+                      </button>
+                      {!!runner?.file && canRun && (
+                        <button
+                          type="button"
+                          title={`${text.runFileHint}: ${group.file}`}
+                          aria-label={text.runFileHint}
+                          onClick={() => void useTests.getState().run({ file: group.file })}
+                          className="shrink-0 rounded p-1 text-ink-600 transition-colors duration-150 hover:bg-white/[0.06] hover:text-brand-300"
+                        >
+                          <Play size={11} />
+                        </button>
+                      )}
+                    </div>
                   )}
                   {!closed &&
                     group.cases.map((c, i) => {

@@ -1,4 +1,4 @@
-import { AlertTriangle, CircleAlert, GitBranch, Loader2, ShieldAlert, Sparkles, WifiOff } from "lucide-react";
+import { AlertTriangle, CircleAlert, GitBranch, Loader2, ShieldAlert, Sparkles, UserRound, WifiOff } from "lucide-react";
 import { invoke } from "@tauri-apps/api/core";
 import { useUi } from "@/stores/ui";
 import { useEffect, useState } from "react";
@@ -11,9 +11,15 @@ import { basename } from "@/lib/fsUtils";
 import { useExtHost } from "@/features/exthost/store";
 import { useSecurity } from "@/features/security/store";
 import { useSecurityText } from "@/features/security/strings";
+import { useGit } from "@/features/git/store";
+import { isSecretPath } from "@/lib/completion";
+import { completionEnabled, completionMuted } from "@/lib/completionSettings";
+import { useCompletion, type CompletionStatus } from "@/features/editor/completionState";
+import { completionStrings } from "@/features/editor/completionStrings";
+import { requestSettingsPage } from "@/features/settings/settingsPage";
 
 export function StatusBar() {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const ft = useFeatureText();
   const root = useWorkspace((s) => s.root);
   const active = useTabs((s) => s.tabs.find((tab) => tab.id === s.activeId));
@@ -29,7 +35,21 @@ export function StatusBar() {
   const secText = useSecurityText();
   const secRisky = useSecurity((s) => s.summary.high + s.summary.medium);
   const secStatus = useSecurity((s) => s.status);
+  const blameOn = useGit((s) => s.blameOn);
+  const completionRaw = useCompletion((s) => s.status);
   const [branch, setBranch] = useState<string | null>(null);
+  let compStatus: CompletionStatus;
+  if (!completionEnabled()) compStatus = "off";
+  else if (!active) compStatus = "no-editor";
+  else if (isSecretPath(active.path)) compStatus = "secret";
+  else if (completionMuted(active.path)) compStatus = "muted";
+  else if (completionRaw === "off" || completionRaw === "secret" || completionRaw === "no-editor" || completionRaw === "muted") compStatus = "idle";
+  else compStatus = completionRaw;
+  const cs = completionStrings(lang);
+  const compKey =
+    compStatus === "no-editor" ? "noEditor" : compStatus === "no-key" ? "noKey" : compStatus === "no-model" ? "noModel" : compStatus;
+  const compLabel = cs.status[compKey];
+  const compShort = cs.short[compKey];
   const counts = Object.values(diagnostics).reduce((acc, list) => {
     for (const d of list) {
       if (d.severity === 0) acc.errors++;
@@ -103,6 +123,17 @@ export function StatusBar() {
             {root ? basename(root) : t("statusBar.noFolder")}
           </span>
         )}
+        {branch && active && (
+          <button
+            onClick={() => useGit.getState().toggleBlame()}
+            title={blameOn ? ft.blameOn : ft.blameToggle}
+            aria-pressed={blameOn}
+            className={"flex shrink-0 items-center gap-1 hover:text-ink-100 " + (blameOn ? "text-brand-300" : "")}
+          >
+            <UserRound size={12} />
+            {ft.blameTitle}
+          </button>
+        )}
         <button onClick={openProblems} className="flex shrink-0 items-center gap-2 hover:text-ink-100" title="Problems">
           <span className="flex items-center gap-1">
             <CircleAlert size={12} />
@@ -152,6 +183,33 @@ export function StatusBar() {
             <span className="tabular-nums">{secRisky}</span>
           </button>
         )}
+        <button
+          onClick={() => {
+            requestSettingsPage("agent");
+            useUi.getState().setPanel("settings");
+          }}
+          title={`${cs.title}: ${compLabel}`}
+          aria-label={`${cs.title}: ${compLabel}`}
+          className={
+            "flex shrink-0 items-center gap-1 transition-colors hover:text-ink-100 " +
+            (compStatus === "error" || compStatus === "no-key" || compStatus === "no-model" || compStatus === "limit"
+              ? "text-amber-300"
+              : compStatus === "loading"
+                ? "text-teal-200"
+                : compStatus === "off" || compStatus === "muted"
+                  ? "text-ink-500"
+                  : "text-ink-400")
+          }
+        >
+          {compStatus === "loading" || compStatus === "waiting" ? (
+            <Loader2 size={11} className="animate-spin" />
+          ) : compStatus === "error" || compStatus === "no-key" || compStatus === "no-model" || compStatus === "limit" ? (
+            <AlertTriangle size={11} />
+          ) : (
+            <Sparkles size={11} />
+          )}
+          <span className="hidden xl:inline">{compShort}</span>
+        </button>
         {model && (
           <span
             className="flex max-w-[240px] items-center gap-1 truncate"
