@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { readFileSync, statSync } from "node:fs";
 
 // The repository must never track scratch scripts, harvested cookies or model weights:
 // one `git add -A` is enough to drag them into the public history. These rules guard that.
@@ -47,4 +47,24 @@ test(".gitignore keeps probe scripts and local drafts out of commits", (t) => {
   for (const rule of ["/*.cjs", "/ml/", ".aide/codex-for-oss-application.md", ".aide/launch-announcement.md"]) {
     assert.ok(lines.includes(rule), `.gitignore lost the rule ${rule}`);
   }
+});
+
+const MAX_TRACKED_BYTES = 30 * 1024 * 1024;
+// The site ships installers and the Android build on purpose; nothing else belongs in git at that size.
+const BIG_FILE_ALLOWED = /^site\/downloads\//;
+
+test("no huge binary sneaks into git outside the site downloads", (t) => {
+  if (!tracked) return t.skip("git is not available");
+  const big: string[] = [];
+  for (const file of tracked) {
+    if (BIG_FILE_ALLOWED.test(file)) continue;
+    let size = 0;
+    try {
+      size = statSync(file).size;
+    } catch {
+      continue; // удалён в рабочей копии — проверять нечего
+    }
+    if (size > MAX_TRACKED_BYTES) big.push(`${file} (${Math.round(size / 1024 / 1024)} MB)`);
+  }
+  assert.deepEqual(big, [], `move large files out of git: ${big.join(", ")}`);
 });

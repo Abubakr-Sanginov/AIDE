@@ -55,6 +55,15 @@ jobs:
       - name: Clippy
         working-directory: src-tauri
         run: cargo clippy --lib --locked -- -D warnings
+      - name: Formatting
+        working-directory: src-tauri
+        run: cargo fmt --check
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-audit
+      - name: Rust security audit
+        working-directory: src-tauri
+        run: cargo audit
 
   secrets:
     name: Secret scan (gitleaks)
