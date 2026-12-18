@@ -37,3 +37,9 @@ brag-output/
 site/*.log
 src-tauri/*.log
 .claude/settings.local.json
+
+# Local scratch scripts, probing artefacts and model sandboxes
+/*.cjs
+/ml/
+.aide/codex-for-oss-application.md
+.aide/launch-announcement.md
