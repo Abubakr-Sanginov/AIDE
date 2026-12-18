@@ -35,15 +35,27 @@ fn state_path(app: &tauri::AppHandle) -> Result<PathBuf, String> {
 
 /// Прежнее место состояния (roaming-профиль): читаем один раз, чтобы не потерять настройки.
 fn legacy_path(app: &tauri::AppHandle) -> Option<PathBuf> {
-    app.path().app_config_dir().ok().map(|d| d.join("state.json"))
+    app.path()
+        .app_config_dir()
+        .ok()
+        .map(|d| d.join("state.json"))
 }
 
 /// Атомарная запись: обрыв посреди записи не портит сохранённое.
+/// Прежний файл остаётся рядом копией (`state.json.bak`): если после сбоя основной
+/// файл пропадёт или повредится, настройки и чаты вернутся из неё.
 fn write_all(path: &PathBuf, map: &BTreeMap<String, String>) -> Result<(), String> {
     let json = serde_json::to_string(map).map_err(|e| e.to_string())?;
     let tmp = path.with_extension("json.tmp");
     fs::write(&tmp, json).map_err(|e| e.to_string())?;
+    if path.exists() {
+        let _ = fs::copy(path, backup_path(path));
+    }
     fs::rename(&tmp, path).map_err(|e| e.to_string())
+}
+
+fn backup_path(path: &PathBuf) -> PathBuf {
+    path.with_extension("json.bak")
 }
 
 /// Переносит состояние из прежнего файла, если в новом месте его ещё нет.
@@ -75,24 +87,41 @@ fn valid_key(key: &str) -> bool {
 }
 
 /// Читает файл. Повреждённый файл не затираем: откладываем его в сторону.
-fn read_all(path: &PathBuf) -> BTreeMap<String, String> {
-    let Ok(text) = fs::read_to_string(path) else {
-        return BTreeMap::new();
-    };
+fn read_map(path: &PathBuf) -> Option<BTreeMap<String, String>> {
+    let text = fs::read_to_string(path).ok()?;
     match serde_json::from_str::<BTreeMap<String, String>>(&text) {
-        Ok(map) => map,
+        Ok(map) => Some(map),
         Err(_) => {
             let _ = fs::rename(path, path.with_extension("json.corrupt"));
-            BTreeMap::new()
+            None
         }
     }
 }
 
+fn read_all(path: &PathBuf) -> BTreeMap<String, String> {
+    read_map(path).unwrap_or_default()
+}
+
+/// Состояние приложения. Если основной файл пропал или повреждён, берётся последняя
+/// удачная копия и возвращается на место — чтобы следующий запуск снова её видел.
+fn load_state(path: &PathBuf) -> Option<BTreeMap<String, String>> {
+    if let Some(map) = read_map(path) {
+        return Some(map);
+    }
+    let bak = backup_path(path);
+    let map = read_map(&bak)?;
+    let _ = fs::copy(&bak, path);
+    Some(map)
+}
+
 #[tauri::command(async)]
-pub fn kv_load(app: tauri::AppHandle, lock: State<KvLock>) -> Result<BTreeMap<String, String>, String> {
+pub fn kv_load(
+    app: tauri::AppHandle,
+    lock: State<KvLock>,
+) -> Result<BTreeMap<String, String>, String> {
     let _guard = lock.0.lock().map_err(|e| e.to_string())?;
     let path = state_path(&app)?;
-    let mut map = read_all(&path);
+    let mut map = load_state(&path).unwrap_or_default();
     migrate(&app, &path, &mut map);
     Ok(map)
 }
@@ -110,7 +139,7 @@ pub fn kv_save(
 ) -> Result<(), String> {
     let _guard = lock.0.lock().map_err(|e| e.to_string())?;
     let path = state_path(&app)?;
-    let mut map = read_all(&path);
+    let mut map = load_state(&path).unwrap_or_default();
     for (key, value) in changes {
         if !valid_key(&key) {
             continue;
@@ -130,4 +159,88 @@ pub fn kv_save(
         return Err("Состояние приложения слишком велико для сохранения".into());
     }
     write_all(&path, &map)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::atomic::{AtomicU32, Ordering};
+
+    static N: AtomicU32 = AtomicU32::new(0);
+
+    /// Отдельная папка на каждый тест: тесты идут параллельно.
+    fn temp_state() -> PathBuf {
+        let dir = std::env::temp_dir().join(format!(
+            "aide-kv-test-{}-{}",
+            std::process::id(),
+            N.fetch_add(1, Ordering::SeqCst)
+        ));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        dir.join("state.json")
+    }
+
+    fn cleanup(path: &PathBuf) {
+        if let Some(dir) = path.parent() {
+            let _ = fs::remove_dir_all(dir);
+        }
+    }
+
+    fn state(value: &str) -> BTreeMap<String, String> {
+        BTreeMap::from([("aide.chats".to_string(), value.to_string())])
+    }
+
+    fn chats(map: &BTreeMap<String, String>) -> Option<&str> {
+        map.get("aide.chats").map(String::as_str)
+    }
+
+    #[test]
+    fn keeps_the_previous_state_as_a_backup() {
+        let path = temp_state();
+        write_all(&path, &state("one")).unwrap();
+        assert!(
+            !backup_path(&path).exists(),
+            "первой записи нечего резервировать"
+        );
+
+        write_all(&path, &state("two")).unwrap();
+        assert_eq!(chats(&read_map(&backup_path(&path)).unwrap()), Some("one"));
+        assert_eq!(chats(&load_state(&path).unwrap()), Some("two"));
+        cleanup(&path);
+    }
+
+    #[test]
+    fn falls_back_to_the_backup_when_the_file_is_lost() {
+        let path = temp_state();
+        write_all(&path, &state("old")).unwrap();
+        write_all(&path, &state("new")).unwrap();
+        fs::remove_file(&path).unwrap();
+
+        assert_eq!(chats(&load_state(&path).unwrap()), Some("old"));
+        // Копия возвращена на место: следующий запуск читает обычный файл, а не резервную копию.
+        assert!(path.exists());
+        cleanup(&path);
+    }
+
+    #[test]
+    fn recovers_from_a_corrupted_file() {
+        let path = temp_state();
+        write_all(&path, &state("old")).unwrap();
+        write_all(&path, &state("new")).unwrap();
+        fs::write(&path, "{not json").unwrap();
+
+        assert_eq!(chats(&load_state(&path).unwrap()), Some("old"));
+        assert!(
+            path.with_extension("json.corrupt").exists(),
+            "повреждённый файл отложен в сторону"
+        );
+        cleanup(&path);
+    }
+
+    #[test]
+    fn a_fresh_install_has_no_state() {
+        let path = temp_state();
+        assert!(load_state(&path).is_none());
+        cleanup(&path);
+    }
 }
