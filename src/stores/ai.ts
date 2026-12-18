@@ -13,6 +13,7 @@ import { modelSelection, normalizeModelId } from "@/lib/modelSelection";
 import { CONTINUE_REQUEST, resumeContent } from "@/lib/agentResume";
 import { mergeToolEvent } from "@/lib/toolEvents";
 import { priceKey } from "@/lib/pricing";
+import { recordSpend, spendBlockReason } from "@/lib/spendLimit";
 import { addPiece, newMeter, tokensPerSecond, type SpeedMeter } from "@/lib/tokenSpeed";
 import { qoderApi } from "@/api/qoder";
 import { filterAssistantChunk, stripToolCallEcho, visibleAssistantOutput, type OutputFilterState } from "@/lib/assistantOutput";
@@ -278,6 +279,8 @@ function sendBlocker(s: Pick<AiState, "hasKey" | "model" | "mode">): string | nu
     return "Computer mode needs your consent: switch to the Computer tab and confirm. / Режим «Компьютер» нужно сначала подтвердить: переключитесь на вкладку «Компьютер».";
   }
   if (!s.model) return t("inlineEdit.noModels");
+  const cap = spendBlockReason((localStorage.getItem("aide.lang") ?? "").startsWith("ru"));
+  if (cap) return cap;
   return null;
 }
 
@@ -914,6 +917,7 @@ export const useAi = create<AiState>((set, get) => ({
     }));
     persistMessages(get().messages);
     const last = get().messages.find((m) => m.id === requestId);
+    if (last?.usage && last.priceKey) recordSpend(last.priceKey, last.usage);
     if (wasCompacting) {
       agentNotice("done", t("chat.compacted", { n: String(last?.compactOf ?? 0) }));
       return;

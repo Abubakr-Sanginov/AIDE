@@ -13,7 +13,7 @@ import { listProject, MentionMenu } from "@/features/chat/MentionMenu";
 import { insertMention, matchEntries, mentionAt, type ProjectEntry } from "@/lib/mentions";
 import { COMMIT_PROMPT, INIT_PROMPT, REVIEW_PROMPT } from "@/lib/agentCommands";
 import { isSecretPath } from "@/lib/completion";
-import { AnswerStats, ChatCost, ExportButton } from "@/features/chat/AnswerStats";
+import { AnswerStats, ChatCost, ExportButton, SpendToday } from "@/features/chat/AnswerStats";
 import { useEffect, useMemo, useRef, useState, type DragEvent as ReactDragEvent } from "react";
 import { loadTasks, openCount } from "@/lib/sessionTasks";
 import { useUi } from "@/stores/ui";
@@ -872,6 +872,7 @@ export function ChatPanel({ variant = "panel", computerTab = false, studioTab = 
             menuMinWidth={200}
           />
           <ChatCost ru={ru} />
+          <SpendToday ru={ru} />
           {messages.length > 0 && <ExportButton ru={ru} />}
           <SessionButtons />
           {messages.length > 0 && (

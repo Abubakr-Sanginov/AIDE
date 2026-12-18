@@ -1,4 +1,5 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
+import { dayKey, limitReached, loadLedger, loadLimit, parseLimit, spentOn, storeLimit } from "@/lib/spendLimit";
 import { invoke } from "@tauri-apps/api/core";
 import { Download } from "lucide-react";
 import { create } from "zustand";
@@ -102,6 +103,54 @@ export function ChatCost({ ru }: { ru: boolean }) {
   return (
     <span className="shrink-0 text-[12px] tabular-nums text-ink-500" title={ru ? "Стоимость ответов этого чата с указанной ценой" : "Cost of this chat's answers that have a price"}>
       {formatCost(total)}
+    </span>
+  );
+}
+
+/** Расходы за сегодня и дневной лимит; клик по сумме — изменить лимит. */
+export function SpendToday({ ru }: { ru: boolean }) {
+  const [limit, setLimit] = useState(loadLimit);
+  const [spent, setSpent] = useState(() => spentOn(loadLedger(), dayKey()));
+  const [editing, setEditing] = useState(false);
+  const [input, setInput] = useState(limit ? String(limit) : "");
+  const messages = useAi((s) => s.messages);
+  // Счёт пополняется в конце ответа — перечитываем его при каждом обновлении чата.
+  useEffect(() => setSpent(spentOn(loadLedger(), dayKey())), [messages]);
+  const over = limitReached(spent, limit);
+  const label = ru
+    ? `Расходы за сегодня: ${formatCost(spent)}${limit ? ` из ${formatCost(limit)}` : ""}`
+    : `Spent today: ${formatCost(spent)}${limit ? ` of ${formatCost(limit)}` : ""}`;
+  const shown = limit ? `${formatCost(spent)} / ${formatCost(limit)}` : spent > 0 ? formatCost(spent) : ru ? "лимит" : "limit";
+  const save = (e: FormEvent) => {
+    e.preventDefault();
+    const next = parseLimit(input.replace(",", "."));
+    storeLimit(next);
+    setLimit(next);
+    setInput(next ? String(next) : "");
+    setEditing(false);
+  };
+  return (
+    <span className="relative shrink-0 text-[12px] tabular-nums">
+      <button type="button" className={over ? "text-amber-400" : "text-ink-500 hover:text-ink-200"} title={label} onClick={() => setEditing((v) => !v)}>
+        {shown}
+      </button>
+      {editing && (
+        <form className="absolute right-0 top-6 z-20 flex items-center gap-1 whitespace-nowrap rounded-lg border border-white/10 bg-[#141418] px-2 py-1.5 text-[12px] shadow-xl" onSubmit={save}>
+          <span>{ru ? "Лимит в день, $ (0 — без лимита):" : "Daily limit, $ (0 — none):"}</span>
+          <input
+            autoFocus
+            value={input}
+            onChange={(e) => setInput(e.target.value)}
+            inputMode="decimal"
+            aria-label={ru ? "Дневной лимит расходов в долларах" : "Daily spending limit in dollars"}
+            className="w-16 rounded border border-white/10 bg-transparent px-1 text-ink-100 outline-none"
+            placeholder="0"
+          />
+          <button type="submit" className="rounded bg-white/[0.08] px-2 text-ink-100">
+            {ru ? "ОК" : "OK"}
+          </button>
+        </form>
+      )}
     </span>
   );
 }
