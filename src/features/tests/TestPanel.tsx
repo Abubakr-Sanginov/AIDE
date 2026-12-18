@@ -84,6 +84,7 @@ export function TestPanel() {
   const filter = useTests((s) => s.filter);
   const history = useTests((s) => s.history);
   const ranFile = useTests((s) => s.ranFile);
+  const watch = useTests((s) => s.watch);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
   const [failedOnly, setFailedOnly] = useState(false);
@@ -211,6 +212,20 @@ export function TestPanel() {
                 disabled={running || !runner?.filter}
                 className="h-7 min-w-0 flex-1 rounded-md border border-white/10 bg-white/[0.04] px-2 text-[11px] text-ink-100 placeholder:text-ink-600 outline-none focus:border-brand-300/50"
               />
+              <button
+                type="button"
+                title={text.watchHint}
+                aria-pressed={watch}
+                onClick={() => useTests.getState().setWatch(!watch)}
+                className={
+                  "flex h-7 shrink-0 items-center rounded-md border px-1.5 text-[10px] whitespace-nowrap transition-colors duration-150 " +
+                  (watch
+                    ? "border-brand-300/40 bg-brand-300/10 text-brand-100 hover:bg-brand-300/20"
+                    : "border-white/10 text-ink-400 hover:bg-white/[0.06] hover:text-ink-100")
+                }
+              >
+                {text.watch}
+              </button>
               {!!filter && (
                 <IconButton title={text.clearFilter} onClick={() => useTests.getState().setFilter("")}>
                   <X size={12} />

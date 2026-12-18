@@ -2,6 +2,7 @@ import { create } from "zustand";
 import { testsApi, type TestRunner } from "@/api/tests";
 import { mergeRuns, parseSummary, parseTestOutput, type TestCase, type TestRunPart, type TestSummary } from "@/lib/testOutput";
 import { loadHistory, MAX_HISTORY, saveRun, type TestRunRecord } from "@/features/tests/history";
+import { failedCount, shouldRerunAfterSave, WATCH_DEBOUNCE_MS } from "@/lib/testWatch";
 
 // Состояние панели «Тесты»: какие раннеры нашлись, что вышло в последнем прогоне.
 // Разбор вывода — в lib/testOutput.ts, история между перезапусками — в tests/history.ts,
@@ -55,12 +56,29 @@ interface TestsState {
   runFailed: () => Promise<void>;
   /** Повторить запись из истории: тот же фильтр, файл или список имён. */
   rerun: (record: TestRunRecord) => Promise<void>;
+  /** Слежение: после сохранения файла перезапускать только упавшие тесты. */
+  watch: boolean;
+  setWatch: (on: boolean) => void;
+  /** Вызывается при сохранении файла: перезапуск упавших, если слежение включено. */
+  afterSave: () => void;
   setRunner: (id: string) => void;
   setFilter: (value: string) => void;
 }
 
 /** Новый прогон (или смена проекта) обязан заглушить ответ старого. */
 let runId = 0;
+
+const WATCH_KEY = "aide.tests.watch";
+let watchTimer: ReturnType<typeof setTimeout> | null = null;
+let lastAutoRerunAt = 0;
+
+function loadWatch(): boolean {
+  try {
+    return localStorage.getItem(WATCH_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
 
 export const useTests = create<TestsState>((set, get) => {
   /** Прогон по списку имён: раннер вызывается по разу на имя, вывод сводится в один. */
@@ -152,6 +170,7 @@ export const useTests = create<TestsState>((set, get) => {
     ranFilter: null,
     ranFile: null,
     history: [],
+    watch: loadWatch(),
 
     reset: (root) => {
       runId += 1;
@@ -250,6 +269,33 @@ export const useTests = create<TestsState>((set, get) => {
         });
         saveRun(get().root, record);
       }
+    },
+
+    setWatch: (on) => {
+      try {
+        localStorage.setItem(WATCH_KEY, on ? "1" : "0");
+      } catch {
+        /* хранилище недоступно: режим живёт до перезапуска */
+      }
+      set({ watch: on });
+    },
+
+    afterSave: () => {
+      if (!get().watch) return;
+      if (watchTimer) clearTimeout(watchTimer);
+      watchTimer = setTimeout(() => {
+        watchTimer = null;
+        const st = get();
+        const rerun = shouldRerunAfterSave({
+          watching: st.watch,
+          running: st.status === "running",
+          failed: failedCount(st.summary),
+          sinceLastMs: Date.now() - lastAutoRerunAt,
+        });
+        if (!rerun) return;
+        lastAutoRerunAt = Date.now();
+        void st.runFailed();
+      }, WATCH_DEBOUNCE_MS);
     },
 
     runFailed: async () => {

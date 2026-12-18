@@ -57,6 +57,8 @@ export interface TestsText {
   fileUnsupported: string;
   runFailed: string;
   runFailedHint: string;
+  watch: string;
+  watchHint: string;
   runFile: string;
   runFileHint: string;
   history: string;
@@ -119,6 +121,8 @@ const ru: TestsText = {
   fileUnsupported: "Этот раннер не умеет гонять один файл",
   runFailed: "Упавшие ({n})",
   runFailedHint: "Прогнать заново только упавшие тесты",
+  watch: "Слежу",
+  watchHint: "После сохранения файла перезапускать только упавшие тесты",
   runFile: "Файл",
   runFileHint: "Прогнать только тесты этого файла",
   history: "История прогонов",
@@ -181,6 +185,8 @@ const en: TestsText = {
   fileUnsupported: "This runner cannot run a single file",
   runFailed: "Failed ({n})",
   runFailedHint: "Run just the failed tests again",
+  watch: "Watch",
+  watchHint: "After a file is saved, rerun only the failed tests",
   runFile: "File",
   runFileHint: "Run just this file's tests",
   history: "Run history",

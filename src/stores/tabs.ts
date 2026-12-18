@@ -115,6 +115,8 @@ export const useTabs = create<TabsState>(withViewTransitions<TabsState>(editorSw
     if (!tab || !tab.dirty) return;
     try {
       await fs.writeFile(tab.path, tab.content);
+      // Слежение панели «Тесты»: сохранение файла перезапускает упавшие тесты.
+      void import("@/features/tests/store").then((m) => m.useTests.getState().afterSave());
       set((s) => ({
         tabs: s.tabs.map((t) => (t.id === id ? { ...t, dirty: false } : t)),
       }));
