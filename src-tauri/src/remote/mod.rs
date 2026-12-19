@@ -504,7 +504,12 @@ async fn permission(State(s): State<Shared>, Json(body): Json<PermissionBody>) -
     if !valid_id(&body.request_id) {
         return (StatusCode::BAD_REQUEST, "id").into_response();
     }
-    let _ = crate::terminal::respond_permission(s.app.state(), body.request_id.clone(), body.allow);
+    let _ = crate::terminal::respond_permission(
+        s.app.state(),
+        body.request_id.clone(),
+        body.allow,
+        None,
+    );
     // Окно на компьютере убирает свою карточку.
     let _ = s
         .app

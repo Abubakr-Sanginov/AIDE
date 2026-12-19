@@ -7,6 +7,7 @@ import { useWorkspace } from "@/stores/workspace";
 import { agentNotice } from "@/lib/notify";
 import { isLocalProvider } from "@/lib/localProviders";
 import { roleInstruction, type AgentRole } from "@/lib/agentFiles";
+import { gitWorktreeCommit } from "@/api/git";
 import { humanMessageId, noticeText, startBlocker, subsessionInstruction, MAX_TASK, type Finished } from "@/lib/subsessionRules";
 
 // Subsessions: the agent hands a separate task to a helper that runs next to its own chat. The helper uses the same
@@ -58,6 +59,8 @@ export function startSubsession(title: string, task: string, mode: "agent" | "pl
   const tools: { tool: string; ok: boolean }[] = [];
   let settled = false;
   let branchNote = "";
+  // Рабочая копия изолированной подсессии (если она создана): в неё же коммитим результат.
+  let isolated: { path: string; branch: string } | null = null;
   let idle = 0;
   const offs: (() => void)[] = [];
   const finish = (ok: boolean, error?: string) => {
@@ -66,23 +69,46 @@ export function startSubsession(title: string, task: string, mode: "agent" | "pl
     window.clearTimeout(idle);
     offs.forEach((f) => f());
     patch(id, ok ? "done" : "error");
-    const did = tools.length ? `\n\nИнструменты: ${tools.map((t) => `${t.tool}${t.ok ? "" : " ✗"}`).join(", ").slice(0, 600)}` : "";
-    const report = `${text.trim()}${error ? `\n\nОшибка: ${error}` : ""}${branchNote}`.trim();
-    addArchivedChat({
-      id,
-      root,
-      title: sub.title,
-      updatedAt: Date.now(),
-      messages: [
-        { id: crypto.randomUUID(), role: "user", content: clean },
-        { id: requestId, role: "assistant", content: `${report}${did}`, error: !ok || undefined },
-      ],
-    });
-    // A helper stopped by the person needs no report.
-    if (error !== "canceled") {
-      useSubsessions.setState((st) => ({ reports: [...st.reports, { id, parentId: sub.parentId, title: sub.title, ok, report }] }));
-      agentNotice(ok ? "done" : "error", sub.title);
+    const done = (note: string) => {
+      branchNote = note;
+      const did = tools.length ? `\n\nИнструменты: ${tools.map((t) => `${t.tool}${t.ok ? "" : " ✗"}`).join(", ").slice(0, 600)}` : "";
+      const report = `${text.trim()}${error ? `\n\nОшибка: ${error}` : ""}${branchNote}`.trim();
+      addArchivedChat({
+        id,
+        root,
+        title: sub.title,
+        updatedAt: Date.now(),
+        messages: [
+          { id: crypto.randomUUID(), role: "user", content: clean },
+          { id: requestId, role: "assistant", content: `${report}${did}`, error: !ok || undefined },
+        ],
+      });
+      // A helper stopped by the person needs no report.
+      if (error !== "canceled") {
+        useSubsessions.setState((st) => ({ reports: [...st.reports, { id, parentId: sub.parentId, title: sub.title, ok, report }] }));
+        agentNotice(ok ? "done" : "error", sub.title);
+      }
+    };
+    // Изолированная подсессия: коммитим её правки в свою ветку, чтобы в отчёте была не пустая ссылка,
+    // а готовый коммит, который человек может посмотреть и влить.
+    if (isolated && ok) {
+      const copy = isolated;
+      void gitWorktreeCommit(copy.path, `aide: подсессия «${sub.title}»`)
+        .then((r) =>
+          done(
+            r.committed
+              ? `\n\nРабота закоммичена в ветку ${copy.branch} (${r.hash}, файлов: ${r.files}). Влейте её, если результат подходит. Рабочая копия: ${copy.path}.`
+              : `\n\nИзменений нет: ветка ${copy.branch} осталась как была. Рабочая копия: ${copy.path}.`,
+          ),
+        )
+        .catch((e) =>
+          done(
+            `\n\nРабота лежит в рабочей копии ${copy.path} (ветка ${copy.branch}), но закоммитить её не удалось: ${String(e).slice(0, 200)}`,
+          ),
+        );
+      return;
     }
+    done(branchNote);
   };
   const arm = () => {
     window.clearTimeout(idle);
@@ -121,6 +147,7 @@ export function startSubsession(title: string, task: string, mode: "agent" | "pl
     : Promise.resolve(null);
   void prepare
     .then((copy) => {
+      isolated = copy;
       if (copy) branchNote = `
 
 Работа лежит на ветке ${copy.branch} (рабочая копия ${copy.path}). Откройте ветку и влейте её, если результат подходит.`;

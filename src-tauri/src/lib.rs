@@ -11,6 +11,7 @@ mod code_index;
 mod computer;
 mod computer_log;
 mod dap;
+mod dep_audit;
 mod export;
 mod ext_host;
 mod extensions;
@@ -655,8 +656,10 @@ pub fn run() {
                 background::background_read,
                 background::background_stop,
                 worktree::worktree_create,
+                worktree::worktree_commit,
                 worktree::worktree_list,
                 worktree::worktree_remove,
+                dep_audit::dep_audit,
                 websearch::search_key_save,
                 websearch::search_key_has,
                 websearch::search_key_clear,

@@ -11,7 +11,7 @@ use tauri::{AppHandle, Emitter, Manager, State};
 
 use crate::ai_service::SendCancellable;
 use crate::ai_service::{self, with_ua, AiCancels, AiDone, AiError, Attachment, ChatMessage};
-use crate::terminal::{self, PermissionRequests};
+use crate::terminal::{self, PermissionReply, PermissionRequests};
 use crate::WorkspaceRoot;
 
 const MAX_READ_CHARS: usize = 100_000;
@@ -2785,7 +2785,7 @@ async fn run_agent(
                     limit,
                 )
             };
-            let allowed = request_permission(
+            let reply = request_permission(
                 app,
                 request,
                 &call.name,
@@ -2794,6 +2794,25 @@ async fn run_agent(
                 cancel,
             )
             .await?;
+            // Правку в diff пользователь может одобрить по кускам: применяем только выбранные ханки.
+            // Пустой выбор — это отказ.
+            let mut call = call.clone();
+            let mut allowed = reply.allow;
+            if allowed && call.name == "apply_patch" {
+                if let Some(hunks) = &reply.hunks {
+                    let diff = call
+                        .arguments
+                        .get("diff")
+                        .and_then(Value::as_str)
+                        .unwrap_or("");
+                    let filtered = crate::patch::select_hunks(diff, hunks).unwrap_or_default();
+                    if filtered.is_empty() {
+                        allowed = false;
+                    } else if let Some(obj) = call.arguments.as_object_mut() {
+                        obj.insert("diff".into(), Value::String(filtered));
+                    }
+                }
+            }
             if !allowed {
                 computer_failed |= crate::computer::is_computer_tool(&call.name);
                 let _ = app.emit(
@@ -3103,6 +3122,7 @@ async fn self_check(
         cancel,
     )
     .await?
+    .allow
     {
         emit(&args, "denied", "Действие отклонено пользователем");
         return Ok(SelfCheck::Declined);
@@ -3258,16 +3278,16 @@ async fn request_permission(
     args: &Value,
     args_pretty: &str,
     cancel: &AtomicBool,
-) -> Result<bool, String> {
+) -> Result<PermissionReply, String> {
     let mode = request.permission_mode.as_deref().unwrap_or("auto");
     if tool == "run_background_command" && request.mode != "agent" {
-        return Ok(false);
+        return Ok(PermissionReply::denied());
     }
     if tool == "run_terminal_command" && !shell_tool_allowed(&request.mode) {
-        return Ok(false);
+        return Ok(PermissionReply::denied());
     }
     if crate::computer::is_computer_tool(tool) && request.mode != "computer" {
-        return Ok(false); // инструменты компьютера есть только в режиме «Компьютер»
+        return Ok(PermissionReply::denied()); // инструменты компьютера есть только в режиме «Компьютер»
     }
     let sensitive = if crate::computer::is_computer_tool(tool) {
         // Снимок, ожидание и список окон безопасны. Остальное — по подтверждению; без него только в режиме «Свобода»,
@@ -3275,7 +3295,7 @@ async fn request_permission(
         crate::computer::needs_approval(tool, mode)
     } else {
         match mode {
-            "full" if !crate::mcp::is_manage_tool(tool) => return Ok(true),
+            "full" if !crate::mcp::is_manage_tool(tool) => return Ok(PermissionReply::all()),
             "full" => true,
             "ask" => true,
             // Инструменты MCP-серверов могут делать что угодно, поэтому в режиме «Авто» они тоже спрашивают.
@@ -3294,15 +3314,22 @@ async fn request_permission(
         }
     };
     if !sensitive {
-        return Ok(true);
+        return Ok(PermissionReply::all());
     }
-    let (tx, mut rx) = tokio::sync::oneshot::channel::<bool>();
+    let (tx, mut rx) = tokio::sync::oneshot::channel::<PermissionReply>();
     app.state::<PermissionRequests>()
         .0
         .lock()
         .unwrap()
         .insert(request.request_id.clone(), tx);
     let preview = permission_preview(app, request, tool, args);
+    // Правку целиком в diff можно одобрять по кускам, только если превью не обрезано:
+    // иначе номера ханков на экране разошлись бы с настоящим патчем.
+    let selectable = tool == "apply_patch"
+        && args
+            .get("diff")
+            .and_then(Value::as_str)
+            .is_some_and(|d| d.chars().count() <= 12_000);
     let _ = app.emit(
         "ai-permission",
         json!({
@@ -3310,6 +3337,7 @@ async fn request_permission(
             "tool": tool,
             "args": args_pretty,
             "preview": preview,
+            "selectable": selectable,
         }),
     );
     loop {
@@ -3322,7 +3350,7 @@ async fn request_permission(
             return Err("canceled".into());
         }
         match tokio::time::timeout(Duration::from_millis(500), &mut rx).await {
-            Ok(Ok(allow)) => return Ok(allow),
+            Ok(Ok(reply)) => return Ok(reply),
             Ok(Err(_)) => return Err("нет ответа на запрос разрешения".into()),
             Err(_) => continue,
         }

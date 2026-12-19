@@ -1,6 +1,13 @@
 import { create } from "zustand";
+import { invoke } from "@tauri-apps/api/core";
 import { fs } from "@/api/fs";
 import { walkProject } from "@/lib/projectWalk";
+import {
+  parseCargoAudit,
+  parseNpmAudit,
+  severityRank,
+  type DepVulnerability,
+} from "@/lib/depAudit";
 import {
   auditProject,
   findingKey,
@@ -21,6 +28,16 @@ const MAX_BYTES = 400_000;
 const CONCURRENCY = 6;
 
 export type SecurityStatus = "idle" | "scanning" | "done" | "error";
+
+export type DepsStatus = "idle" | "running" | "done" | "error";
+
+/** Сырой ответ dep_audit.rs: JSON инструментов и тексты ошибок по каждому. */
+interface DepAuditOutput {
+  npm?: string | null;
+  npm_error?: string | null;
+  cargo?: string | null;
+  cargo_error?: string | null;
+}
 
 interface IgnoredMap {
   [root: string]: string[];
@@ -67,6 +84,12 @@ interface SecurityState {
   ignored: string[];
   severity: Severity | "all";
   query: string;
+  /** Проверка зависимостей (npm audit / cargo audit) — по кнопке, не автоматически. */
+  depsStatus: DepsStatus;
+  deps: DepVulnerability[];
+  depsNotes: string[];
+  depsCheckedAt: number | null;
+  checkDeps: () => Promise<void>;
   reset: (root: string | null) => void;
   scan: () => Promise<void>;
   stop: () => void;
@@ -96,6 +119,10 @@ export const useSecurity = create<SecurityState>((set, get) => ({
   ignored: [],
   severity: "all",
   query: "",
+  depsStatus: "idle",
+  deps: [],
+  depsNotes: [],
+  depsCheckedAt: null,
 
   reset: (root) => {
     runId++;
@@ -112,7 +139,34 @@ export const useSecurity = create<SecurityState>((set, get) => ({
       ignored: root ? loadIgnored(root) : [],
       severity: "all",
       query: "",
+      depsStatus: "idle",
+      deps: [],
+      depsNotes: [],
+      depsCheckedAt: null,
     });
+  },
+
+  checkDeps: async () => {
+    if (!get().root || get().depsStatus === "running") return;
+    set({ depsStatus: "running", depsNotes: [] });
+    try {
+      const out = await invoke<DepAuditOutput>("dep_audit");
+      const deps = [...parseNpmAudit(out.npm ?? ""), ...parseCargoAudit(out.cargo ?? "")].sort(
+        (a, b) =>
+          severityRank(b.severity) - severityRank(a.severity) || a.package.localeCompare(b.package),
+      );
+      const notes: string[] = [];
+      if (out.npm_error) notes.push(`npm audit: ${out.npm_error}`);
+      if (out.cargo_error) notes.push(`cargo audit: ${out.cargo_error}`);
+      set({ depsStatus: "done", deps, depsNotes: notes, depsCheckedAt: Date.now() });
+    } catch (e) {
+      set({
+        depsStatus: "error",
+        deps: [],
+        depsNotes: [String(e).slice(0, 300)],
+        depsCheckedAt: Date.now(),
+      });
+    }
   },
 
   scan: async () => {

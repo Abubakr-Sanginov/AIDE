@@ -133,6 +133,8 @@ export interface AiPermissionEvent {
   args: string;
   /** Unified-diff preview of the change being approved, when the backend computed one. */
   preview?: string | null;
+  /** Правку можно одобрить по кускам: превью — полный diff, сервер ждёт номера выбранных ханков. */
+  selectable?: boolean;
 }
 
 export interface QuestionOption {
@@ -169,8 +171,8 @@ export const ai = {
     userAgent?: string,
   ) => invoke<string[]>("list_models", { providerId, kind, baseUrl, auth, userAgent }),
   cancelChat: (requestId: string) => invoke<void>("cancel_chat", { requestId }),
-  respondPermission: (requestId: string, allow: boolean) =>
-    invoke<void>("respond_permission", { requestId, allow }),
+  respondPermission: (requestId: string, allow: boolean, hunks?: number[]) =>
+    invoke<void>("respond_permission", { requestId, allow, hunks }),
   respondQuestion: (requestId: string, answers: QuestionAnswer[]) =>
     invoke<void>("respond_question", { requestId, answers }),
   /** The key is bound to the origin of `baseUrl`: Rust refuses to send it anywhere else. */

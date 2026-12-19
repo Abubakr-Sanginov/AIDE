@@ -172,3 +172,16 @@ export const gitWorktrees = () => invoke<GitWorktree[]>("worktree_list");
 /** Removes a working copy; a dirty one only with force (uncommitted changes are lost). */
 export const gitWorktreeRemove = (dir: string, force: boolean) =>
   invoke<null>("worktree_remove", { dir, force });
+
+export interface GitWorktreeCommit {
+  /** False when the copy had nothing to commit. */
+  committed: boolean;
+  /** Short hash of the new commit on the copy's branch. */
+  hash: string;
+  /** How many files went into the commit. */
+  files: number;
+}
+
+/** Commits everything in a sub-session working copy onto its branch (no-op when nothing changed). */
+export const gitWorktreeCommit = (dir: string, message: string) =>
+  invoke<GitWorktreeCommit>("worktree_commit", { dir, message });

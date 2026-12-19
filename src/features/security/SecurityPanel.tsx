@@ -3,6 +3,7 @@ import {
   Check,
   ChevronRight,
   Copy,
+  Download,
   EyeOff,
   Loader2,
   RefreshCw,
@@ -29,11 +30,22 @@ import { useTabs } from "@/stores/tabs";
 import { useSecurity } from "@/features/security/store";
 import { useSecurityText } from "@/features/security/strings";
 import { copyText } from "@/features/security/clipboard";
+import { sarifText } from "@/lib/sarif";
+import { downloadBlob } from "@/features/design/extras";
+import type { DepSeverity } from "@/lib/depAudit";
 
 const DOT: Record<Severity, string> = {
   high: "bg-red-400",
   medium: "bg-amber-300",
   low: "bg-sky-300",
+};
+
+const DEP_DOT: Record<DepSeverity, string> = {
+  critical: "bg-red-500",
+  high: "bg-red-400",
+  moderate: "bg-amber-300",
+  low: "bg-sky-300",
+  info: "bg-ink-500",
 };
 
 const CHIP_ON: Record<Severity, string> = {
@@ -68,6 +80,9 @@ export function SecurityPanel() {
   const ignored = useSecurity((s) => s.ignored);
   const severity = useSecurity((s) => s.severity);
   const query = useSecurity((s) => s.query);
+  const depsStatus = useSecurity((s) => s.depsStatus);
+  const deps = useSecurity((s) => s.deps);
+  const depsNotes = useSecurity((s) => s.depsNotes);
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
   const [notice, setNotice] = useState<string | null>(null);
   const noticeTimer = useRef<number | undefined>(undefined);
@@ -130,6 +145,14 @@ export function SecurityPanel() {
       rule: (id) => text.rules[id],
     });
     showNotice((await copyText(markdown)) ? text.copied : text.copyFailed);
+  };
+
+  // SARIF: находки по коду и уязвимости зависимостей одним файлом для Code Scanning.
+  const exportSarif = () => {
+    const state = useSecurity.getState();
+    const list = state.findings.filter((f) => !state.ignored.includes(findingKey(f)));
+    const json = sarifText({ findings: list, deps: state.deps, root });
+    downloadBlob(new Blob([json], { type: "application/sarif+json" }), "aide-security-audit.sarif");
   };
 
   const header = (
@@ -375,15 +398,89 @@ export function SecurityPanel() {
               </div>
             )}
 
-            <div className="mt-3 flex items-center justify-between gap-2 border-t border-white/[0.055] px-3 py-2 text-[10.5px] text-ink-600">
-              <span className="truncate">{fmt(text.checked, { files: analysed })}</span>
-              <button
-                onClick={() => void copyReport()}
-                className="flex shrink-0 items-center gap-1 rounded px-1 py-0.5 transition-colors hover:bg-white/[0.06] hover:text-ink-200"
-              >
-                <Copy size={10} />
-                {text.report}
-              </button>
+            {/* Уязвимости зависимостей: по кнопке, потому что npm/cargo audit ходят в сеть. */}
+            <div className="mt-3 border-t border-white/[0.055] px-3 pt-2.5">
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                <span className="min-w-0 break-words text-[11.5px] font-medium text-ink-200">
+                  {text.depsTitle}
+                </span>
+                {depsStatus === "done" && deps.length > 0 && (
+                  <span className="text-[10.5px] text-ink-500">{fmt(text.depsFound, { n: deps.length })}</span>
+                )}
+                <button
+                  onClick={() => void useSecurity.getState().checkDeps()}
+                  disabled={depsStatus === "running"}
+                  className="ml-auto flex shrink-0 items-center gap-1 rounded-md border border-white/[0.09] px-2 py-0.5 text-[10.5px] text-ink-300 transition-colors hover:border-white/20 hover:text-ink-100 disabled:opacity-50"
+                >
+                  {depsStatus === "running" ? <Loader2 size={10} className="animate-spin" /> : <RefreshCw size={10} />}
+                  {depsStatus === "running"
+                    ? text.depsChecking
+                    : depsStatus === "done" || depsStatus === "error"
+                      ? text.depsAgain
+                      : text.depsCheck}
+                </button>
+              </div>
+              {depsStatus === "idle" && (
+                <p className="mt-1.5 text-[10.5px] leading-[1.55] text-ink-600">{text.depsHint}</p>
+              )}
+              {depsStatus === "done" && deps.length === 0 && depsNotes.length === 0 && (
+                <p className="mt-1.5 text-[10.5px] text-emerald-300/80">{text.depsNone}</p>
+              )}
+              {deps.length > 0 && (
+                <div role="list" className="mt-1.5 space-y-0.5">
+                  {deps.map((d) => (
+                    <div
+                      key={`${d.ecosystem}:${d.package}:${d.title}`}
+                      role="listitem"
+                      className="flex items-start gap-2 rounded-md px-1 py-1 hover:bg-white/[0.04]"
+                    >
+                      <span className={"mt-[5px] size-1.5 shrink-0 rounded-full " + DEP_DOT[d.severity]} />
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-baseline gap-1.5">
+                          <span className="truncate text-[11.5px] text-ink-200" title={d.url ?? d.package}>
+                            {d.package}
+                          </span>
+                          <span className="shrink-0 text-[10px] text-ink-600">
+                            {d.ecosystem} · {text.depSeverity[d.severity]}
+                          </span>
+                        </div>
+                        <div className="mt-0.5 break-words text-[10.5px] leading-[1.45] text-ink-500">
+                          {d.range ? `${d.range}: ` : ""}
+                          {d.title}
+                        </div>
+                        {d.fix && <div className="text-[10px] text-ink-600">{d.fix}</div>}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+              {depsNotes.map((n, i) => (
+                <p key={i} className="mt-1 break-words text-[10.5px] leading-[1.5] text-amber-200/80">
+                  {n}
+                </p>
+              ))}
+            </div>
+
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-x-2 gap-y-1 border-t border-white/[0.055] px-3 py-2 text-[10.5px] text-ink-600">
+              <span className="min-w-0 truncate">{fmt(text.checked, { files: analysed })}</span>
+              <div className="flex shrink-0 items-center gap-2">
+                <button
+                  onClick={exportSarif}
+                  title={text.exportSarif}
+                  aria-label={text.exportSarif}
+                  className="flex items-center gap-1 rounded px-1 py-0.5 transition-colors hover:bg-white/[0.06] hover:text-ink-200"
+                >
+                  <Download size={10} />
+                  SARIF
+                </button>
+                <button
+                  onClick={() => void copyReport()}
+                  className="flex items-center gap-1 rounded px-1 py-0.5 transition-colors hover:bg-white/[0.06] hover:text-ink-200"
+                >
+                  <Copy size={10} />
+                  {text.report}
+                </button>
+              </div>
             </div>
           </>
         )}

@@ -319,6 +319,27 @@ if (!("__TAURI_INTERNALS__" in window)) {
           return "abc1234";
         }
       }
+      if (cmd === "dep_audit") {
+        // Dev stand-in for src-tauri/src/dep_audit.rs: one known vulnerability of a fake lockfile.
+        return {
+          npm: JSON.stringify({
+            vulnerabilities: {
+              "left-pad": {
+                name: "left-pad",
+                severity: "high",
+                range: "<1.3.0",
+                via: [{ title: "Prototype pollution", url: "https://example.invalid/1", severity: "high" }],
+                fixAvailable: { name: "left-pad", version: "1.3.0" },
+              },
+            },
+          }),
+          cargo: null,
+          cargo_error: "cargo audit не установлен",
+        };
+      }
+      // Подсессии и разрешения агента в моковом режиме.
+      if (cmd === "worktree_commit") return { committed: false, hash: "", files: 0 };
+      if (cmd === "respond_permission") return null;
       if (cmd === "git_branch") return "main";
       if (cmd.includes("is_maximized")) return false;
       // Dev stand-in for src-tauri/src/browser_view.rs: tab-less, just an address.

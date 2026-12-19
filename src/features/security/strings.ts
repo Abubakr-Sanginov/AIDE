@@ -1,6 +1,7 @@
 import { useI18n } from "@/i18n";
 import { isRuLike } from "@/i18n/ruLike";
 import type { RuleId, Severity } from "@/lib/securityAudit";
+import type { DepSeverity } from "@/lib/depAudit";
 
 // Строки центра безопасности (ru + en; остальные языки — английский, как в
 // соседних feature-модулях).
@@ -47,6 +48,15 @@ export interface SecurityText {
   statusBar: string;
   rules: Record<RuleId, string>;
   hints: Record<RuleId, string>;
+  depsTitle: string;
+  depsHint: string;
+  depsCheck: string;
+  depsAgain: string;
+  depsChecking: string;
+  depsFound: string;
+  depsNone: string;
+  depSeverity: Record<DepSeverity, string>;
+  exportSarif: string;
 }
 
 const RULE_IDS: RuleId[] = [
@@ -169,6 +179,15 @@ const ru: SecurityText = {
     "unpinned-deps": "Закрепите точные версии и коммитьте lock-файл.",
     "no-lockfile": "Сгенерируйте и закоммитьте lock-файл пакетного менеджера.",
   },
+  depsTitle: "Уязвимые зависимости",
+  depsHint: "npm audit и cargo audit сверяют lock-файлы с базами уязвимостей (нужна сеть).",
+  depsCheck: "Проверить",
+  depsAgain: "Проверить снова",
+  depsChecking: "Проверяю…",
+  depsFound: "Найдено: {n}",
+  depsNone: "Известных уязвимостей в зависимостях не найдено.",
+  depSeverity: { critical: "критично", high: "высокая", moderate: "средняя", low: "низкая", info: "инфо" },
+  exportSarif: "Экспорт SARIF",
 };
 
 const en: SecurityText = {
@@ -264,6 +283,15 @@ const en: SecurityText = {
     "unpinned-deps": "Pin exact versions and commit the lockfile.",
     "no-lockfile": "Generate and commit the package manager lockfile.",
   },
+  depsTitle: "Vulnerable dependencies",
+  depsHint: "npm audit and cargo audit check lockfiles against vulnerability databases (network needed).",
+  depsCheck: "Check",
+  depsAgain: "Check again",
+  depsChecking: "Checking…",
+  depsFound: "Found: {n}",
+  depsNone: "No known vulnerabilities in dependencies.",
+  depSeverity: { critical: "critical", high: "high", moderate: "moderate", low: "low", info: "info" },
+  exportSarif: "Export SARIF",
 };
 
 /** Порядок правил для подсказок и отчёта. */

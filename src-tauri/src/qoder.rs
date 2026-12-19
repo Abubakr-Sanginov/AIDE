@@ -907,7 +907,7 @@ impl AppHost {
     }
 
     async fn ask_user(&self, tool: String, args: String) -> Result<bool, String> {
-        let (tx, mut rx) = tokio::sync::oneshot::channel::<bool>();
+        let (tx, mut rx) = tokio::sync::oneshot::channel::<crate::terminal::PermissionReply>();
         self.app
             .state::<PermissionRequests>()
             .0
@@ -929,7 +929,7 @@ impl AppHost {
                 return Err("canceled".into());
             }
             match tokio::time::timeout(Duration::from_millis(200), &mut rx).await {
-                Ok(Ok(allow)) => return Ok(allow),
+                Ok(Ok(reply)) => return Ok(reply.allow),
                 Ok(Err(_)) => return Err("нет ответа на запрос разрешения".into()),
                 Err(_) => continue,
             }

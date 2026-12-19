@@ -23,10 +23,33 @@ pub struct TerminalSession {
     child: Box<dyn portable_pty::Child + Send + Sync>,
 }
 
+/// Ответ пользователя на запрос разрешения: разрешено ли действие и какие фрагменты правки выбраны.
+#[derive(Debug, Clone, Default)]
+pub struct PermissionReply {
+    pub allow: bool,
+    /// Номера выбранных ханков унифицированного diff (0 — первый). None — без выбора по кускам.
+    pub hunks: Option<Vec<u32>>,
+}
+
+impl PermissionReply {
+    pub fn all() -> Self {
+        Self {
+            allow: true,
+            hunks: None,
+        }
+    }
+    pub fn denied() -> Self {
+        Self {
+            allow: false,
+            hunks: None,
+        }
+    }
+}
+
 /// Ожидающие запросы разрешений от агента: request_id -> ответ пользователя.
 #[derive(Default)]
 pub struct PermissionRequests(
-    pub Mutex<std::collections::HashMap<String, tokio::sync::oneshot::Sender<bool>>>,
+    pub Mutex<std::collections::HashMap<String, tokio::sync::oneshot::Sender<PermissionReply>>>,
 );
 
 /// Ожидающие опросы агента (ask_user): request_id -> готовые ответы [{ question_id, answer }].
@@ -291,10 +314,15 @@ pub fn respond_permission(
     requests: State<PermissionRequests>,
     request_id: String,
     allow: bool,
+    hunks: Option<Vec<u32>>,
 ) -> Result<(), String> {
+    // Номера ханков приходят с клиента: не доверяем размеру списка.
+    if hunks.as_ref().is_some_and(|h| h.len() > 2000) {
+        return Err("слишком много выбранных фрагментов".into());
+    }
     let mut map = requests.0.lock().unwrap();
     if let Some(tx) = map.remove(&request_id) {
-        let _ = tx.send(allow);
+        let _ = tx.send(PermissionReply { allow, hunks });
     }
     Ok(())
 }

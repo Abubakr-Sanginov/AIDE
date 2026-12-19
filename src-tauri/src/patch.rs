@@ -194,6 +194,52 @@ pub fn parse_patch(diff: &str) -> Result<Vec<FilePatch>, String> {
     Ok(patches)
 }
 
+/// Оставляет в diff только выбранные пользователем ханки (сквозные номера с 0) и собирает
+/// корректный унифицированный diff заново. Файлы, в которых не осталось ни одного ханка, отбрасываются.
+/// Пустая строка в ответе — не выбран ни один кусок (применять нечего).
+pub fn select_hunks(diff: &str, keep: &[u32]) -> Result<String, String> {
+    let patches = parse_patch(diff)?;
+    let mut out = String::new();
+    let mut idx: u32 = 0;
+    for p in &patches {
+        // Сначала считаем номера всех ханков файла: нумерация сквозная по всему патчу.
+        let mut kept: Vec<&Hunk> = Vec::new();
+        for h in &p.hunks {
+            if keep.contains(&idx) {
+                kept.push(h);
+            }
+            idx += 1;
+        }
+        if kept.is_empty() {
+            continue;
+        }
+        let old = match &p.old_path {
+            Some(s) => format!("a/{s}"),
+            None => "/dev/null".to_string(),
+        };
+        let new = match &p.new_path {
+            Some(s) => format!("b/{s}"),
+            None => "/dev/null".to_string(),
+        };
+        out.push_str(&format!("--- {old}\n+++ {new}\n"));
+        for h in kept {
+            let old_n = h.lines.iter().filter(|(k, _)| *k != '+').count();
+            let new_n = h.lines.iter().filter(|(k, _)| *k != '-').count();
+            // Начало в новом файле парсер не использует; пишем old_start, чтобы заголовок разбирался.
+            out.push_str(&format!(
+                "@@ -{},{} +{},{} @@\n",
+                h.old_start, old_n, h.old_start, new_n
+            ));
+            for (k, t) in &h.lines {
+                out.push(*k);
+                out.push_str(t);
+                out.push('\n');
+            }
+        }
+    }
+    Ok(out)
+}
+
 /// Applies one file's hunks to its current content (lines without trailing newline kept as-is).
 pub fn apply_to_content(old: &str, patch: &FilePatch, label: &str) -> Result<String, String> {
     let trailing_nl = old.ends_with('\n');
@@ -520,5 +566,33 @@ mod tests {
         let trav = "--- a/../evil.txt\n+++ b/../evil.txt\n@@ -1,1 +1,1 @@\n-x\n+y\n";
         assert!(apply_patch(&dir, trav).is_err());
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn select_hunks_keeps_only_chosen_ones() {
+        let old = "a\nb\nc\nd\ne\nf\ng\nh\ni\nj\nk\nl\n";
+        let new_ = "a\nB\nc\nd\ne\nf\ng\nh\ni\nj\nK\nl\n";
+        let diff = unified_diff(old, new_, "x.txt");
+        assert_eq!(parse_patch(&diff).unwrap()[0].hunks.len(), 2);
+        let only_first = select_hunks(&diff, &[0]).unwrap();
+        let out = apply_to_content(old, &patch_of(&only_first), "x").unwrap();
+        assert_eq!(out, "a\nB\nc\nd\ne\nf\ng\nh\ni\nj\nk\nl\n");
+        let only_second = select_hunks(&diff, &[1]).unwrap();
+        let out2 = apply_to_content(old, &patch_of(&only_second), "x").unwrap();
+        assert_eq!(out2, "a\nb\nc\nd\ne\nf\ng\nh\ni\nj\nK\nl\n");
+        assert_eq!(select_hunks(&diff, &[]).unwrap(), "");
+    }
+
+    #[test]
+    fn select_hunks_indexes_across_files() {
+        let both = format!(
+            "{}{}",
+            unified_diff("x\n", "X\n", "a.txt"),
+            unified_diff("y\n", "Y\n", "b.txt")
+        );
+        assert_eq!(parse_patch(&both).unwrap()[0].hunks.len(), 1);
+        assert_eq!(parse_patch(&both).unwrap()[1].hunks.len(), 1);
+        let only_b = select_hunks(&both, &[1]).unwrap();
+        assert!(!only_b.contains("a/a.txt") && only_b.contains("b/b.txt"));
     }
 }

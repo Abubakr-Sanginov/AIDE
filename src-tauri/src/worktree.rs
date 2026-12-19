@@ -67,6 +67,15 @@ pub struct Worktree {
 }
 
 #[derive(Serialize)]
+pub struct WorktreeCommit {
+    /// Был ли создан коммит (false — в копии нечего было коммитить).
+    pub committed: bool,
+    pub hash: String,
+    /// Сколько файлов попало в коммит.
+    pub files: u64,
+}
+
+#[derive(Serialize)]
 pub struct WorktreeItem {
     /// Имя папки внутри worktrees AIDE (для показа).
     pub dir: String,
@@ -106,6 +115,67 @@ fn list_in(base: &Path) -> Vec<WorktreeItem> {
     }
     out.sort_by(|a, b| a.dir.cmp(&b.dir));
     out
+}
+
+/// Коммитит все изменения рабочей копии в её ветку: тогда работу помощника можно посмотреть
+/// и влить (`git merge aide/sub-…`), а не искать в незакоммиченной папке.
+fn commit_in(dir: &Path, message: &str) -> Result<WorktreeCommit, String> {
+    let status = git(dir, &["status", "--porcelain"])?;
+    if status.is_empty() {
+        return Ok(WorktreeCommit {
+            committed: false,
+            hash: String::new(),
+            files: 0,
+        });
+    }
+    let files = status.lines().count() as u64;
+    git(dir, &["add", "-A"])?;
+    let commit = |args: &[&str]| git(dir, args);
+    if commit(&["commit", "-q", "-m", message]).is_err() {
+        // В рабочей копии может не быть настроенного автора (git config user.name/email):
+        // коммитим от имени AIDE, только если обычный коммит не прошёл.
+        commit(&[
+            "-c",
+            "user.name=AIDE",
+            "-c",
+            "user.email=aide@localhost",
+            "commit",
+            "-q",
+            "-m",
+            message,
+        ])
+        .map_err(|e| format!("Не удалось закоммитить изменения: {e}"))?;
+    }
+    let hash = git(dir, &["rev-parse", "--short", "HEAD"])?;
+    Ok(WorktreeCommit {
+        committed: true,
+        hash,
+        files,
+    })
+}
+
+/// Коммит изменений рабочей копии подсессии в её ветку. Сообщение приходит с клиента:
+/// обрезаем длину, убираем управляющие символы, подставляем разумное по умолчанию.
+#[tauri::command(async)]
+pub fn worktree_commit(
+    app: AppHandle,
+    dir: String,
+    message: String,
+) -> Result<WorktreeCommit, String> {
+    let path = resolve_dir(&app, &dir)?;
+    let clean: String = message
+        .chars()
+        .filter(|c| !c.is_control())
+        .take(200)
+        .collect::<String>()
+        .trim()
+        .to_string();
+    let msg = if clean.is_empty() {
+        "aide: подсессия".to_string()
+    } else {
+        clean
+    };
+    commit_in(&path, &msg)
 }
 
 /// Удаляет рабочую копию из основного репозитория. Несохранённые правки теряются
@@ -293,6 +363,67 @@ mod tests {
         assert!(copy.is_dir());
         remove_from(&repo, &copy, true).unwrap();
         assert!(!copy.exists());
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn commit_in_puts_changes_on_the_branch() {
+        let tmp = std::env::temp_dir().join(format!("aide-wt-commit-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&tmp);
+        std::fs::create_dir_all(&tmp).unwrap();
+        let repo = tmp.join("repo");
+        std::fs::create_dir_all(&repo).unwrap();
+        if git(&repo, &["init", "-q"]).is_err() {
+            return; // no git here
+        }
+        let _ = git(&repo, &["config", "user.email", "t@example.com"]);
+        let _ = git(&repo, &["config", "user.name", "t"]);
+        std::fs::write(repo.join("a.txt"), "one").unwrap();
+        git(&repo, &["add", "."]).unwrap();
+        git(&repo, &["commit", "-q", "-m", "first"]).unwrap();
+        let copy = tmp.join("copy");
+        git(
+            &repo,
+            &[
+                "worktree",
+                "add",
+                "-b",
+                "aide/sub-commit",
+                &copy.to_string_lossy(),
+                "HEAD",
+            ],
+        )
+        .unwrap();
+
+        let empty = commit_in(&copy, "aide: sub").unwrap();
+        assert!(!empty.committed, "нечего коммитить — коммита нет");
+
+        std::fs::write(copy.join("a.txt"), "two").unwrap();
+        let done = commit_in(&copy, "aide: sub").unwrap();
+        assert!(done.committed);
+        assert!(!done.hash.is_empty());
+        assert_eq!(done.files, 1);
+        assert_eq!(
+            git(&copy, &["log", "-1", "--pretty=%s"]).unwrap(),
+            "aide: sub"
+        );
+        assert_eq!(
+            git(&repo, &["rev-parse", "--abbrev-ref", "aide/sub-commit"]).unwrap(),
+            "aide/sub-commit",
+            "коммит лежит на ветке подсессии, а не в основном проекте"
+        );
+        assert_eq!(
+            git(&repo, &["log", "-1", "--pretty=%s", "aide/sub-commit"]).unwrap(),
+            "aide: sub"
+        );
+        assert!(
+            !commit_in(&copy, "aide: sub").unwrap().committed,
+            "повторный вызов не создаёт пустой коммит"
+        );
+        let _ = git(
+            &repo,
+            &["worktree", "remove", "--force", &copy.to_string_lossy()],
+        );
         let _ = std::fs::remove_dir_all(&tmp);
     }
 }
