@@ -17,6 +17,8 @@ import {
   Trash2,
   Undo2,
 } from "lucide-react";
+import { useInsight } from "@/features/insight/store";
+import { deltaOf, dropped } from "@/lib/qualityTrend";
 import { gitLogFile, type GitFile, type GitLogEntry } from "@/api/git";
 import { useI18n } from "@/i18n";
 import { fmt, useFeatureText } from "@/i18n/features";
@@ -26,6 +28,9 @@ import { useGit } from "@/features/git/store";
 import { groupFiles, isUntracked, joinRepoPath, pathsFor, splitRel, statusLetter, toRepoPath } from "@/features/git/model";
 import { openCommitDiff, openGitDiff } from "@/features/diff/open";
 import { useSecurity } from "@/features/security/store";
+
+/** Время проверки качества, о падении по которой уже предупредили при коммите. */
+let qualityWarnedAt = 0;
 
 const LETTER_COLOR: Record<string, string> = {
   M: "text-amber-300",
@@ -155,6 +160,17 @@ export function GitPanel() {
       if (high > 0) {
         setHighArmed(true);
         setNotice(fmt(ft.commitHighFindings, { count: high }));
+        window.clearTimeout(highTimer.current);
+        highTimer.current = window.setTimeout(() => setHighArmed(false), 5000);
+        return;
+      }
+      // Оценка качества упала с прошлой проверки (только если её запускали): предупреждаем один раз на проверку.
+      const ins = useInsight.getState();
+      const lastSample = ins.history[ins.history.length - 1];
+      if (ins.root === root && lastSample && lastSample.t !== qualityWarnedAt && dropped(ins.history)) {
+        qualityWarnedAt = lastSample.t;
+        setHighArmed(true);
+        setNotice(fmt(ft.commitQualityDrop, { n: Math.abs(deltaOf(ins.history) ?? 0) }));
         window.clearTimeout(highTimer.current);
         highTimer.current = window.setTimeout(() => setHighArmed(false), 5000);
         return;

@@ -81,3 +81,33 @@ export function todoFixPrompt(p: TodoPromptInput): string {
     "If the note does not make clear what to do, do not guess: ask me briefly.",
   ].join("\n");
 }
+
+export interface HotspotPromptInput {
+  lang: PromptLang;
+  file: string;
+  commits: number;
+  recent: number;
+  lines: number;
+}
+
+/** Просьба упростить «горячую точку» — большой и часто меняемый файл. */
+export function hotspotFixPrompt(p: HotspotPromptInput): string {
+  if (p.lang === "ru") {
+    return [
+      "Файл — «горячая точка»: он большой и часто меняется, поэтому в нём чаще всего появляются ошибки.",
+      "",
+      `Файл: \`${quote(p.file)}\` (${p.lines} строк, ${p.commits} правок в истории, ${p.recent} за последние 90 дней)`,
+      "",
+      "Прочитай файл и предложи короткий план: что вынести в отдельные модули и функции, чтобы он перестал расти.",
+      "Затем выполни первый безопасный шаг без изменения поведения, запусти проверки проекта (типы, тесты) и сообщи результат.",
+    ].join("\n");
+  }
+  return [
+    "This file is a hotspot: it is large and changes often, so bugs show up here most.",
+    "",
+    `File: \`${quote(p.file)}\` (${p.lines} lines, ${p.commits} changes in history, ${p.recent} in the last 90 days)`,
+    "",
+    "Read the file and propose a short plan: what to extract into separate modules and functions so it stops growing.",
+    "Then do the first safe step without changing behaviour, run the project's checks (types, tests) and report the result.",
+  ].join("\n");
+}

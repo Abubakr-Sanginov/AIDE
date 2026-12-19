@@ -33,7 +33,7 @@ function absolutePath(root: string, rel: string): string {
 export function InsightPanel() {
   const text = useInsightText();
   const root = useWorkspace((s) => s.root);
-  const { status, insight, audit, scanned, total, truncated, error, tab, tag, query, scannedAt } = useInsight();
+  const { status, insight, audit, scanned, total, truncated, error, tab, tag, query, scannedAt, history, hotspots, hotspotStatus } = useInsight();
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
   const [notice, setNotice] = useState<string | null>(null);
   const timer = useRef<number | undefined>(undefined);
@@ -273,7 +273,7 @@ export function InsightPanel() {
                 )}
               </>
             ) : tab === "quality" ? (
-              audit && <QualityView audit={audit} root={root} text={text} onAgent={toAgent} />
+              audit && <QualityView audit={audit} root={root} text={text} onAgent={toAgent} history={history} hotspots={hotspots} hotspotStatus={hotspotStatus} />
             ) : (
               <div className="px-3 pt-3">
                 <table className="w-full text-[11px]">
