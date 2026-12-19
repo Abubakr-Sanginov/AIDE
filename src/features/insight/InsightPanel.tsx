@@ -6,6 +6,7 @@ import { countByTag, filterTodos, formatInsightReport, TODO_TAGS, type TodoItem,
 import { useWorkspace } from "@/stores/workspace";
 import { useTabs } from "@/stores/tabs";
 import { copyText } from "@/features/security/clipboard";
+import { OutlineView } from "@/features/insight/OutlineView";
 import { INSIGHT_FILE_LIMIT, useInsight } from "@/features/insight/store";
 import { useInsightText } from "@/features/insight/strings";
 
@@ -124,6 +125,9 @@ export function InsightPanel() {
       <button role="tab" aria-selected={tab === "stats"} onClick={() => useInsight.getState().setTab("stats")} className={chip(tab === "stats")}>
         {text.tabStats}
       </button>
+      <button role="tab" aria-selected={tab === "outline"} onClick={() => useInsight.getState().setTab("outline")} className={chip(tab === "outline")}>
+        {text.tabOutline}
+      </button>
     </div>
   );
 
@@ -133,7 +137,9 @@ export function InsightPanel() {
       <div className="min-h-0 flex-1 overflow-y-auto">
         {tabsRow}
 
-        {status === "scanning" && (
+        {tab === "outline" && <OutlineView />}
+
+        {tab !== "outline" && status === "scanning" && (
           <div className="px-4 py-5">
             <div className="flex items-center gap-2 text-[12px] text-ink-200">
               <Loader2 size={14} className="shrink-0 animate-spin text-brand-300" />
@@ -148,7 +154,7 @@ export function InsightPanel() {
           </div>
         )}
 
-        {status === "error" && (
+        {tab !== "outline" && status === "error" && (
           <div className="px-4 py-5">
             <div className="flex items-start gap-2 text-[12px] leading-5 text-red-300">
               <TriangleAlert size={14} className="mt-0.5 shrink-0" />
@@ -160,7 +166,7 @@ export function InsightPanel() {
           </div>
         )}
 
-        {status === "idle" && (
+        {tab !== "outline" && status === "idle" && (
           <div className="px-5 py-10 text-center">
             <div className="mx-auto flex size-14 items-center justify-center rounded-2xl border border-brand-400/20 bg-brand-400/[0.07]">
               <ListTodo size={26} className="text-brand-300" />
@@ -173,7 +179,7 @@ export function InsightPanel() {
           </div>
         )}
 
-        {status === "done" && insight && (
+        {tab !== "outline" && status === "done" && insight && (
           <>
             {tab === "todos" ? (
               <>

@@ -14,7 +14,7 @@ const CONCURRENCY = 6;
 export const INSIGHT_FILE_LIMIT = MAX_FILES;
 
 export type InsightStatus = "idle" | "scanning" | "done" | "error";
-export type InsightTab = "todos" | "stats";
+export type InsightTab = "todos" | "stats" | "outline";
 
 interface InsightState {
   root: string | null;

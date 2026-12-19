@@ -183,10 +183,11 @@ function runTestAtCursor(): void {
 }
 
 /** Открыть обзор проекта и (по желанию) заново собрать заметки и статистику. */
-function openInsight(scan: boolean): void {
+function openInsight(scan: boolean, tab?: "outline"): void {
   const ui = useUi.getState();
   if (!ui.sidebarVisible) ui.toggleSidebar();
   ui.setPanel("insight");
+  if (tab) useInsight.getState().setTab(tab);
   const root = useWorkspace.getState().root;
   if (!root) return;
   const state = useInsight.getState();
@@ -279,6 +280,7 @@ function featureItems(): CommandItem[] {
     { id: "security-open", title: sec.cmdOpen, run: () => openSecurity(false) },
     { id: "security-scan", title: sec.cmdScan, run: () => openSecurity(true) },
     { id: "insight-open", title: insightText(appLang()).cmdOpen, run: () => openInsight(false) },
+    { id: "outline-open", title: insightText(appLang()).cmdOutline, run: () => openInsight(false, "outline") },
     { id: "insight-scan", title: insightText(appLang()).cmdScan, run: () => openInsight(true) },
     { id: "tests-open", title: tst.cmdOpen, run: () => openTests(false) },
     { id: "tests-run", title: tst.cmdRun, run: () => openTests(true) },
