@@ -25,6 +25,7 @@ import { setCompletionStatus } from "@/features/editor/completionState";
 import { currentCompletionStrings } from "@/features/editor/completionStrings";
 import { saveTab } from "@/features/editor/saveTab";
 import { toggleCompletionMuted } from "@/lib/completionSettings";
+import { textToolItems } from "@/features/editor/textTools";
 
 export interface CommandItem {
   id: string;
@@ -297,6 +298,7 @@ function featureItems(): CommandItem[] {
     { id: "mc-next", title: ft.cmdNextOccurrence, hint: "Ctrl+D", run: () => runOnActive(selectNextOccurrence) },
     { id: "mc-all", title: ft.cmdAllOccurrences, hint: "Ctrl+Shift+L", run: () => runOnActive(selectSelectionMatches) },
     { id: "mc-ends", title: ft.cmdLineEnds, hint: "Shift+Alt+I", run: () => runOnActive(cursorsAtLineEnds) },
+    ...textToolItems(active.path),
   );
   return items;
 }
