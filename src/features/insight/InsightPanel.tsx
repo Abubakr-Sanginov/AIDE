@@ -6,6 +6,7 @@ import { countByTag, filterTodos, formatInsightReport, TODO_TAGS, type TodoItem,
 import { useWorkspace } from "@/stores/workspace";
 import { useTabs } from "@/stores/tabs";
 import { copyText } from "@/features/security/clipboard";
+import { QualityView, formatQualityReport } from "@/features/insight/QualityView";
 import { OutlineView } from "@/features/insight/OutlineView";
 import { INSIGHT_FILE_LIMIT, useInsight } from "@/features/insight/store";
 import { useInsightText } from "@/features/insight/strings";
@@ -29,7 +30,7 @@ function absolutePath(root: string, rel: string): string {
 export function InsightPanel() {
   const text = useInsightText();
   const root = useWorkspace((s) => s.root);
-  const { status, insight, scanned, total, truncated, error, tab, tag, query, scannedAt } = useInsight();
+  const { status, insight, audit, scanned, total, truncated, error, tab, tag, query, scannedAt } = useInsight();
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
   const [notice, setNotice] = useState<string | null>(null);
   const timer = useRef<number | undefined>(undefined);
@@ -62,6 +63,10 @@ export function InsightPanel() {
 
   const copyReport = async () => {
     if (!insight) return;
+    if (tab === "quality" && audit) {
+      flash((await copyText(formatQualityReport(audit, text))) ? text.copied : text.copyFailed);
+      return;
+    }
     const md = formatInsightReport(insight, {
       title: text.reportTitle,
       todos: text.tabTodos,
@@ -124,6 +129,10 @@ export function InsightPanel() {
       </button>
       <button role="tab" aria-selected={tab === "stats"} onClick={() => useInsight.getState().setTab("stats")} className={chip(tab === "stats")}>
         {text.tabStats}
+      </button>
+      <button role="tab" aria-selected={tab === "quality"} onClick={() => useInsight.getState().setTab("quality")} className={chip(tab === "quality")}>
+        {text.tabQuality}
+        {status === "done" && audit ? ` ${audit.score}` : ""}
       </button>
       <button role="tab" aria-selected={tab === "outline"} onClick={() => useInsight.getState().setTab("outline")} className={chip(tab === "outline")}>
         {text.tabOutline}
@@ -247,6 +256,8 @@ export function InsightPanel() {
                   </div>
                 )}
               </>
+            ) : tab === "quality" ? (
+              audit && <QualityView audit={audit} root={root} text={text} />
             ) : (
               <div className="px-3 pt-3">
                 <table className="w-full text-[11px]">

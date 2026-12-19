@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { fs } from "@/api/fs";
 import { walkProject } from "@/lib/projectWalk";
+import { auditStructure, type StructureAudit } from "@/lib/structureAudit";
 import { analyse, type Insight, type InsightFile, type TodoTag } from "@/lib/projectInsight";
 
 // Обход проекта для панели «Обзор проекта». Разбор текста — в lib/projectInsight.ts.
@@ -14,12 +15,13 @@ const CONCURRENCY = 6;
 export const INSIGHT_FILE_LIMIT = MAX_FILES;
 
 export type InsightStatus = "idle" | "scanning" | "done" | "error";
-export type InsightTab = "todos" | "stats" | "outline";
+export type InsightTab = "todos" | "stats" | "outline" | "quality";
 
 interface InsightState {
   root: string | null;
   status: InsightStatus;
   insight: Insight | null;
+  audit: StructureAudit | null;
   scanned: number;
   total: number;
   /** Обход упёрся в лимит файлов — отчёт неполный. */
@@ -44,6 +46,7 @@ export const useInsight = create<InsightState>((set, get) => ({
   root: null,
   status: "idle",
   insight: null,
+  audit: null,
   scanned: 0,
   total: 0,
   truncated: false,
@@ -55,7 +58,7 @@ export const useInsight = create<InsightState>((set, get) => ({
 
   reset: (root) => {
     runId++;
-    set({ root, status: "idle", insight: null, scanned: 0, total: 0, truncated: false, scannedAt: null, error: null, tag: "all", query: "" });
+    set({ root, status: "idle", insight: null, audit: null, scanned: 0, total: 0, truncated: false, scannedAt: null, error: null, tag: "all", query: "" });
   },
 
   scan: async () => {
@@ -88,10 +91,11 @@ export const useInsight = create<InsightState>((set, get) => ({
       };
       await Promise.all(Array.from({ length: Math.min(CONCURRENCY, Math.max(1, walked.items.length)) }, worker));
       if (!alive()) return;
-      set({ status: "done", insight: analyse(files), scanned: walked.items.length, scannedAt: Date.now() });
+      const complete = walked.items.length < MAX_FILES;
+      set({ status: "done", insight: analyse(files), audit: auditStructure(files, { present: walked.present, complete }), scanned: walked.items.length, scannedAt: Date.now() });
     } catch (e) {
       if (!alive()) return;
-      set({ status: "error", error: String(e), insight: null });
+      set({ status: "error", error: String(e), insight: null, audit: null });
     }
   },
 
