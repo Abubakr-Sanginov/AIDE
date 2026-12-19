@@ -9,7 +9,8 @@ const ids = (a: ReturnType<typeof auditStructure>) => a.issues.map((i) => i.id);
 function healthy() {
   const src = Array.from({ length: 6 }, (_, i) => f(`src/mod-${i}.ts`, `export function a${i}() {\n  return ${i};\n}\n`));
   const tests = [f("tests/mod-0.test.ts", "test('a', () => {});\n"), f("tests/mod-1.test.ts", "test('b', () => {});\n")];
-  const files = [...src, ...tests];
+  const entry = f("src/index.ts", src.map((s, i) => `import { a${i} } from "./mod-${i}";\na${i}();`).join("\n") + "\n");
+  const files = [entry, ...src, ...tests];
   const present = [...files.map((x) => x.path), "README.md", "LICENSE", ".gitignore", "package.json", "package-lock.json", ".github/workflows/ci.yml"];
   return { files, present };
 }
@@ -20,7 +21,7 @@ test("здоровый проект: оценка «хорошая», замеч
   assert.deepEqual(ids(a), []);
   assert.equal(a.score, 100);
   assert.equal(a.grade, "good");
-  for (const s of ["readme", "license", "gitignore", "tests", "ci", "lockfile", "small-files", "short-functions"]) {
+  for (const s of ["readme", "license", "gitignore", "tests", "ci", "lockfile", "small-files", "short-functions", "no-cycles", "simple-functions"]) {
     assert.ok(a.strengths.some((x) => x.id === s), s);
   }
 });

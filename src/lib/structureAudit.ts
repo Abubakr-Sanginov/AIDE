@@ -1,4 +1,5 @@
 import { extractOutline } from "./outline.ts";
+import { analyseGraph, functionComplexities } from "./codeGraph.ts";
 import { langOf } from "./projectInsight.ts";
 import { isTestPath } from "./securityAudit.ts";
 
@@ -10,6 +11,11 @@ export type Severity = "high" | "medium" | "low";
 export type IssueId =
   | "big-file"
   | "long-function"
+  | "complex-function"
+  | "import-cycle"
+  | "hub-file"
+  | "unused-file"
+  | "unused-export"
   | "deep-nesting"
   | "crowded-dir"
   | "crowded-root"
@@ -38,7 +44,7 @@ export interface Issue {
 }
 
 export interface Strength {
-  id: "readme" | "license" | "gitignore" | "tests" | "ci" | "lockfile" | "small-files" | "short-functions" | "naming" | "layout";
+  id: "readme" | "license" | "gitignore" | "tests" | "ci" | "lockfile" | "small-files" | "short-functions" | "naming" | "layout" | "no-cycles" | "simple-functions";
 }
 
 export type Grade = "good" | "fair" | "poor";
@@ -71,6 +77,9 @@ export const LIMITS = {
   longFunction: 80,
   hugeFunction: 150,
   nesting: 8,
+  complexity: 12,
+  hugeComplexity: 20,
+  hub: 25,
   crowdedDir: 40,
   crowdedRoot: 20,
   deepTree: 9,
@@ -144,6 +153,7 @@ export function auditStructure(files: AuditFileInput[], opts: AuditOptions): Str
   let codeLines = 0;
   let sawBigFile = false;
   let sawLongFn = false;
+  let sawComplex = false;
 
   for (const f of code) {
     const lines = f.text.split(/\r?\n/).length;
@@ -168,8 +178,25 @@ export function auditStructure(files: AuditFileInput[], opts: AuditOptions): Str
         push(issues, { id: "long-function", severity: len > LIMITS.hugeFunction ? "medium" : "low", file: f.path, line: s.line, value: len, extra: s.name });
       }
     }
+    for (const fc of functionComplexities(f)) {
+      if (fc.complexity > LIMITS.complexity) {
+        sawComplex = true;
+        push(issues, { id: "complex-function", severity: fc.complexity > LIMITS.hugeComplexity ? "medium" : "low", file: f.path, line: fc.line, value: fc.complexity, extra: fc.name });
+      }
+    }
     const nest = maxNesting(f.text);
     if (nest.depth >= LIMITS.nesting) push(issues, { id: "deep-nesting", severity: "medium", file: f.path, line: nest.line, value: nest.depth });
+  }
+
+  // Зависимости между файлами: циклы и «хабы» видны всегда, «неиспользуемое» — только по полному обходу.
+  const graph = analyseGraph(code, { hubMin: LIMITS.hub });
+  for (const c of graph.cycles) {
+    push(issues, { id: "import-cycle", severity: "medium", file: c[0], value: c.length, extra: c.slice(0, 3).join(" ⇄ ") + (c.length > 3 ? " …" : "") });
+  }
+  for (const h of graph.hubs) push(issues, { id: "hub-file", severity: "low", file: h.file, value: h.fanIn });
+  if (opts.complete) {
+    for (const p of graph.unusedFiles) push(issues, { id: "unused-file", severity: "low", file: p });
+    for (const e of graph.unusedExports) push(issues, { id: "unused-export", severity: "low", file: e.file, line: e.line, extra: e.name });
   }
 
   // Папки: перегруженные, слишком глубокие, «свалки».
@@ -253,7 +280,8 @@ export function auditStructure(files: AuditFileInput[], opts: AuditOptions): Str
   for (const i of issues) byId.set(i.id, (byId.get(i.id) ?? 0) + WEIGHT[i.severity]);
   let penalty = 0;
   for (const v of byId.values()) penalty += Math.min(CAP_PER_ID, v);
-  const score = Math.max(0, Math.round(100 - penalty));
+  // Плавное насыщение: много разных замечаний снижают оценку всё слабее, и она не падает в ноль.
+  const score = Math.round(100 - 70 * (1 - Math.exp(-penalty / 50)));
 
   const strengths: Strength[] = [];
   if (opts.complete && hasCode) {
@@ -266,6 +294,8 @@ export function auditStructure(files: AuditFileInput[], opts: AuditOptions): Str
   }
   if (code.length >= 5 && !sawBigFile) strengths.push({ id: "small-files" });
   if (code.length >= 5 && !sawLongFn) strengths.push({ id: "short-functions" });
+  if (code.length >= 5 && graph.cycles.length === 0) strengths.push({ id: "no-cycles" });
+  if (code.length >= 5 && !sawComplex) strengths.push({ id: "simple-functions" });
   if (styled >= 8 && namingOk) strengths.push({ id: "naming" });
   if (hasCode && !crowded && !issues.some((i) => i.id === "crowded-root" || i.id === "deep-tree")) strengths.push({ id: "layout" });
 
