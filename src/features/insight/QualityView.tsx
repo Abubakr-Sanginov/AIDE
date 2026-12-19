@@ -1,7 +1,9 @@
-import { CircleCheck, TriangleAlert, Lightbulb } from "lucide-react";
+import { CircleCheck, TriangleAlert, Lightbulb, Wand2 } from "lucide-react";
 import { fmt } from "@/i18n/features";
 import type { Issue, Severity, StructureAudit } from "@/lib/structureAudit";
 import { useTabs } from "@/stores/tabs";
+import { qualityFixPrompt } from "@/lib/fixPrompt";
+import { appLang, isRuLike } from "@/i18n/ruLike";
 import type { InsightText } from "@/features/insight/strings";
 
 const SEV_DOT: Record<Severity, string> = { high: "bg-red-400", medium: "bg-amber-300", low: "bg-sky-300" };
@@ -33,7 +35,8 @@ export function formatQualityReport(audit: StructureAudit, text: InsightText): s
 }
 
 /** Оценка структуры проекта: балл, что хорошо и что стоит улучшить (с советом и переходом к файлу). */
-export function QualityView({ audit, root, text }: { audit: StructureAudit; root: string; text: InsightText }) {
+export function QualityView({ audit, root, text, onAgent }: { audit: StructureAudit; root: string; text: InsightText; onAgent: (prompt: string) => void }) {
+  const lang = isRuLike(appLang()) ? "ru" : "en";
   const gradeText = audit.grade === "good" ? text.gradeGood : audit.grade === "fair" ? text.gradeFair : text.gradePoor;
   const open = (i: Issue) => {
     // Файловые замечания открывают файл; для папок (нет расширения в конце пути и нет строки) открывать нечего.
@@ -63,12 +66,11 @@ export function QualityView({ audit, root, text }: { audit: StructureAudit; root
       ) : (
         <div role="list" className="mt-1 space-y-0.5">
           {audit.issues.map((i, n) => (
+            <div key={`${i.id}:${i.file ?? ""}:${i.line ?? 0}:${n}`} role="listitem" className="group relative rounded-md transition-colors hover:bg-white/[0.05]">
             <button
-              key={`${i.id}:${i.file ?? ""}:${i.line ?? 0}:${n}`}
-              role="listitem"
               title={text.issues[i.id].hint}
               onClick={() => open(i)}
-              className="flex w-full items-start gap-2 rounded-md px-1.5 py-1.5 text-left transition-colors hover:bg-white/[0.05]"
+              className="flex w-full items-start gap-2 px-1.5 py-1.5 pr-8 text-left"
             >
               <span title={text.sev[i.severity]} className={"mt-[5px] size-1.5 shrink-0 rounded-full " + SEV_DOT[i.severity]} />
               <span className="min-w-0 flex-1">
@@ -85,6 +87,25 @@ export function QualityView({ audit, root, text }: { audit: StructureAudit; root
                 </span>
               </span>
             </button>
+            <button
+              title={text.fixWithAgent}
+              aria-label={text.fixWithAgent}
+              onClick={() =>
+                onAgent(
+                  qualityFixPrompt({
+                    lang,
+                    title: issueTitle(text, i),
+                    hint: text.issues[i.id].hint,
+                    file: i.file,
+                    line: i.line,
+                  }),
+                )
+              }
+              className="absolute right-1 top-1.5 flex size-6 items-center justify-center rounded text-ink-600 opacity-0 transition-opacity hover:bg-white/[0.08] hover:text-brand-300 focus:opacity-100 group-hover:opacity-100"
+            >
+              <Wand2 size={12} />
+            </button>
+            </div>
           ))}
         </div>
       )}

@@ -1,11 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Check, ChevronRight, Copy, ListTodo, Loader2, RefreshCw, Search, Square, TriangleAlert } from "lucide-react";
+import { Check, ChevronRight, Copy, ListTodo, Loader2, RefreshCw, Search, Square, TriangleAlert, Wand2 } from "lucide-react";
 import { fmt } from "@/i18n/features";
 import { basename } from "@/lib/fsUtils";
 import { countByTag, filterTodos, formatInsightReport, TODO_TAGS, type TodoItem, type TodoTag } from "@/lib/projectInsight";
 import { useWorkspace } from "@/stores/workspace";
 import { useTabs } from "@/stores/tabs";
 import { copyText } from "@/features/security/clipboard";
+import { handOffToAgent } from "@/features/insight/agent";
+import { todoFixPrompt } from "@/lib/fixPrompt";
+import { appLang, isRuLike } from "@/i18n/ruLike";
 import { QualityView, formatQualityReport } from "@/features/insight/QualityView";
 import { OutlineView } from "@/features/insight/OutlineView";
 import { INSIGHT_FILE_LIMIT, useInsight } from "@/features/insight/store";
@@ -59,6 +62,11 @@ export function InsightPanel() {
     setNotice(m);
     window.clearTimeout(timer.current);
     timer.current = window.setTimeout(() => setNotice(null), 2400);
+  };
+
+  const toAgent = (prompt: string) => {
+    const r = handOffToAgent(prompt);
+    flash(r === "sent" ? text.agentSent : r === "busy" ? text.agentBusy : text.agentNoKey);
   };
 
   const copyReport = async () => {
@@ -238,17 +246,25 @@ export function InsightPanel() {
                           </button>
                           {open &&
                             list.map((t, i) => (
-                              <button
-                                key={`${t.line}:${i}`}
-                                role="listitem"
-                                title={`${text.open} — ${t.file}:${t.line}`}
-                                onClick={() => void useTabs.getState().goto(absolutePath(root, t.file), t.line, t.column)}
-                                className="flex w-full items-baseline gap-1.5 rounded-md px-2 py-1 text-left hover:bg-white/[0.05]"
-                              >
-                                <span className={"shrink-0 text-[10px] font-semibold " + TAG_COLOR[t.tag]}>{t.tag}</span>
-                                <span className="min-w-0 flex-1 truncate text-[11.5px] text-ink-200">{t.text || "—"}</span>
-                                <span className="shrink-0 text-[10px] tabular-nums text-ink-600">{t.line}</span>
-                              </button>
+                              <div key={`${t.line}:${i}`} role="listitem" className="group relative rounded-md hover:bg-white/[0.05]">
+                                <button
+                                  title={`${text.open} — ${t.file}:${t.line}`}
+                                  onClick={() => void useTabs.getState().goto(absolutePath(root, t.file), t.line, t.column)}
+                                  className="flex w-full items-baseline gap-1.5 px-2 py-1 pr-8 text-left"
+                                >
+                                  <span className={"shrink-0 text-[10px] font-semibold " + TAG_COLOR[t.tag]}>{t.tag}</span>
+                                  <span className="min-w-0 flex-1 truncate text-[11.5px] text-ink-200">{t.text || "—"}</span>
+                                  <span className="shrink-0 text-[10px] tabular-nums text-ink-600">{t.line}</span>
+                                </button>
+                                <button
+                                  title={text.fixWithAgent}
+                                  aria-label={text.fixWithAgent}
+                                  onClick={() => toAgent(todoFixPrompt({ lang: isRuLike(appLang()) ? "ru" : "en", tag: t.tag, text: t.text, file: t.file, line: t.line }))}
+                                  className="absolute right-1 top-1 flex size-5 items-center justify-center rounded text-ink-600 opacity-0 transition-opacity hover:bg-white/[0.08] hover:text-brand-300 focus:opacity-100 group-hover:opacity-100"
+                                >
+                                  <Wand2 size={11} />
+                                </button>
+                              </div>
                             ))}
                         </div>
                       );
@@ -257,7 +273,7 @@ export function InsightPanel() {
                 )}
               </>
             ) : tab === "quality" ? (
-              audit && <QualityView audit={audit} root={root} text={text} />
+              audit && <QualityView audit={audit} root={root} text={text} onAgent={toAgent} />
             ) : (
               <div className="px-3 pt-3">
                 <table className="w-full text-[11px]">
@@ -319,7 +335,7 @@ export function InsightPanel() {
       </div>
       {notice && (
         <div className="pointer-events-none absolute inset-x-3 bottom-3 flex items-center gap-2 rounded-lg border border-white/[0.1] bg-ink-900/95 px-2.5 py-1.5 text-[11px] text-ink-100 shadow-lg">
-          {notice === text.copied ? <Check size={12} className="shrink-0 text-emerald-300" /> : <TriangleAlert size={12} className="shrink-0 text-red-300" />}
+          {notice === text.copied || notice === text.agentSent ? <Check size={12} className="shrink-0 text-emerald-300" /> : <TriangleAlert size={12} className="shrink-0 text-red-300" />}
           <span className="truncate">{notice}</span>
         </div>
       )}
