@@ -71,6 +71,9 @@ import {
   onEditorSettingsChange,
 } from "@/lib/editorSettings";
 import { saveTab } from "@/features/editor/saveTab";
+import { todoMarks } from "@/features/editor/todoMarks";
+import { bookmarkGutter, setBookmarkLines } from "@/features/editor/bookmarkGutter";
+import { useBookmarks } from "@/features/insight/bookmarksStore";
 
 // Theme / snippets / grammars from installed VS Code extensions are swapped at runtime.
 const appearance = new Compartment();
@@ -150,6 +153,8 @@ export function CodeEditor({ tab }: { tab: Tab }) {
       state: EditorState.create({
         doc: tab.content,
         extensions: [
+          bookmarkGutter(useBookmarks.getState().linesIn(tab.path), (line) => useBookmarks.getState().toggleAt(tab.path, line)),
+          todoMarks,
           gitGutter.extension,
           blameGutter.extension,
           debugExtension(tab.path, canDebug(tab.name)),
@@ -248,6 +253,13 @@ export function CodeEditor({ tab }: { tab: Tab }) {
     const unbindDebug = bindDebug(view, tab.path);
     registerView(tab.path, view);
     pushDiagnostics(view, tab.path);
+    // Закладки: загрузить для текущего проекта и обновлять полосу при каждом изменении списка.
+    useBookmarks.getState().sync();
+    const pushBookmarks = () => view.dispatch({ effects: setBookmarkLines.of(useBookmarks.getState().linesIn(tab.path)) });
+    pushBookmarks();
+    const unsubscribeMarks = useBookmarks.subscribe((s, prev) => {
+      if (s.list !== prev.list) pushBookmarks();
+    });
     const unsubscribeDiag = useExtHost.subscribe((s, prev) => {
       if (s.diagnostics !== prev.diagnostics) pushDiagnostics(view, tab.path);
     });
@@ -292,6 +304,7 @@ export function CodeEditor({ tab }: { tab: Tab }) {
       unsubscribe();
       unsubscribeLsp();
       unsubscribeDiag();
+      unsubscribeMarks();
       unsubscribeSettings();
       unbindDebug();
       unregisterView(tab.path, view);

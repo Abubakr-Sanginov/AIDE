@@ -9,6 +9,8 @@ import { copyText } from "@/features/security/clipboard";
 import { handOffToAgent } from "@/features/insight/agent";
 import { todoFixPrompt } from "@/lib/fixPrompt";
 import { appLang, isRuLike } from "@/i18n/ruLike";
+import { BookmarksView } from "@/features/insight/BookmarksView";
+import { NotepadView } from "@/features/insight/NotepadView";
 import { QualityView, formatQualityReport } from "@/features/insight/QualityView";
 import { OutlineView } from "@/features/insight/OutlineView";
 import { INSIGHT_FILE_LIMIT, useInsight } from "@/features/insight/store";
@@ -33,7 +35,8 @@ function absolutePath(root: string, rel: string): string {
 export function InsightPanel() {
   const text = useInsightText();
   const root = useWorkspace((s) => s.root);
-  const { status, insight, audit, scanned, total, truncated, error, tab, tag, query, scannedAt, history, hotspots, hotspotStatus } = useInsight();
+  const { status, insight, audit, scanned, total, truncated, error, tab, tag, query, scannedAt, history, hotspots, hotspotStatus, authors, authorsStatus } = useInsight();
+  const standalone = tab === "outline" || tab === "bookmarks" || tab === "notepad";
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
   const [notice, setNotice] = useState<string | null>(null);
   const timer = useRef<number | undefined>(undefined);
@@ -142,6 +145,12 @@ export function InsightPanel() {
         {text.tabQuality}
         {status === "done" && audit ? ` ${audit.score}` : ""}
       </button>
+      <button role="tab" aria-selected={tab === "bookmarks"} onClick={() => useInsight.getState().setTab("bookmarks")} className={chip(tab === "bookmarks")}>
+        {text.tabBookmarks}
+      </button>
+      <button role="tab" aria-selected={tab === "notepad"} onClick={() => useInsight.getState().setTab("notepad")} className={chip(tab === "notepad")}>
+        {text.tabNotepad}
+      </button>
       <button role="tab" aria-selected={tab === "outline"} onClick={() => useInsight.getState().setTab("outline")} className={chip(tab === "outline")}>
         {text.tabOutline}
       </button>
@@ -155,8 +164,10 @@ export function InsightPanel() {
         {tabsRow}
 
         {tab === "outline" && <OutlineView />}
+        {tab === "bookmarks" && <BookmarksView root={root} text={text} />}
+        {tab === "notepad" && <NotepadView root={root} text={text} />}
 
-        {tab !== "outline" && status === "scanning" && (
+        {!standalone && status === "scanning" && (
           <div className="px-4 py-5">
             <div className="flex items-center gap-2 text-[12px] text-ink-200">
               <Loader2 size={14} className="shrink-0 animate-spin text-brand-300" />
@@ -171,7 +182,7 @@ export function InsightPanel() {
           </div>
         )}
 
-        {tab !== "outline" && status === "error" && (
+        {!standalone && status === "error" && (
           <div className="px-4 py-5">
             <div className="flex items-start gap-2 text-[12px] leading-5 text-red-300">
               <TriangleAlert size={14} className="mt-0.5 shrink-0" />
@@ -183,7 +194,7 @@ export function InsightPanel() {
           </div>
         )}
 
-        {tab !== "outline" && status === "idle" && (
+        {!standalone && status === "idle" && (
           <div className="px-5 py-10 text-center">
             <div className="mx-auto flex size-14 items-center justify-center rounded-2xl border border-brand-400/20 bg-brand-400/[0.07]">
               <ListTodo size={26} className="text-brand-300" />
@@ -196,7 +207,7 @@ export function InsightPanel() {
           </div>
         )}
 
-        {tab !== "outline" && status === "done" && insight && (
+        {!standalone && status === "done" && insight && (
           <>
             {tab === "todos" ? (
               <>
@@ -204,6 +215,15 @@ export function InsightPanel() {
                   <button onClick={() => useInsight.getState().setTag("all")} className={chip(tag === "all")}>
                     {text.all} {todos.length}
                   </button>
+                  {todos.length > 0 && authorsStatus !== "done" && (
+                    <button
+                      onClick={() => void useInsight.getState().loadAuthors()}
+                      disabled={authorsStatus === "loading"}
+                      className={chip(false) + " ml-auto"}
+                    >
+                      {authorsStatus === "loading" ? text.authorsLoading : authorsStatus === "error" ? text.authorsError : text.showAuthors}
+                    </button>
+                  )}
                   {TODO_TAGS.filter((t) => counts[t] > 0).map((t) => (
                     <button key={t} onClick={() => useInsight.getState().setTag(t)} className={chip(tag === t)}>
                       <span className={TAG_COLOR[t]}>{t}</span> {counts[t]}
@@ -254,6 +274,11 @@ export function InsightPanel() {
                                 >
                                   <span className={"shrink-0 text-[10px] font-semibold " + TAG_COLOR[t.tag]}>{t.tag}</span>
                                   <span className="min-w-0 flex-1 truncate text-[11.5px] text-ink-200">{t.text || "—"}</span>
+                                  {authors[`${t.file}:${t.line}`] && (
+                                    <span className="max-w-[40%] shrink-0 truncate text-[10px] text-ink-500" title={new Date(authors[`${t.file}:${t.line}`].time * 1000).toLocaleDateString()}>
+                                      {authors[`${t.file}:${t.line}`].author}
+                                    </span>
+                                  )}
                                   <span className="shrink-0 text-[10px] tabular-nums text-ink-600">{t.line}</span>
                                 </button>
                                 <button

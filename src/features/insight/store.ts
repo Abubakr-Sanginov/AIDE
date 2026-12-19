@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import { fs } from "@/api/fs";
 import { walkProject } from "@/lib/projectWalk";
-import { gitLogFile, gitStatus } from "@/api/git";
+import { gitBlame, gitLogFile, gitStatus } from "@/api/git";
 import { pickCandidates, rankHotspots, type FileHistory, type Hotspot } from "@/lib/hotspots";
 import { addSample, parseHistory, type QualitySample } from "@/lib/qualityTrend";
 import { isTestPath } from "@/lib/securityAudit";
@@ -21,6 +21,7 @@ export const INSIGHT_FILE_LIMIT = MAX_FILES;
 
 const HISTORY_KEY = "aide.insight.history";
 const HOTSPOT_CONCURRENCY = 4;
+const MAX_AUTHOR_FILES = 40;
 
 function loadHistory(root: string): QualitySample[] {
   try {
@@ -62,8 +63,15 @@ async function gitPaths(root: string): Promise<{ top: string; rel: (file: string
 }
 
 export type HotspotStatus = "idle" | "loading" | "done" | "no-git";
+export type AuthorsStatus = "idle" | "loading" | "done" | "error";
+export interface TodoAuthor {
+  author: string;
+  /** Unix-секунды. */
+  time: number;
+}
+
 export type InsightStatus = "idle" | "scanning" | "done" | "error";
-export type InsightTab = "todos" | "stats" | "outline" | "quality";
+export type InsightTab = "todos" | "stats" | "outline" | "quality" | "bookmarks" | "notepad";
 
 interface InsightState {
   root: string | null;
@@ -73,6 +81,9 @@ interface InsightState {
   history: QualitySample[];
   hotspots: Hotspot[];
   hotspotStatus: HotspotStatus;
+  authors: Record<string, TodoAuthor>;
+  authorsStatus: AuthorsStatus;
+  loadAuthors: () => Promise<void>;
   scanned: number;
   total: number;
   /** Обход упёрся в лимит файлов — отчёт неполный. */
@@ -140,6 +151,8 @@ export const useInsight = create<InsightState>((set, get) => ({
   history: [],
   hotspots: [],
   hotspotStatus: "idle",
+  authors: {},
+  authorsStatus: "idle",
   scanned: 0,
   total: 0,
   truncated: false,
@@ -151,7 +164,7 @@ export const useInsight = create<InsightState>((set, get) => ({
 
   reset: (root) => {
     runId++;
-    set({ root, history: root ? loadHistory(root) : [], hotspots: [], hotspotStatus: "idle", status: "idle", insight: null, audit: null, scanned: 0, total: 0, truncated: false, scannedAt: null, error: null, tag: "all", query: "" });
+    set({ root, history: root ? loadHistory(root) : [], hotspots: [], hotspotStatus: "idle", authors: {}, authorsStatus: "idle", status: "idle", insight: null, audit: null, scanned: 0, total: 0, truncated: false, scannedAt: null, error: null, tag: "all", query: "" });
   },
 
   scan: async () => {
@@ -207,4 +220,37 @@ export const useInsight = create<InsightState>((set, get) => ({
   setTab: (tab) => set({ tab }),
   setTag: (tag) => set({ tag }),
   setQuery: (query) => set({ query }),
+
+  loadAuthors: async () => {
+    const { root, insight, authorsStatus } = get();
+    if (!root || !insight || authorsStatus === "loading") return;
+    const files = [...new Set(insight.todos.map((t) => t.file))].slice(0, MAX_AUTHOR_FILES);
+    set({ authorsStatus: "loading" });
+    const authors: Record<string, TodoAuthor> = {};
+    const gp = await gitPaths(root);
+    if (!gp) return set({ authors: {}, authorsStatus: "error" });
+    let next = 0;
+    let ok = 0;
+    const worker = async () => {
+      for (;;) {
+        const file = files[next++];
+        if (!file) return;
+        try {
+          const lines = await gitBlame(gp.top, gp.rel(file));
+          ok++;
+          const byLine = new Map(lines.map((l) => [l.line, l]));
+          for (const t of insight.todos) {
+            if (t.file !== file) continue;
+            const b = byLine.get(t.line);
+            if (b && !b.uncommitted && b.author) authors[`${t.file}:${t.line}`] = { author: b.author, time: b.time };
+          }
+        } catch {
+          // Файл не под git или не читается — у его заметок просто не будет автора.
+        }
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(HOTSPOT_CONCURRENCY, Math.max(1, files.length)) }, worker));
+    if (get().root !== root) return;
+    set({ authors, authorsStatus: ok > 0 || files.length === 0 ? "done" : "error" });
+  },
 }));

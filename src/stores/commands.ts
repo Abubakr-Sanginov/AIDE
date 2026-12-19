@@ -26,6 +26,7 @@ import { currentCompletionStrings } from "@/features/editor/completionStrings";
 import { saveTab } from "@/features/editor/saveTab";
 import { toggleCompletionMuted } from "@/lib/completionSettings";
 import { useInsight } from "@/features/insight/store";
+import { useBookmarks } from "@/features/insight/bookmarksStore";
 import { insightText } from "@/features/insight/strings";
 import { appLang } from "@/i18n/ruLike";
 import { textToolItems } from "@/features/editor/textTools";
@@ -183,7 +184,7 @@ function runTestAtCursor(): void {
 }
 
 /** Открыть обзор проекта и (по желанию) заново собрать заметки и статистику. */
-function openInsight(scan: boolean, tab?: "outline" | "quality"): void {
+function openInsight(scan: boolean, tab?: "outline" | "quality" | "bookmarks" | "notepad"): void {
   const ui = useUi.getState();
   if (!ui.sidebarVisible) ui.toggleSidebar();
   ui.setPanel("insight");
@@ -281,6 +282,10 @@ function featureItems(): CommandItem[] {
     { id: "security-scan", title: sec.cmdScan, run: () => openSecurity(true) },
     { id: "insight-open", title: insightText(appLang()).cmdOpen, run: () => openInsight(false) },
     { id: "outline-open", title: insightText(appLang()).cmdOutline, run: () => openInsight(false, "outline") },
+    { id: "bookmarks-open", title: insightText(appLang()).cmdBookmarks, run: () => openInsight(false, "bookmarks") },
+    { id: "bookmark-prev", title: insightText(appLang()).cmdBookmarkPrev, run: () => useBookmarks.getState().jump(-1) },
+    { id: "bookmark-next", title: insightText(appLang()).cmdBookmarkNext, run: () => useBookmarks.getState().jump(1) },
+    { id: "notepad-open", title: insightText(appLang()).cmdNotepad, run: () => openInsight(false, "notepad") },
     { id: "quality-open", title: insightText(appLang()).cmdQuality, run: () => openInsight(false, "quality") },
     { id: "insight-scan", title: insightText(appLang()).cmdScan, run: () => openInsight(true) },
     { id: "tests-open", title: tst.cmdOpen, run: () => openTests(false) },
@@ -314,6 +319,17 @@ function featureItems(): CommandItem[] {
   ];
   if (!active) return items;
   items.push(
+    {
+      id: "bookmark-toggle",
+      title: insightText(appLang()).cmdBookmarkToggle,
+      run: () => {
+        const it = insightText(appLang());
+        const root = useWorkspace.getState().root;
+        const rel = root ? active.path.replace(/\\/g, "/").toLowerCase().startsWith(root.replace(/\\/g, "/").replace(/\/+$/, "").toLowerCase() + "/") : false;
+        if (!rel) return void useTabs.getState().setError(it.bookmarkOutside);
+        useTabs.getState().setError(useBookmarks.getState().toggleCurrent() ? it.bookmarkAdded : it.bookmarkRemoved);
+      },
+    },
     { id: "copy-path-line", title: ft.cmdCopyPathLine, run: () => void copyPathLine(active.path) },
     { id: "snippet-new", title: ft.cmdNewSnippet, run: () => newSnippetFromSelection(active.path) },
     { id: "diff-saved", title: ft.cmdCompareSaved, run: () => void compareWithSaved(active) },
