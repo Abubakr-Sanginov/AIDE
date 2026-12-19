@@ -1,10 +1,9 @@
 import { create } from "zustand";
 import { fs } from "@/api/fs";
+import { walkProject } from "@/lib/projectWalk";
 import {
   auditProject,
   findingKey,
-  isScannable,
-  isSkippedDir,
   summarize,
   type AuditFinding,
   type AuditInputFile,
@@ -77,61 +76,11 @@ interface SecurityState {
   setQuery: (query: string) => void;
 }
 
-interface WalkItem {
-  abs: string;
-  rel: string;
-}
-
-interface WalkResult {
-  items: WalkItem[];
-  /** Все встреченные файлы, включая пропущенные при чтении (lock-файлы, бинарники). */
-  present: string[];
-}
-
-interface DirJob {
-  abs: string;
-  rel: string;
-}
-
 /** Текущий запуск: старый скан обязан замолчать, когда начат новый или нажат «Остановить». */
 let runId = 0;
 
-async function walk(
-  root: string,
-  alive: () => boolean,
-): Promise<WalkResult | "stopped"> {
-  const items: WalkItem[] = [];
-  const present: string[] = [];
-  // Абсолютные пути берём из самого листинга: корень может быть записан и через
-  // прямой, и через обратный слэш, а склеивать их вручную — верный способ промахнуться.
-  const queue: DirJob[] = [{ abs: root, rel: "" }];
-  let visited = 0;
-  while (queue.length && items.length < MAX_FILES && visited < MAX_DIRS) {
-    if (!alive()) return "stopped";
-    const job = queue.shift() as DirJob;
-    visited++;
-    let entries;
-    try {
-      entries = await fs.listDir(job.abs);
-    } catch {
-      continue;
-    }
-    for (const entry of entries) {
-      if (!alive()) return "stopped";
-      if (items.length >= MAX_FILES) break;
-      const entryRel = job.rel ? `${job.rel}/${entry.name}` : entry.name;
-      if (entry.is_dir) {
-        if (isSkippedDir(entry.name)) continue;
-        if (entryRel.split("/").length >= MAX_DEPTH) continue;
-        queue.push({ rel: entryRel, abs: entry.path });
-        continue;
-      }
-      present.push(entryRel);
-      if (!isScannable(entryRel)) continue;
-      items.push({ abs: entry.path, rel: entryRel });
-    }
-  }
-  return { items, present };
+function walk(root: string, alive: () => boolean) {
+  return walkProject(root, alive, { maxFiles: MAX_FILES, maxDirs: MAX_DIRS, maxDepth: MAX_DEPTH });
 }
 
 export const useSecurity = create<SecurityState>((set, get) => ({

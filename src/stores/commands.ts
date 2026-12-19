@@ -25,6 +25,9 @@ import { setCompletionStatus } from "@/features/editor/completionState";
 import { currentCompletionStrings } from "@/features/editor/completionStrings";
 import { saveTab } from "@/features/editor/saveTab";
 import { toggleCompletionMuted } from "@/lib/completionSettings";
+import { useInsight } from "@/features/insight/store";
+import { insightText } from "@/features/insight/strings";
+import { appLang } from "@/i18n/ruLike";
 import { textToolItems } from "@/features/editor/textTools";
 
 export interface CommandItem {
@@ -179,6 +182,22 @@ function runTestAtCursor(): void {
   start();
 }
 
+/** Открыть обзор проекта и (по желанию) заново собрать заметки и статистику. */
+function openInsight(scan: boolean): void {
+  const ui = useUi.getState();
+  if (!ui.sidebarVisible) ui.toggleSidebar();
+  ui.setPanel("insight");
+  const root = useWorkspace.getState().root;
+  if (!root) return;
+  const state = useInsight.getState();
+  if (state.root !== root) {
+    state.reset(root);
+    void useInsight.getState().scan();
+    return;
+  }
+  if (scan || state.status === "idle") void state.scan();
+}
+
 /** Прогнать тесты только из файла активной вкладки (путь от корня проекта). */
 function runTestFileOfActive(): void {
   const tabs = useTabs.getState();
@@ -259,6 +278,8 @@ function featureItems(): CommandItem[] {
     { id: "snippets-open", title: ft.cmdOpenSnippets, run: () => ui.setPanel("snippets") },
     { id: "security-open", title: sec.cmdOpen, run: () => openSecurity(false) },
     { id: "security-scan", title: sec.cmdScan, run: () => openSecurity(true) },
+    { id: "insight-open", title: insightText(appLang()).cmdOpen, run: () => openInsight(false) },
+    { id: "insight-scan", title: insightText(appLang()).cmdScan, run: () => openInsight(true) },
     { id: "tests-open", title: tst.cmdOpen, run: () => openTests(false) },
     { id: "tests-run", title: tst.cmdRun, run: () => openTests(true) },
     { id: "tests-run-at-cursor", title: tst.cmdRunAtCursor, run: runTestAtCursor },

@@ -1,13 +1,13 @@
 import { create } from "zustand";
 import { dirOf, withViewTransitions, type VtDir, type VtRegion } from "@/lib/motion";
 
-export type SidebarPanel = "explorer" | "search" | "git" | "snippets" | "security" | "tests" | "settings";
+export type SidebarPanel = "explorer" | "search" | "git" | "snippets" | "security" | "tests" | "insight" | "settings";
 
 export type AppMode = "ide" | "design" | "vibe";
 
 // Order of things on screen, so a switch slides the way the eye expects.
 const MODE_ORDER: AppMode[] = ["vibe", "ide", "design"];
-const PANEL_ORDER: SidebarPanel[] = ["explorer", "search", "git", "snippets", "security", "tests"];
+const PANEL_ORDER: SidebarPanel[] = ["explorer", "search", "git", "snippets", "security", "tests", "insight"];
 const RIGHT_ORDER = ["chat", "computer", "studio", "kins", "context", "browser"];
 const DOCK_ORDER: DockTab[] = ["problems", "output", "terminal", "debug", "agent"];
 

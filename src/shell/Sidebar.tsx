@@ -1,4 +1,4 @@
-import { FlaskConical, FolderTree, GitBranch, Scissors, Search, ShieldAlert, type LucideIcon } from "lucide-react";
+import { FlaskConical, ListTodo, FolderTree, GitBranch, Scissors, Search, ShieldAlert, type LucideIcon } from "lucide-react";
 import { useI18n } from "@/i18n";
 import { useFeatureText } from "@/i18n/features";
 import { useUi, type SidebarPanel } from "@/stores/ui";
@@ -12,6 +12,9 @@ import { useSecurity } from "@/features/security/store";
 import { TestPanel } from "@/features/tests/TestPanel";
 import { useTestsText } from "@/features/tests/strings";
 import { useTests } from "@/features/tests/store";
+import { InsightPanel } from "@/features/insight/InsightPanel";
+import { useInsightText } from "@/features/insight/strings";
+import { useInsight } from "@/features/insight/store";
 import { useGit } from "@/features/git/store";
 import { Indicator, useIndicator } from "@/ui/Indicator";
 
@@ -27,6 +30,8 @@ export function Sidebar() {
   const risky = useSecurity((s) => s.summary.high);
   const failedTests = useTests((s) => s.cases.filter((c) => c.status === "failed").length);
   const testsText = useTestsText();
+  const insightText = useInsightText();
+  const todoCount = useInsight((s) => s.insight?.todos.length ?? 0);
   const indicator = useIndicator(activePanel);
 
   const tabs: { id: SidebarPanel; icon: LucideIcon; title: string; badge?: number; tone?: "danger" }[] = [
@@ -36,6 +41,7 @@ export function Sidebar() {
     { id: "snippets", icon: Scissors, title: ft.snippetsTitle },
     { id: "security", icon: ShieldAlert, title: sec.shortcut, badge: risky, tone: "danger" },
     { id: "tests", icon: FlaskConical, title: testsText.shortcut, badge: failedTests, tone: "danger" },
+    { id: "insight", icon: ListTodo, title: insightText.shortcut, badge: todoCount },
   ];
 
   return (
@@ -80,6 +86,7 @@ export function Sidebar() {
         {activePanel === "snippets" && <SnippetsPanel />}
         {activePanel === "security" && <SecurityPanel />}
         {activePanel === "tests" && <TestPanel />}
+        {activePanel === "insight" && <InsightPanel />}
       </div>
     </aside>
   );
