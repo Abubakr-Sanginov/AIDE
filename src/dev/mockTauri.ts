@@ -13,6 +13,30 @@ const dirs: Record<string, [string, boolean][]> = {
 };
 const code = `import { useEffect } from "react";\n\nexport default function App() {\n  useEffect(() => {\n    console.log("hello");\n  }, []);\n  return <div className="shell">AIDE</div>;\n}\n`;
 
+/** Fake project texts for search_project / replace_project in the browser build. */
+const searchFiles: Record<string, string> = {
+  "README.md": "# AIDE\n\nOld note: старый поиск и старая замена.\nЕщё старая строка.\n",
+  "src/app/App.tsx": "const old = 1;\nconsole.log(old);\n",
+};
+const isWordChar = (c: string | undefined) => !!c && /[\p{L}\p{N}_]/u.test(c);
+/** Совпадения запроса в строке (упрощённо — индексы JS-строки). */
+function mockMatches(line: string, query: string, caseSensitive: boolean, wholeWord: boolean): [number, number][] {
+  const hay = caseSensitive ? line : line.toLowerCase();
+  const needle = caseSensitive ? query : query.toLowerCase();
+  const out: [number, number][] = [];
+  if (!needle) return out;
+  let from = 0;
+  for (;;) {
+    const pos = hay.indexOf(needle, from);
+    if (pos === -1) break;
+    const end = pos + needle.length;
+    const ok = !wholeWord || (!isWordChar(line[pos - 1]) && !isWordChar(line[end]));
+    if (ok) out.push([pos, end]);
+    from = end;
+  }
+  return out;
+}
+
 const gitFiles: { path: string; orig_path: string | null; index: string; worktree: string }[] = [
   { path: "src/app/App.tsx", orig_path: null, index: " ", worktree: "M" },
   { path: "README.md", orig_path: null, index: "M", worktree: " " },
@@ -67,7 +91,53 @@ if (!("__TAURI_INTERNALS__" in window)) {
     invoke: async (cmd: string, args: Record<string, string>) => {
       (w.__aideCalls as string[]).push(cmd);
       if (cmd === "list_dir") {
-        return (dirs[args.path] ?? []).map(([name, is_dir]) => ({ name, path: `${args.path}/${name}`, is_dir }));
+        // joinPath() склеивает через обратный слеш, а ключи dirs — через прямой: выравниваем.
+        const key = args.path.replace(/\\/g, "/");
+        return (dirs[key] ?? []).map(([name, is_dir]) => ({ name, path: `${key}/${name}`, is_dir }));
+      }
+      if (cmd === "search_project") {
+        const { query, caseSensitive, wholeWord } = args as unknown as { query: string; caseSensitive: boolean; wholeWord: boolean };
+        const q = query.trim();
+        const out: { path: string; line: number; column: number; text: string }[] = [];
+        if (!q) return out;
+        for (const [path, text] of Object.entries(searchFiles)) {
+          text.split("\n").forEach((raw, i) => {
+            for (const [s] of mockMatches(raw, q, caseSensitive, wholeWord)) {
+              out.push({ path, line: i + 1, column: s + 1, text: raw });
+            }
+          });
+        }
+        return out.slice(0, 500);
+      }
+      if (cmd === "replace_project") {
+        const { query, replacement, caseSensitive, wholeWord, apply } = args as unknown as {
+          query: string; replacement: string; caseSensitive: boolean; wholeWord: boolean; apply: boolean;
+        };
+        const q = query.trim();
+        let files = 0;
+        let matches = 0;
+        if (q) {
+          for (const [path, text] of Object.entries(searchFiles)) {
+            let touched = 0;
+            const next = text.split("\n").map((raw) => {
+              const ranges = mockMatches(raw, q, caseSensitive, wholeWord);
+              touched += ranges.length;
+              if (!ranges.length) return raw;
+              let out = "";
+              let at = 0;
+              for (const [s, e] of ranges) {
+                out += raw.slice(at, s) + replacement;
+                at = e;
+              }
+              return out + raw.slice(at);
+            });
+            if (!touched) continue;
+            files++;
+            matches += touched;
+            if (apply) searchFiles[path] = next.join("\n");
+          }
+        }
+        return { files, matches, applied: apply, failed: [] };
       }
       if (cmd === "trash_entries" || cmd === "delete_entries") {
         // Removes the entries from the fake project, as the real commands do on disk.

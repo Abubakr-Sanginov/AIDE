@@ -137,10 +137,9 @@ mod tests {
 
     #[test]
     fn run_capture_reads_stdout_of_a_real_program() {
-        match run_capture("git", &["--version"], Path::new("."), Duration::from_secs(10)) {
-            Ok(out) => assert!(out.contains("git version"), "{out}"),
-            Err(_) => return, // в окружении без git проверять нечего
-        }
+        if let Ok(out) = run_capture("git", &["--version"], Path::new("."), Duration::from_secs(10)) {
+            assert!(out.contains("git version"), "{out}");
+        } // в окружении без git проверять нечего
     }
 
     #[test]

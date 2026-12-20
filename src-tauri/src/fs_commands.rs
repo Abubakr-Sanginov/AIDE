@@ -278,6 +278,234 @@ fn is_whole_word(hay: &str, start: usize, len: usize) -> bool {
     before_ok && after_ok
 }
 
+/* ───────────── Замена по проекту ───────────── */
+
+#[derive(Serialize)]
+pub struct ReplaceReport {
+    /// Сколько файлов содержат совпадения (при записи — сколько удалось записать).
+    pub files: usize,
+    /// Сколько совпадений найдено (при записи — сколько заменено).
+    pub matches: usize,
+    /// true — изменения записаны на диск, false — только подсчёт (предпросмотр).
+    pub applied: bool,
+    /// Файлы, которые не удалось записать (путь: ошибка).
+    pub failed: Vec<String>,
+}
+
+const MAX_REPLACE_FILES: usize = 200;
+const MAX_REPLACE_MATCHES: usize = 5000;
+const MAX_QUERY_CHARS: usize = 500;
+const MAX_REPLACEMENT_CHARS: usize = 20_000;
+
+/// Границы символов строки в нижнем регистре и соответствующие им границы
+/// в исходной строке. Нужны, чтобы регистронезависимый поиск не резал символы,
+/// у которых нижний регистр длиннее (`İ` → `i̇`).
+fn lower_bounds(s: &str) -> (String, Vec<usize>, Vec<usize>) {
+    let mut lower = String::with_capacity(s.len());
+    let mut lb = vec![0usize];
+    let mut ob = vec![0usize];
+    for (idx, ch) in s.char_indices() {
+        lower.extend(ch.to_lowercase());
+        lb.push(lower.len());
+        ob.push(idx + ch.len_utf8());
+    }
+    (lower, lb, ob)
+}
+
+/// Байтовые диапазоны неперекрывающихся совпадений `needle` в `content`.
+fn find_ranges(
+    content: &str,
+    needle: &str,
+    case_sensitive: bool,
+    whole_word: bool,
+) -> Vec<(usize, usize)> {
+    let mut out = Vec::new();
+    if needle.is_empty() {
+        return out;
+    }
+    if case_sensitive {
+        let mut from = 0;
+        while let Some(pos) = content[from..].find(needle) {
+            let start = from + pos;
+            let end = start + needle.len();
+            if !whole_word || is_whole_word(content, start, needle.len()) {
+                out.push((start, end));
+            }
+            from = end;
+        }
+        return out;
+    }
+    let needle_l = needle.to_lowercase();
+    if needle_l.is_empty() {
+        return out;
+    }
+    let (lower, lb, ob) = lower_bounds(content);
+    let mut from = 0;
+    while from + needle_l.len() <= lower.len() {
+        let Some(pos) = lower[from..].find(&needle_l) else {
+            break;
+        };
+        let start = from + pos;
+        let end = start + needle_l.len();
+        // Сдвиг на следующий символ строки в нижнем регистре.
+        let mut next = start + 1;
+        while next < lower.len() && !lower.is_char_boundary(next) {
+            next += 1;
+        }
+        from = next;
+        // Совпадение должно лежать на границах символов исходной строки.
+        let (Ok(i), Ok(j)) = (lb.binary_search(&start), lb.binary_search(&end)) else {
+            continue;
+        };
+        let (os, oe) = (ob[i], ob[j]);
+        if !whole_word || is_whole_word(content, os, oe - os) {
+            out.push((os, oe));
+            from = end;
+        }
+    }
+    out
+}
+
+/// Текст с заменами по диапазонам (`$1` и прочие группы не поддерживаются — замена буквальная).
+fn apply_ranges(content: &str, ranges: &[(usize, usize)], replacement: &str) -> String {
+    let mut out = String::with_capacity(content.len());
+    let mut at = 0;
+    for &(s, e) in ranges {
+        out.push_str(&content[at..s]);
+        out.push_str(replacement);
+        at = e;
+    }
+    out.push_str(&content[at..]);
+    out
+}
+
+fn replace_in_root(
+    root: &Path,
+    query: &str,
+    replacement: &str,
+    case_sensitive: bool,
+    whole_word: bool,
+    apply: bool,
+) -> Result<ReplaceReport, String> {
+    let query = query.trim();
+    if query.is_empty() {
+        return Err("Пустой запрос".into());
+    }
+    if query.contains('\n') || query.contains('\r') {
+        return Err("Запрос не должен содержать перевод строки".into());
+    }
+    if query.chars().count() > MAX_QUERY_CHARS {
+        return Err(format!(
+            "Слишком длинный запрос (больше {MAX_QUERY_CHARS} символов)"
+        ));
+    }
+    if replacement.chars().count() > MAX_REPLACEMENT_CHARS {
+        return Err(format!(
+            "Слишком длинная замена (больше {MAX_REPLACEMENT_CHARS} символов)"
+        ));
+    }
+    const MAX_FILE_BYTES: u64 = 512 * 1024;
+    let mut report = ReplaceReport {
+        files: 0,
+        matches: 0,
+        applied: apply,
+        failed: Vec::new(),
+    };
+    let mut stack = vec![root.to_path_buf()];
+    while let Some(dir) = stack.pop() {
+        if let Some(name) = dir.file_name().and_then(|n| n.to_str()) {
+            if SEARCH_IGNORE_DIRS.contains(&name) {
+                continue;
+            }
+        }
+        let entries = match fs::read_dir(&dir) {
+            Ok(e) => e,
+            Err(_) => continue,
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            let file_type = match entry.file_type() {
+                Ok(t) => t,
+                Err(_) => continue,
+            };
+            if file_type.is_dir() {
+                stack.push(path);
+                continue;
+            }
+            if !file_type.is_file() {
+                continue;
+            }
+            let meta = match fs::metadata(&path) {
+                Ok(m) => m,
+                Err(_) => continue,
+            };
+            if meta.len() > MAX_FILE_BYTES {
+                continue;
+            }
+            let Ok(content) = fs::read_to_string(&path) else {
+                continue; // не текстовый файл или бинарник
+            };
+            let ranges = find_ranges(&content, query, case_sensitive, whole_word);
+            if ranges.is_empty() {
+                continue;
+            }
+            if report.files + 1 > MAX_REPLACE_FILES {
+                return Err(format!(
+                    "Слишком много файлов с совпадениями (больше {MAX_REPLACE_FILES}): уточните запрос"
+                ));
+            }
+            if report.matches + ranges.len() > MAX_REPLACE_MATCHES {
+                return Err(format!(
+                    "Слишком много совпадений для замены (больше {MAX_REPLACE_MATCHES}): уточните запрос"
+                ));
+            }
+            let rel = path
+                .strip_prefix(root)
+                .unwrap_or(&path)
+                .to_string_lossy()
+                .to_string();
+            let count = ranges.len();
+            if apply {
+                let next = apply_ranges(&content, &ranges, replacement);
+                match fs::write(&path, next) {
+                    Ok(()) => {
+                        report.files += 1;
+                        report.matches += count;
+                    }
+                    Err(e) => report.failed.push(format!("{rel}: {e}")),
+                }
+            } else {
+                report.files += 1;
+                report.matches += count;
+            }
+        }
+    }
+    Ok(report)
+}
+
+/// Замена по всем текстовым файлам проекта. `apply = false` — только подсчёт
+/// (предпросмотр), `apply = true` — запись на диск. Файлы больше 512 КБ,
+/// бинарники и служебные папки (node_modules, .git, target…) пропускаются.
+#[tauri::command(async)]
+pub fn replace_project(
+    state: State<WorkspaceRoot>,
+    query: String,
+    replacement: String,
+    case_sensitive: bool,
+    whole_word: bool,
+    apply: bool,
+) -> Result<ReplaceReport, String> {
+    let root = workspace_root(&state)?;
+    replace_in_root(
+        &root,
+        &query,
+        &replacement,
+        case_sensitive,
+        whole_word,
+        apply,
+    )
+}
+
 /* ───────────── Удаление нескольких объектов: корзина и насовсем ───────────── */
 
 /// Больше стольких объектов за раз не удаляем: это защита от случайного «выделить всё и удалить» в огромном проекте.
@@ -532,6 +760,70 @@ mod tests {
         assert!(delete_targets(&root, &many)
             .unwrap_err()
             .contains("Слишком много"));
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn replace_ranges_handle_case_and_word_bounds() {
+        let text = "Todo: todo TODOs. todo is handled.";
+        let sensitive = find_ranges(text, "todo", true, true);
+        assert_eq!(sensitive.len(), 2, "{sensitive:?}");
+        assert_eq!(&text[sensitive[0].0..sensitive[0].1], "todo");
+        let insensitive = find_ranges(text, "Todo", false, true);
+        assert_eq!(insensitive.len(), 3, "{insensitive:?}");
+        let all = find_ranges(text, "todo", false, false);
+        assert_eq!(all.len(), 4, "{all:?}");
+        let done = apply_ranges(text, &all, "done");
+        assert_eq!(done, "done: done dones. done is handled.");
+    }
+
+    #[test]
+    fn replace_ranges_keep_unicode_chars_intact() {
+        // 'İ' в нижнем регистре — два кода: поиск по одному коду не должен резать символ.
+        let text = "İstanbul istanbul";
+        assert!(find_ranges("İstanbul", "i", false, false).is_empty());
+        assert_eq!(find_ranges(text, "i", false, false).len(), 1, "обычная i находится");
+        let ru = "Привет, привет! Приветик";
+        let hits = find_ranges(ru, "привет", false, true);
+        assert_eq!(hits.len(), 2, "{hits:?}");
+        assert_eq!(apply_ranges(ru, &hits, "пока"), "пока, пока! Приветик");
+    }
+
+    #[test]
+    fn replace_in_root_previews_then_applies() {
+        let dir = std::env::temp_dir().join(format!("aide-replace-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(dir.join("src")).unwrap();
+        fs::create_dir_all(dir.join("node_modules").join("dep")).unwrap();
+        fs::write(dir.join("src/a.txt"), "old value, Old value, older").unwrap();
+        fs::write(dir.join("src/b.txt"), "нет совпадений").unwrap();
+        fs::write(dir.join("node_modules/dep/c.js"), "old value").unwrap();
+        fs::write(dir.join("src/bin.dat"), [0xff, 0xfe, 0x00, 0x6f]).unwrap();
+        let root = crate::strip_verbatim(dir.canonicalize().unwrap());
+
+        let preview = replace_in_root(&root, "old", "new", false, true, false).unwrap();
+        assert_eq!((preview.files, preview.matches), (1, 2), "{}", preview.matches);
+        assert!(!preview.applied);
+        assert_eq!(
+            fs::read_to_string(root.join("src/a.txt")).unwrap(),
+            "old value, Old value, older",
+            "предпросмотр не пишет на диск"
+        );
+
+        let applied = replace_in_root(&root, "old", "new", false, true, true).unwrap();
+        assert!(applied.applied);
+        assert_eq!((applied.files, applied.matches), (1, 2));
+        assert!(applied.failed.is_empty());
+        assert_eq!(
+            fs::read_to_string(root.join("src/a.txt")).unwrap(),
+            "new value, new value, older"
+        );
+        assert_eq!(
+            fs::read_to_string(root.join("node_modules/dep/c.js")).unwrap(),
+            "old value",
+            "служебные папки пропускаются"
+        );
+        assert!(replace_in_root(&root, "  ", "x", false, false, true).is_err());
         let _ = fs::remove_dir_all(&dir);
     }
 

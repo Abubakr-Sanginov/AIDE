@@ -18,6 +18,13 @@ export interface SearchMatch {
   text: string;
 }
 
+export interface ReplaceReport {
+  files: number;
+  matches: number;
+  applied: boolean;
+  failed: string[];
+}
+
 export const fs = {
   openWorkspace: (path: string) => invoke<void>("open_workspace", { path }),
   listDir: (path: string) => invoke<FsEntry[]>("list_dir", { path }),
@@ -35,4 +42,19 @@ export const fs = {
     invoke<void>("rename_entry", { path, newName }),
   searchProject: (query: string, caseSensitive: boolean, wholeWord: boolean) =>
     invoke<SearchMatch[]>("search_project", { query, caseSensitive, wholeWord }),
+  /** Замена по проекту: apply=false — только посчитать, apply=true — записать на диск. */
+  replaceProject: (
+    query: string,
+    replacement: string,
+    caseSensitive: boolean,
+    wholeWord: boolean,
+    apply: boolean,
+  ) =>
+    invoke<ReplaceReport>("replace_project", {
+      query,
+      replacement,
+      caseSensitive,
+      wholeWord,
+      apply,
+    }),
 };

@@ -138,7 +138,7 @@ mod tests {
         assert!(parse("not json").is_err());
         assert!(parse(&format!(
             r#"{{"afterEdit":[{}]}}"#,
-            vec!["\"x\""; 11].join(",")
+            ["\"x\""; 11].join(",")
         ))
         .is_err());
     }

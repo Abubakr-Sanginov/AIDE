@@ -5,6 +5,11 @@ import { isRuLike } from "@/i18n/ruLike";
 import { rt } from "@/i18n/tgMap";
 import { codeIndexApi, type SymbolHit } from "@/api/codeIndex";
 import { absoluteFromIndex } from "@/lib/indexPaths";
+import { rankCommands, rememberCommand } from "@/lib/commandRank";
+import { loadRecentCommands, saveRecentCommands } from "@/lib/recentCommands";
+import { matchEntries, type ProjectEntry } from "@/lib/mentions";
+import { joinPath } from "@/lib/fsUtils";
+import { listProject } from "@/features/chat/MentionMenu";
 import { useTabs } from "@/stores/tabs";
 import { useWorkspace } from "@/stores/workspace";
 import { useCommands } from "@/stores/commands";
@@ -24,14 +29,25 @@ export function CommandPalette() {
   const items = useCommands((s) => s.items);
   const run = useCommands((s) => s.run);
   const close = useCommands((s) => s.close);
+  const root = useWorkspace((s) => s.root);
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState(0);
+  const [recent, setRecent] = useState<string[]>([]);
   const inputRef = useRef<HTMLInputElement>(null);
 
-  const filtered = useMemo(
-    () => items.filter((i) => i.title.toLowerCase().includes(query.trim().toLowerCase())),
-    [items, query],
-  );
+  // Recently run commands: shown on top while the query is empty, remembered on run.
+  useEffect(() => {
+    if (visible) setRecent(loadRecentCommands());
+  }, [visible]);
+
+  const runCommand = (id: string) => {
+    const next = rememberCommand(recent, id);
+    setRecent(next);
+    saveRecentCommands(next);
+    run(id);
+  };
+
+  const commands = useMemo(() => rankCommands(items, query, recent, 60), [items, query, recent]);
 
   // "@name" → definitions (functions, classes, types) from the code index, like "go to symbol".
   const symbolMode = query.startsWith("@");
@@ -55,20 +71,65 @@ export function CommandPalette() {
     };
   }, [visible, symbolMode, symbolQuery]);
 
+  // "#file" → open a project file by its path.
+  const fileMode = !symbolMode && query.startsWith("#");
+  const fileQuery = query.slice(1).trim();
+  const [files, setFiles] = useState<ProjectEntry[]>([]);
+  const [loadingFiles, setLoadingFiles] = useState(false);
+  useEffect(() => {
+    if (!visible || !fileMode) return;
+    if (!root) {
+      setFiles([]);
+      return;
+    }
+    let stale = false;
+    setLoadingFiles(true);
+    void listProject(root)
+      .then((r) => !stale && setFiles(r))
+      .catch(() => !stale && setFiles([]))
+      .finally(() => !stale && setLoadingFiles(false));
+    return () => {
+      stale = true;
+    };
+  }, [visible, fileMode, root]);
+
   const rows: Row[] = useMemo(() => {
-    if (!symbolMode) return filtered.map((i) => ({ id: i.id, title: i.title, hint: i.hint, go: () => run(i.id) }));
-    return symbols.map((s, i) => ({
-      id: `${s.path}:${s.line}:${i}`,
-      title: (s.container ? `${s.container}.` : "") + s.name,
-      hint: `${s.kind} · ${s.path}:${s.line}`,
-      go: () => {
-        const root = useWorkspace.getState().root;
-        close();
-        if (root) void useTabs.getState().goto(absoluteFromIndex(root, s.path), s.line, 1);
-      },
+    if (symbolMode) {
+      return symbols.map((s, i) => ({
+        id: `${s.path}:${s.line}:${i}`,
+        title: (s.container ? `${s.container}.` : "") + s.name,
+        hint: `${s.kind} · ${s.path}:${s.line}`,
+        go: () => {
+          const r = useWorkspace.getState().root;
+          close();
+          if (r) void useTabs.getState().goto(absoluteFromIndex(r, s.path), s.line, 1);
+        },
+      }));
+    }
+    if (fileMode) {
+      return matchEntries(
+        files.filter((f) => !f.isDir),
+        fileQuery,
+        40,
+      ).map((f) => ({
+        id: `file:${f.path}`,
+        title: f.path,
+        go: () => {
+          const r = useWorkspace.getState().root;
+          close();
+          if (r) void useTabs.getState().goto(joinPath(r, f.path), 1, 1);
+        },
+      }));
+    }
+    const emptyQuery = query.trim() === "";
+    return commands.map((i) => ({
+      id: i.id,
+      title: i.title,
+      hint: emptyQuery && recent.includes(i.id) ? (ru ? "недавно" : "recent") : i.hint,
+      go: () => runCommand(i.id),
     }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [symbolMode, filtered, symbols]);
+  }, [symbolMode, fileMode, commands, symbols, files, fileQuery, recent, ru]);
 
   useEffect(() => {
     if (visible) {
@@ -91,6 +152,14 @@ export function CommandPalette() {
   }, [selected]);
 
   if (!visible) return null;
+
+  const emptyText = symbolMode
+    ? symbolQuery
+      ? t("command.noResults")
+      : ru ? rt("Введите имя функции, класса или типа") : "Type the name of a function, class or type"
+    : fileMode
+      ? loadingFiles ? (ru ? "Загружаю список файлов…" : "Loading files…") : t("command.noResults")
+      : t("command.noResults");
 
   return (
     <div
@@ -130,11 +199,7 @@ export function CommandPalette() {
         <div ref={listRef} role="listbox" data-noanim className="aide-stagger relative isolate max-h-[340px] overflow-y-auto p-1.5">
           <Indicator box={indicator.box} radius={8} />
           {rows.length === 0 && (
-            <div className="px-3 py-3 text-[13px] text-ink-600">
-              {symbolMode && !symbolQuery
-                ? ru ? rt("Введите имя функции, класса или типа") : "Type the name of a function, class or type"
-                : t("command.noResults")}
-            </div>
+            <div className="px-3 py-3 text-[13px] text-ink-600">{emptyText}</div>
           )}
           {rows.map((item, idx) => (
             <button
@@ -149,13 +214,15 @@ export function CommandPalette() {
                 (idx === selected ? "text-ink-50" : "text-ink-400")
               }
             >
-              <span className={symbolMode ? "truncate font-mono" : undefined}>{item.title}</span>
+              <span className={symbolMode || fileMode ? "truncate font-mono" : undefined}>{item.title}</span>
               {item.hint && <span className="ml-3 shrink-0 text-[11px] text-ink-600">{item.hint}</span>}
             </button>
           ))}
         </div>
         <div className="border-t border-white/[0.07] px-4 py-1.5 text-[11px] text-ink-600">
-          {ru ? rt("@ — найти определение: функцию, класс, тип") : "@ — find a definition: function, class, type"}
+          {ru
+            ? rt("@ — найти определение: функцию, класс, тип · # — открыть файл проекта")
+            : "@ — find a definition: function, class, type · # — open a project file"}
         </div>
       </div>
     </div>

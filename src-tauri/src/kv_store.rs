@@ -185,7 +185,7 @@ mod tests {
         dir.join("state.json")
     }
 
-    fn cleanup(path: &PathBuf) {
+    fn cleanup(path: &Path) {
         if let Some(dir) = path.parent() {
             let _ = fs::remove_dir_all(dir);
         }

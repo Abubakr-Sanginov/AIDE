@@ -509,6 +509,7 @@ pub fn run() {
                 fs_commands::trash_entries,
                 fs_commands::rename_entry,
                 fs_commands::search_project,
+                fs_commands::replace_project,
                 fs_commands::git_branch,
                 git_service::git_status,
                 git_service::git_show,
