@@ -1,6 +1,6 @@
 import { rt } from "@/i18n/tgMap";
 import { isRuLike } from "@/i18n/ruLike";
-import { Files, Search, MessageSquare, History, Trash2, type LucideIcon } from "lucide-react";
+import { Files, MagnifyingGlass as Search, ChatCircleText as MessageSquare, Trash as Trash2, type Icon as LucideIcon } from "@phosphor-icons/react";
 import { useWorkspace } from "@/stores/workspace";
 import { useRecent } from "@/stores/recent";
 import { useCommands } from "@/stores/commands";
@@ -41,63 +41,58 @@ export function WelcomeScreen() {
   ];
 
   return (
-    <div className="relative flex min-h-0 flex-1 select-none items-center justify-center overflow-auto px-8 py-10">
-      <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden">
-        <div className="aide-ambient" />
-      </div>
-      <div className="aide-stagger relative w-full max-w-[420px]">
-        <img src="/logo.svg" alt="" draggable={false} className="aide-float mb-5 size-16 rounded-[20px] shadow-[0_12px_40px_-8px_rgba(94,234,212,0.5)]" />
-        <h1 className="text-[29px] font-semibold tracking-tight text-ink-50">AIDE</h1>
-        <p className="mt-3 text-[14px] leading-6 text-ink-300">{ru ? rt("Откройте код, найдите нужное или начните с задачи для агента.") : "Open code, find what you need, or start with a task for the agent."}</p>
+    <div className="relative flex min-h-0 flex-1 select-none flex-col items-center justify-center overflow-auto px-8 py-10 text-center">
+      <div className="relative w-full max-w-[640px]">
+        <h1 aria-label="AIDE" className="aide-wordmark text-[clamp(52px,9vw,104px)] font-extralight leading-none text-ink-50">
+          {Array.from("AIDE").map((ch, i) => (
+            <span key={i} aria-hidden className="aide-letter" style={{ animationDelay: `${300 + i * 140}ms` }}>
+              {ch}
+            </span>
+          ))}
+        </h1>
+        <p className="aide-fade-late mx-auto mt-6 max-w-[34ch] text-[15px] font-light leading-6 text-ink-300">
+          {ru ? rt("Откройте код, найдите нужное или начните с задачи для агента.") : "Open code, find what you need, or start with a task for the agent."}
+        </p>
 
-        <ul className="aide-stagger mt-7 space-y-0.5">
-          {rows.map(({ icon: Icon, label, keys, onClick }) => (
+        <ul className="aide-fade-late mt-9 flex flex-wrap items-baseline justify-center gap-x-8 gap-y-4">
+          {rows.map(({ label, keys, onClick }) => (
             <li key={label}>
-              <button
-                onClick={onClick}
-                className="aide-lift group flex w-full items-center gap-3 rounded-lg px-2 py-2 text-left text-[14px] text-ink-100 hover:bg-white/[0.05] hover:text-ink-50"
-              >
-                <Icon size={17} className="shrink-0 text-ink-400 transition-transform duration-300 group-hover:scale-115 group-hover:text-teal-200" />
-                <span className="flex-1 truncate first-letter:uppercase">{label}</span>
-                <span className="flex gap-1">
-                  {keys.map((k) => (
-                    <kbd key={k} className="aide-kbd">{k}</kbd>
-                  ))}
-                </span>
+              <button onClick={onClick} className="aide-underline group text-[14px] font-normal text-ink-50 first-letter:uppercase">
+                {label}
+                {keys.length > 0 && <span className="ml-2 text-[11px] text-ink-500 group-hover:text-ink-300">{keys.join(" ")}</span>}
               </button>
             </li>
           ))}
         </ul>
 
         {recents.length > 0 && (
-          <div className="mt-8">
-            <h2 className="mb-2 flex items-center gap-2 px-2 text-[12px] font-medium text-ink-500">
-              <History size={13} />
+          <div className="aide-fade-late mt-12 text-left">
+            <h2 className="mb-3 flex items-center gap-2 text-[12px] font-normal text-ink-500">
               {t("workspace.recent")}
               <button
                 onClick={openRecent}
-                className="ml-auto rounded p-1 text-ink-500 hover:bg-white/[0.06] hover:text-ink-200"
+                className="ml-auto text-ink-500 hover:text-ink-100"
                 title={ru ? "Все проекты (Ctrl+R)" : "All projects (Ctrl+R)"}
               >
                 <Search size={13} />
               </button>
             </h2>
-            <ul className="aide-stagger">
+            <ul>
               {recents.slice(0, 5).map((path) => (
-                <li key={path} className="group relative">
+                <li key={path} className="group relative border-b border-line">
                   <button
                     onClick={() => void openPath(path).catch(() => {})}
                     title={path}
-                    className="aide-lift flex w-full items-baseline gap-3 rounded-lg px-2 py-1.5 pr-8 text-left hover:bg-white/[0.05]"
+                    className="flex w-full items-baseline gap-4 py-2.5 pr-8 text-left transition-colors hover:text-ink-50"
                   >
-                    <span className="shrink-0 text-[13px] text-ink-200">{basename(path)}</span>
+                    <span className="shrink-0 text-[14px] font-light text-ink-200">{basename(path)}</span>
                     <span className="min-w-0 truncate font-mono text-[11px] text-ink-600">{path}</span>
                   </button>
                   <button
                     onClick={() => removeRecent(path)}
                     aria-label={`${t("common.delete")}: ${basename(path)}`}
                     title={t("common.delete")}
-                    className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded p-1 text-ink-500 opacity-0 transition-opacity hover:bg-white/[0.08] hover:text-ink-200 group-hover:opacity-100"
+                    className="absolute right-0 top-1/2 -translate-y-1/2 p-1 text-ink-500 opacity-0 transition-opacity hover:text-ink-100 group-hover:opacity-100"
                   >
                     <Trash2 size={13} />
                   </button>

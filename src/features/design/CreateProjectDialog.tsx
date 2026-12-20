@@ -2,7 +2,7 @@ import { rt } from "@/i18n/tgMap";
 import { isRuLike } from "@/i18n/ruLike";
 import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
-import { Atom, Check, Code2, Component, Flame, Loader2, Rocket, Triangle, X, type LucideIcon } from "lucide-react";
+import { Atom, Check, Code as Code2, Shapes as Component, Flame, CircleNotch as Loader2, RocketLaunch as Rocket, Triangle, X, type Icon as LucideIcon } from "@phosphor-icons/react";
 import { useI18n } from "@/i18n";
 import { useDesign } from "@/features/design/store";
 import { useWorkspace } from "@/stores/workspace";

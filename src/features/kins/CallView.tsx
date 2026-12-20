@@ -1,7 +1,7 @@
 import { rt } from "@/i18n/tgMap";
 import { isRuLike } from "@/i18n/ruLike";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowLeft, Hand, LogOut, Mic, Play, Send, Volume2, VolumeX } from "lucide-react";
+import { ArrowLeft, Hand, SignOut as LogOut, Microphone as Mic, Play, PaperPlaneTilt as Send, SpeakerHigh as Volume2, SpeakerSlash as VolumeX } from "@phosphor-icons/react";
 import { Avatar } from "./Avatar";
 import { callTurn, lang, sendToKins } from "./engine";
 import { ROLE_BY_ID, type RoleId } from "./roles";

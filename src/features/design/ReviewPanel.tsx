@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Check, X } from "lucide-react";
+import { Check, X } from "@phosphor-icons/react";
 import { prettyHtml } from "@/features/design/dom";
 import { lineDiff } from "@/features/design/designTools";
 import { useDesign } from "@/features/design/store";

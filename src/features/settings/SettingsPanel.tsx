@@ -1,34 +1,7 @@
 import { rt } from "@/i18n/tgMap";
 import { isRuLike } from "@/i18n/ruLike";
 import { useEffect, useState, type ReactNode } from "react";
-import {
-  ScrollText,
-  BadgeCheck,
-  Bell,
-  Bot,
-  Braces,
-  Cpu,
-  FileSearch,
-  FileCode2,
-  Brain,
-  FileText,
-  Check,
-  ChevronLeft,
-  Download,
-  Keyboard,
-  Mic,
-  Loader2,
-  Palette,
-  Plug,
-  Plus,
-  Puzzle,
-  RefreshCw,
-  Search,
-  Sparkles,
-  SquareTerminal,
-  Trash2,
-  type LucideIcon,
-} from "lucide-react";
+import { Scroll as ScrollText, SealCheck as BadgeCheck, Bell, Robot as Bot, BracketsCurly as Braces, Cpu, FileMagnifyingGlass as FileSearch, FileCode as FileCode2, Brain, FileText, Check, CaretLeft as ChevronLeft, DownloadSimple as Download, Keyboard, Microphone as Mic, CircleNotch as Loader2, Palette, Plug, Plus, PuzzlePiece as Puzzle, ArrowsClockwise as RefreshCw, MagnifyingGlass as Search, Sparkle as Sparkles, TerminalWindow as SquareTerminal, Trash as Trash2, type Icon as LucideIcon } from "@phosphor-icons/react";
 import { useI18n } from "@/i18n";
 import { Select } from "@/ui/Select";
 import { LANGUAGES, type Lang } from "@/i18n/translations";

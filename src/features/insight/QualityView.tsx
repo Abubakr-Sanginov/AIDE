@@ -1,4 +1,4 @@
-import { CircleCheck, Flame, Loader2, TriangleAlert, Lightbulb, Wand2 } from "lucide-react";
+import { CheckCircle as CircleCheck, Flame, CircleNotch as Loader2, Warning as TriangleAlert, Lightbulb, MagicWand as Wand2 } from "@phosphor-icons/react";
 import { fmt } from "@/i18n/features";
 import type { Issue, Severity, StructureAudit } from "@/lib/structureAudit";
 import { useTabs } from "@/stores/tabs";

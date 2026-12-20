@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Loader2, Mic, Square } from "lucide-react";
+import { CircleNotch as Loader2, Microphone as Mic, Square } from "@phosphor-icons/react";
 import { listenWhisper, refreshWhisper, type Listener } from "@/features/kins/voice";
 import { requestSettingsPage } from "@/features/settings/settingsPage";
 import { isRuLike } from "@/i18n/ruLike";

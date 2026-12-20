@@ -2,7 +2,7 @@ import { rt } from "@/i18n/tgMap";
 import { isRuLike } from "@/i18n/ruLike";
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { Check, Loader2 } from "lucide-react";
+import { Check, CircleNotch as Loader2 } from "@phosphor-icons/react";
 import { useI18n } from "@/i18n";
 import { fs } from "@/api/fs";
 import { useWorkspace } from "@/stores/workspace";

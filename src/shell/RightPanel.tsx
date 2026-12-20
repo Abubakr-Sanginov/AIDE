@@ -1,7 +1,7 @@
 import { rt } from "@/i18n/tgMap";
 import { isRuLike } from "@/i18n/ruLike";
 import { useEffect, useRef } from "react";
-import { X } from "lucide-react";
+import { X } from "@phosphor-icons/react";
 import { useUi } from "@/stores/ui";
 import { useI18n } from "@/i18n";
 import { ChatPanel } from "@/features/chat/ChatPanel";

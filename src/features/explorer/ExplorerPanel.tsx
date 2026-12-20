@@ -3,19 +3,7 @@ import { rt } from "@/i18n/tgMap";
 import { isRuLike } from "@/i18n/ruLike";
 import { AIDE_PATH_MIME } from "@/lib/dnd";
 import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
-import {
-  ChevronRight,
-  ChevronsDownUp,
-  FilePlus2,
-  FileText,
-  Folder,
-  FolderOpen,
-  FolderPlus,
-  Pencil,
-  RefreshCw,
-  Trash2,
-  type LucideIcon,
-} from "lucide-react";
+import { CaretRight as ChevronRight, ArrowsInLineVertical as ChevronsDownUp, FilePlus as FilePlus2, FileText, FolderSimple as Folder, FolderOpen, FolderSimplePlus as FolderPlus, PencilSimple as Pencil, ArrowsClockwise as RefreshCw, Trash as Trash2, type Icon as LucideIcon } from "@phosphor-icons/react";
 import { fs, type FsEntry } from "@/api/fs";
 import { useTree } from "@/stores/tree";
 import { useTabs } from "@/stores/tabs";
@@ -92,7 +80,7 @@ function NameInput({
         if (e.key === "Enter" && name.trim()) onConfirm(name.trim());
         if (e.key === "Escape") onCancel();
       }}
-      className="w-full min-w-0 rounded border border-sky-500/60 bg-ink-950 px-1.5 py-0.5 text-[13px] text-ink-200 outline-none"
+      className="w-full min-w-0 rounded border border-brand-500/60 bg-ink-950 px-1.5 py-0.5 text-[13px] text-ink-200 outline-none"
     />
   );
 }
@@ -187,8 +175,8 @@ function TreeNode({ entry, depth, ui }: { entry: FsEntry; depth: number; ui: Tre
   const isActive = !entry.is_dir && entry.path === activePath;
   const isSelected = ui.selected.has(entry.path);
   const isFocused = ui.focus === entry.path;
-  const selClass = isSelected ? " bg-sky-500/20 text-ink-50" : "";
-  const focusClass = isFocused ? " ring-1 ring-inset ring-sky-400/60" : "";
+  const selClass = isSelected ? " bg-brand-500/20 text-ink-50" : "";
+  const focusClass = isFocused ? " ring-1 ring-inset ring-brand-400/60" : "";
 
   if (ui.renaming === entry.path) {
     return (
@@ -260,7 +248,7 @@ function TreeNode({ entry, depth, ui }: { entry: FsEntry; depth: number; ui: Tre
       className={
         "mx-2 flex w-[calc(100%-16px)] items-center gap-2 rounded-lg py-1.5 pr-2 text-left text-[14.5px] " +
         (isSelected
-          ? "bg-sky-500/20 text-ink-50"
+          ? "bg-brand-500/20 text-ink-50"
           : isActive
             ? "bg-white/[0.06] text-ink-50"
             : "text-ink-200 hover:bg-white/[0.04] hover:text-ink-50") +
@@ -273,7 +261,7 @@ function TreeNode({ entry, depth, ui }: { entry: FsEntry; depth: number; ui: Tre
         return <Icon size={15} className={`shrink-0 ${fi.color}`} />;
       })()}
       <span className="truncate">{entry.name}</span>
-      {isDirty && <span className="size-1.5 shrink-0 rounded-full bg-sky-400" />}
+      {isDirty && <span className="size-1.5 shrink-0 rounded-full bg-brand-400" />}
     </button>
   );
 }

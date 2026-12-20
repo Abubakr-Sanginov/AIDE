@@ -2,7 +2,7 @@ import { rt } from "@/i18n/tgMap";
 import { isRuLike } from "@/i18n/ruLike";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { ChevronDown, Plus, Sparkles, X } from "lucide-react";
+import { CaretDown as ChevronDown, Plus, Sparkle as Sparkles, X } from "@phosphor-icons/react";
 import { useSkills } from "@/features/design/skills/store";
 import { RoleSkills } from "./RoleSkills";
 import { Select } from "@/ui/Select";

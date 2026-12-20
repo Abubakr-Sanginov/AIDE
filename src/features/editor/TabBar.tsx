@@ -1,7 +1,7 @@
 import { rt } from "@/i18n/tgMap";
 import { isRuLike } from "@/i18n/ruLike";
 import { useState } from "react";
-import { Bug, ChevronDown, GitCompare, Play, X } from "lucide-react";
+import { Bug, CaretDown as ChevronDown, GitDiff as GitCompare, Play, X } from "@phosphor-icons/react";
 import { runFile, runnerFor } from "@/features/terminal/runFile";
 import { useI18n } from "@/i18n";
 import { useTabs } from "@/stores/tabs";
@@ -38,7 +38,7 @@ export function TabBar() {
   return (
     <div className="aide-panel-header flex h-10 shrink-0 select-none items-center border-b">
     <div ref={tabIndicator.ref} role="tablist" className="aide-scroll relative isolate flex h-full min-w-0 flex-1 items-center gap-1 overflow-x-auto px-2">
-      <Indicator box={tabIndicator.box} radius={8} />
+      <Indicator box={tabIndicator.box} radius={999} />
       {tabs.map((tab) => {
         const isActive = tab.id === activeId && !diffActive;
         const fi = getFileIcon(tab.name);
@@ -61,7 +61,7 @@ export function TabBar() {
             }}
             title={tab.path}
             className={
-              "aide-pop group relative flex h-7 min-w-24 max-w-48 cursor-pointer items-center gap-2 rounded-lg px-2.5 text-[12.5px] transition-colors duration-150 " +
+              "aide-pop group relative flex h-7 min-w-24 max-w-48 cursor-pointer items-center gap-2 rounded-full px-3 text-[12.5px] transition-colors duration-150 " +
               (isActive
                 ? "text-ink-50"
                 : "text-ink-500 hover:bg-white/[0.04] hover:text-ink-200")
@@ -105,7 +105,7 @@ export function TabBar() {
           }}
           title={`${diffDoc.path} (${diffDoc.leftLabel} ↔ ${diffDoc.rightLabel})`}
           className={
-            "group relative flex h-7 min-w-24 max-w-56 cursor-pointer items-center gap-2 rounded-lg px-2.5 text-[12.5px] transition-colors duration-150 " +
+            "group relative flex h-7 min-w-24 max-w-56 cursor-pointer items-center gap-2 rounded-full px-3 text-[12.5px] transition-colors duration-150 " +
             (diffActive ? "text-ink-50" : "text-ink-500 hover:bg-white/[0.04] hover:text-ink-200")
           }
         >

@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { X } from "lucide-react";
+import { X } from "@phosphor-icons/react";
 import { Markdown } from "@/ui/Markdown";
 import { fmt } from "@/i18n/features";
 import { useChangelog } from "@/features/changelog/store";

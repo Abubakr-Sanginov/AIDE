@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ArrowRight, CheckCircle2, Circle, Globe, Monitor, RefreshCw, Smartphone, Tablet, XCircle } from "lucide-react";
+import { ArrowRight, CheckCircle as CheckCircle2, Circle, Globe, Monitor, ArrowsClockwise as RefreshCw, DeviceMobile as Smartphone, DeviceTablet as Tablet, XCircle } from "@phosphor-icons/react";
 import { lang } from "./engine";
 import { Avatar } from "./Avatar";
 import { ROLE_BY_ID } from "./roles";

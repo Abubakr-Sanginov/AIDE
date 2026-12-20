@@ -1,6 +1,6 @@
 import { isRuLike } from "@/i18n/ruLike";
 import { useState } from "react";
-import { Check, Loader2, Plus, Trash2 } from "lucide-react";
+import { Check, CircleNotch as Loader2, Plus, Trash as Trash2 } from "@phosphor-icons/react";
 import { useI18n } from "@/i18n";
 import { Btn, Row, Section, inputClass } from "@/features/settings/SettingsPanel";
 import { findSkills, type RemoteSkill } from "@/features/design/skills/github";

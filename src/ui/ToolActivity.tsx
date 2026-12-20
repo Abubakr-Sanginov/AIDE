@@ -1,7 +1,7 @@
 import { rt } from "@/i18n/tgMap";
 import { isRuLike } from "@/i18n/ruLike";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { ChevronRight } from "lucide-react";
+import { CaretRight as ChevronRight } from "@phosphor-icons/react";
 import { useI18n } from "@/i18n";
 
 /** One agent action, whatever produced it (AIDE agent, crew role). */

@@ -1,32 +1,6 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import {
-  ChevronsDown,
-  ChevronsUp,
-  ClipboardPaste,
-  Copy,
-  CopyPlus,
-  Eye,
-  EyeOff,
-  Group,
-  Heading1,
-  ImageIcon,
-  Link2,
-  Lock,
-  LockOpen,
-  Minus,
-  MousePointerClick,
-  Rows2,
-  Scissors,
-  Square,
-  TextCursorInput,
-  Trash2,
-  Type,
-  Ungroup,
-  ArrowDown,
-  ArrowUp,
-  type LucideIcon,
-} from "lucide-react";
+import { CaretDoubleDown as ChevronsDown, CaretDoubleUp as ChevronsUp, ClipboardText as ClipboardPaste, CopySimple as Copy, CopySimple as CopyPlus, Eye, EyeSlash as EyeOff, SelectionAll as Group, TextHOne as Heading1, Image as ImageIcon, Link as Link2, Lock, LockOpen, Minus, CursorClick as MousePointerClick, Rows as Rows2, Scissors, Square, TextT as TextCursorInput, Trash as Trash2, TextT as Type, SelectionSlash as Ungroup, ArrowDown, ArrowUp, type Icon as LucideIcon } from "@phosphor-icons/react";
 import { onWindowLeft } from "@/lib/windowLeft";
 import type { PresetId } from "@/features/design/ops";
 import { liveEl } from "@/features/design/live";

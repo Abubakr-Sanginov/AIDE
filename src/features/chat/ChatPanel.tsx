@@ -29,28 +29,7 @@ import { cleanScenario, scenarioPrompt } from "@/lib/scenario";
 import { useSkills } from "@/features/design/skills/store";
 import { useWorkspace } from "@/stores/workspace";
 import { joinPath } from "@/lib/fsUtils";
-import { History,
-  ArrowUp,
-  Brain,
-  Check,
-  ChevronDown,
-  Copy,
-  CircleAlert,
-  Clock,
-  FileText,
-  FolderCode,
-  Archive,
-  Monitor,
-  Box as CubeIcon,
-  Paperclip,
-  Pencil,
-  RefreshCw,
-  ShieldCheck,
-  Square,
-  Sparkles,
-  Trash2,
-  X,
-} from "lucide-react";
+import { ClockCounterClockwise as History, ArrowUp, Brain, Check, CaretDown as ChevronDown, CopySimple as Copy, WarningCircle as CircleAlert, Clock, FileText, FolderSimple as FolderCode, Archive, Monitor, Cube as CubeIcon, Paperclip, PencilSimple as Pencil, ArrowsClockwise as RefreshCw, ShieldCheck, Square, Sparkle as Sparkles, Trash as Trash2, X } from "@phosphor-icons/react";
 import { useI18n } from "@/i18n";
 import { Select } from "@/ui/Select";
 import { ChatSessionButtons, type ChatItem } from "@/ui/ChatHistory";
@@ -898,7 +877,7 @@ export function ChatPanel({ variant = "panel", computerTab = false, studioTab = 
               <Sparkles size={20} />
             </div>
             <div className="relative text-center">
-              <div className="text-[15px] font-medium text-ink-100">{t("chat.emptyTitle")}</div>
+              <div className="aide-display text-[22px] text-ink-100">{t("chat.emptyTitle")}</div>
               <div className="mt-0.5 text-[13px] text-ink-500">{t("chat.emptySubtitle")}</div>
             </div>
             {hasKey && model && (

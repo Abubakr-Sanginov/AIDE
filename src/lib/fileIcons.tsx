@@ -1,20 +1,4 @@
-import {
-  FileCode,
-  FileText,
-  Braces,
-  Paintbrush,
-  Globe,
-  Terminal,
-  Database,
-  GitBranch,
-  Settings,
-  Image,
-  File,
-  FileType,
-  Hash,
-  Shield,
-  Cpu,
-} from "lucide-react";
+import { FileCode, FileText, BracketsCurly as Braces, PaintBrush as Paintbrush, Globe, Terminal, Database, GitBranch, GearSix as Settings, Image, File, FileDoc as FileType, Hash, Shield, Cpu } from "@phosphor-icons/react";
 import type { ComponentType, SVGProps } from "react";
 
 interface FileIconInfo {

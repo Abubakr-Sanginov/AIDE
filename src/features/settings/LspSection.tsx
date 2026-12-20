@@ -1,6 +1,6 @@
 import { isRuLike } from "@/i18n/ruLike";
 import { useEffect, useState } from "react";
-import { Check, Copy, RefreshCw } from "lucide-react";
+import { Check, CopySimple as Copy, ArrowsClockwise as RefreshCw } from "@phosphor-icons/react";
 import { useI18n } from "@/i18n";
 import { Btn, Row, Section } from "@/features/settings/SettingsPanel";
 import { lspApi, type LspServerInfo } from "@/api/lsp";

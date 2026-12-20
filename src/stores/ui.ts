@@ -43,6 +43,12 @@ interface UiState {
   settingsOpen: boolean;
   closeSettings: () => void;
   setMode: (mode: AppMode) => void;
+  /** Vibe: the task list is folded away by default; this opens it. */
+  vibeSidebar: boolean;
+  toggleVibeSidebar: () => void;
+  /** Vibe: width of the chat column; the result pane (browser) takes the rest. */
+  vibeChatWidth: number;
+  setVibeChatWidth: (width: number) => void;
   sidebarVisible: boolean;
   sidebarWidth: number;
   activePanel: SidebarPanel;
@@ -77,7 +83,12 @@ export const useUi = create<UiState>(withViewTransitions<UiState>(transitionOf, 
   setRightTab: (rightTab) => set({ rightTab }),
   settingsOpen: false,
   closeSettings: () => set({ settingsOpen: false }),
-  setMode: (mode) => set({ mode }),
+  // Vibe is "chat + live result": entering it opens the result pane (the browser dock) beside the chat.
+  setMode: (mode) => set(mode === "vibe" ? { mode, browserDock: true, sideDockTab: "browser" } : { mode }),
+  vibeSidebar: false,
+  toggleVibeSidebar: () => set((s) => ({ vibeSidebar: !s.vibeSidebar })),
+  vibeChatWidth: 460,
+  setVibeChatWidth: (width) => set({ vibeChatWidth: Math.min(900, Math.max(320, Math.round(width))) }),
   sidebarVisible: true,
   sidebarWidth: 250,
   activePanel: "explorer",

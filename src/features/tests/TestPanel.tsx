@@ -1,17 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
-import {
-  CheckCircle2,
-  ChevronRight,
-  CircleSlash,
-  FileCode2,
-  Loader2,
-  Play,
-  RefreshCw,
-  RotateCcw,
-  X,
-  XCircle,
-} from "lucide-react";
+import { CheckCircle as CheckCircle2, CaretRight as ChevronRight, ProhibitInset as CircleSlash, FileCode as FileCode2, CircleNotch as Loader2, Play, ArrowsClockwise as RefreshCw, ArrowCounterClockwise as RotateCcw, X, XCircle } from "@phosphor-icons/react";
 import { fmt } from "@/i18n/features";
 import { useWorkspace } from "@/stores/workspace";
 import { useTabs } from "@/stores/tabs";

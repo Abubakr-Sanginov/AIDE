@@ -5,7 +5,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { createPortal } from "react-dom";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { ArrowLeft, ArrowRight, Bug, ChevronDown, ChevronUp, Eraser, Maximize2, Minimize2, Monitor, RotateCw, Smartphone, Tablet, Terminal } from "lucide-react";
+import { ArrowLeft, ArrowRight, Bug, CaretDown as ChevronDown, CaretUp as ChevronUp, Eraser, ArrowsOut as Maximize2, ArrowsIn as Minimize2, Monitor, ArrowClockwise as RotateCw, DeviceMobile as Smartphone, DeviceTablet as Tablet, Terminal } from "@phosphor-icons/react";
 import { create } from "zustand";
 import { useI18n } from "@/i18n";
 

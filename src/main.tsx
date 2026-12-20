@@ -2,8 +2,13 @@ import "@/dev/mockTauri";
 import "@fontsource/inter/400.css";
 import "@fontsource/inter/500.css";
 import "@fontsource/inter/600.css";
+import "@fontsource/onest/300.css";
+import "@fontsource/onest/400.css";
+import "@fontsource/onest/500.css";
+import "@fontsource/onest/600.css";
 import "@fontsource/jetbrains-mono/400.css";
 import "@fontsource/jetbrains-mono/500.css";
+import { IconContext } from "@phosphor-icons/react";
 import React from "react";
 import ReactDOM from "react-dom/client";
 import { hydrateStorage } from "@/lib/persist";
@@ -43,9 +48,11 @@ void hydrateStorage()
   .then(({ default: App }) => {
     root.render(
       <React.StrictMode>
-        <CrashBoundary>
-          <App />
-        </CrashBoundary>
+        <IconContext.Provider value={{ weight: "duotone" }}>
+          <CrashBoundary>
+            <App />
+          </CrashBoundary>
+        </IconContext.Provider>
       </React.StrictMode>,
     );
     tracePhase("интерфейс отрисован");

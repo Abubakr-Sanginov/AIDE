@@ -1,7 +1,7 @@
 import type React from "react";
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { Loader2 } from "lucide-react";
+import { CircleNotch as Loader2 } from "@phosphor-icons/react";
 import { useI18n } from "@/i18n";
 import { isRuLike } from "@/i18n/ruLike";
 import { useRemote, type RemoteStatus } from "@/features/remote/bridge";

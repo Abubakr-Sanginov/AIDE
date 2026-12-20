@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { ArrowLeft, Check, Eye, EyeOff, FolderOpen, Globe, Loader2, RefreshCw, Search, Trash2 } from "lucide-react";
+import { ArrowLeft, Check, Eye, EyeSlash as EyeOff, FolderOpen, Globe, CircleNotch as Loader2, ArrowsClockwise as RefreshCw, MagnifyingGlass as Search, Trash as Trash2 } from "@phosphor-icons/react";
 import { Btn, Section, inputClass } from "@/features/settings/SettingsPanel";
 import { useWorkspace } from "@/stores/workspace";
 import { looksLikeSource, skillsApi, type CatalogHit, type InstalledSkill, type SkillPreview } from "./api";

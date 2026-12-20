@@ -1,5 +1,5 @@
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
-import { Braces, Box, FileText, Hash, Layers, ListTree, Search, Shapes, Type, Workflow } from "lucide-react";
+import { BracketsCurly as Braces, Cube as Box, FileText, Hash, Stack as Layers, TreeStructure as ListTree, MagnifyingGlass as Search, Shapes, TextT as Type, FlowArrow as Workflow } from "@phosphor-icons/react";
 import { extractOutline, filterOutline, hasOutline, symbolAtLine, type OutlineSymbol, type SymbolKind } from "@/lib/outline";
 import { useTabs } from "@/stores/tabs";
 import { useInsightText } from "@/features/insight/strings";

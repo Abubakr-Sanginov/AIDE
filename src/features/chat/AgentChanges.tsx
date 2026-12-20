@@ -1,7 +1,7 @@
 import { rt } from "@/i18n/tgMap";
 import { isRuLike } from "@/i18n/ruLike";
 import { useState } from "react";
-import { ChevronRight, Undo2 } from "lucide-react";
+import { CaretRight as ChevronRight, ArrowArcLeft as Undo2 } from "@phosphor-icons/react";
 import { useChanges } from "@/stores/changes";
 import { useI18n } from "@/i18n";
 

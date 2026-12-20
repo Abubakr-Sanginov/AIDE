@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Folder, Search, Trash2, X } from "lucide-react";
+import { FolderSimple as Folder, MagnifyingGlass as Search, Trash as Trash2, X } from "@phosphor-icons/react";
 import { useI18n } from "@/i18n";
 import { useRecent } from "@/stores/recent";
 import { useWorkspace } from "@/stores/workspace";

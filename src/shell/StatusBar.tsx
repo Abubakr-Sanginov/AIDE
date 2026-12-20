@@ -1,4 +1,4 @@
-import { AlertTriangle, CircleAlert, GitBranch, Loader2, ShieldAlert, Sparkles, UserRound, WifiOff } from "lucide-react";
+import { CircleNotch as Loader2, GitBranch, ShieldWarning as ShieldAlert, Sparkle as Sparkles, UserCircle as UserRound, Warning as AlertTriangle, WarningCircle as CircleAlert, WifiSlash as WifiOff } from "@phosphor-icons/react";
 import { invoke } from "@tauri-apps/api/core";
 import { useUi } from "@/stores/ui";
 import { useEffect, useState } from "react";
@@ -107,7 +107,7 @@ export function StatusBar() {
     mode === "agent" ? t("statusBar.agent") : mode === "plan" ? t("statusBar.plan") : mode === "computer" ? "Computer" : mode === "studio" ? "3D Studio" : t("statusBar.chat");
 
   return (
-    <footer className="flex h-8 shrink-0 select-none items-center justify-between gap-3 px-3 text-[12px] text-ink-400">
+    <footer className="aide-statusbar flex h-7 shrink-0 select-none items-center justify-between gap-3 px-3 text-[11.5px] text-ink-400">
       <div className="flex min-w-0 items-center gap-3">
         {branch ? (
           <button

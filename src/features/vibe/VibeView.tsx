@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { AlertCircle, CheckCircle2, Circle, FolderOpen, Loader2, Plus, Search, Settings, Trash2 } from "lucide-react";
+import { WarningCircle as AlertCircle, CheckCircle as CheckCircle2, Circle, FolderOpen, CircleNotch as Loader2, Plus, MagnifyingGlass as Search, GearSix as Settings, Trash as Trash2 } from "@phosphor-icons/react";
+import { SidebarSimple } from "@phosphor-icons/react";
 import { StudioPane } from "@/features/studio/StudioPane";
 import { ChatPanel } from "@/features/chat/ChatPanel";
 import { Select } from "@/ui/Select";
@@ -209,15 +210,25 @@ export function VibeView() {
   const T = useVibeText();
   const root = useWorkspace((s) => s.root);
   const tab = useKins((s) => s.tab);
+  const sidebarOpen = useUi((s) => s.vibeSidebar);
   return (
-    <div className="flex min-h-0 flex-1 px-1.5">
-      <VibeSidebar />
+    <div className="flex min-h-0 flex-1">
+      {sidebarOpen && <VibeSidebar />}
       {/* Stable box for the Agent / Crew switch animation. */}
       <div className="aide-vt-vibe flex min-h-0 min-w-0 flex-1">
       {tab === "kins" ? (
         <KinsView />
       ) : (
-        <main className="aide-island relative mx-1.5 flex min-w-0 flex-1 flex-col">
+        <main className="aide-island relative flex min-w-0 flex-1 flex-col">
+          <button
+            aria-pressed={sidebarOpen}
+            title={T.tasks}
+            aria-label={T.tasks}
+            onClick={() => useUi.getState().toggleVibeSidebar()}
+            className="aide-icon-button absolute left-2 top-2 z-10 size-8"
+          >
+            <SidebarSimple size={16} />
+          </button>
           <div className="min-h-0 flex-1">
             {tab === "studio" ? <StudioPane /> : <ChatPanel variant="vibe" computerTab={tab === "computer"} />}
           </div>

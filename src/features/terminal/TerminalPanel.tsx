@@ -1,6 +1,6 @@
 import { isRuLike } from "@/i18n/ruLike";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { AlertTriangle, ChevronDown, CircleAlert, Eraser, Info, Maximize2, Minimize2, Plus, RotateCcw, X } from "lucide-react";
+import { Warning as AlertTriangle, CaretDown as ChevronDown, WarningCircle as CircleAlert, Eraser, Info, ArrowsOut as Maximize2, ArrowsIn as Minimize2, Plus, ArrowCounterClockwise as RotateCcw, X } from "@phosphor-icons/react";
 import { MAX_TERMINALS, SHELL_LABEL, useTerminal } from "@/stores/terminal";
 import { useUi, type DockTab } from "@/stores/ui";
 import { useAi } from "@/stores/ai";

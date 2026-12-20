@@ -1,6 +1,6 @@
 import { isRuLike } from "@/i18n/ruLike";
 import { useCallback, useEffect, useState } from "react";
-import { Loader2, RefreshCw, Search } from "lucide-react";
+import { CircleNotch as Loader2, ArrowsClockwise as RefreshCw, MagnifyingGlass as Search } from "@phosphor-icons/react";
 import { useI18n } from "@/i18n";
 import { Btn, Row, Section, inputClass } from "@/features/settings/SettingsPanel";
 import { codeIndexApi, type IndexStatus, type SearchHit, type SymbolHit } from "@/api/codeIndex";

@@ -2,7 +2,7 @@ import { isRuLike } from "@/i18n/ruLike";
 import { useCallback, useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { ChevronDown, Loader2, Plus, RefreshCw, Trash2 } from "lucide-react";
+import { CaretDown as ChevronDown, CircleNotch as Loader2, Plus, ArrowsClockwise as RefreshCw, Trash as Trash2 } from "@phosphor-icons/react";
 import { useI18n } from "@/i18n";
 import { Btn, Row, Section, inputClass } from "@/features/settings/SettingsPanel";
 import { useWorkspace } from "@/stores/workspace";

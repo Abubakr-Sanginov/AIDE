@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ChevronDown, ChevronUp, FileText, FoldVertical, Loader2, Plus, Undo2, X } from "lucide-react";
+import { CaretDown as ChevronDown, CaretUp as ChevronUp, FileText, ArrowsInLineVertical as FoldVertical, CircleNotch as Loader2, Plus, ArrowArcLeft as Undo2, X } from "@phosphor-icons/react";
 import { EditorState } from "@codemirror/state";
 import { EditorView, highlightSpecialChars, keymap, lineNumbers } from "@codemirror/view";
 import { defaultKeymap } from "@codemirror/commands";

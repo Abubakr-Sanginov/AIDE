@@ -3,6 +3,7 @@ import { useI18n } from "@/i18n";
 
 const ru = {
   vibe: "Vibe",
+  tasks: "Задачи",
   newTask: "Новая задача",
   search: "Поиск",
   searchPlaceholder: "Поиск задач",
@@ -33,6 +34,7 @@ const ru = {
 
 const en: typeof ru = {
   vibe: "Vibe",
+  tasks: "Tasks",
   newTask: "New task",
   search: "Search",
   searchPlaceholder: "Search tasks",
@@ -63,6 +65,7 @@ const en: typeof ru = {
 
 const tg: typeof ru = {
   vibe: "Vibe",
+  tasks: "Вазифаҳо",
   newTask: "Вазифаи нав",
   search: "Ҷустуҷӯ",
   searchPlaceholder: "Ҷустуҷӯи вазифаҳо",

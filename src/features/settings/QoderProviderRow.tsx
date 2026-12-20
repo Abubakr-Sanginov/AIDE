@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { RefreshCw } from "lucide-react";
+import { ArrowsClockwise as RefreshCw } from "@phosphor-icons/react";
 import { useI18n } from "@/i18n";
 import { isRuLike } from "@/i18n/ruLike";
 import { qoderApi, type QoderStatus } from "@/api/qoder";

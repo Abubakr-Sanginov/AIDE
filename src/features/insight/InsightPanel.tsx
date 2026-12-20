@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Check, ChevronRight, Copy, ListTodo, Loader2, RefreshCw, Search, Square, TriangleAlert, Wand2 } from "lucide-react";
+import { Check, CaretRight as ChevronRight, CopySimple as Copy, ListChecks as ListTodo, CircleNotch as Loader2, ArrowsClockwise as RefreshCw, MagnifyingGlass as Search, Square, Warning as TriangleAlert, MagicWand as Wand2 } from "@phosphor-icons/react";
 import { fmt } from "@/i18n/features";
 import { basename } from "@/lib/fsUtils";
 import { countByTag, filterTodos, formatInsightReport, TODO_TAGS, type TodoItem, type TodoTag } from "@/lib/projectInsight";

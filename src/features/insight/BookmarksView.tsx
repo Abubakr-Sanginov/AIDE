@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { Bookmark as BookmarkIcon, X } from "lucide-react";
+import { Bookmark as BookmarkIcon, X } from "@phosphor-icons/react";
 import { useTabs } from "@/stores/tabs";
 import { useBookmarks } from "@/features/insight/bookmarksStore";
 import type { InsightText } from "@/features/insight/strings";

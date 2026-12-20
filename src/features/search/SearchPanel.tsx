@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { FileText, Loader2, Replace, Search } from "lucide-react";
+import { FileText, CircleNotch as Loader2, ArrowsLeftRight as Replace, MagnifyingGlass as Search } from "@phosphor-icons/react";
 import { useI18n } from "@/i18n";
 import { fs, type SearchMatch } from "@/api/fs";
 import { useWorkspace } from "@/stores/workspace";

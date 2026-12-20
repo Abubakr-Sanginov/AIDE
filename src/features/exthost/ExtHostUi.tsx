@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { AlertTriangle, Info, X, XCircle } from "lucide-react";
+import { Warning as AlertTriangle, Info, X, XCircle } from "@phosphor-icons/react";
 import { useExtHost, type Dialog, type Toast } from "./store";
 
 // UI requested by extensions: notifications, quick pick, input box and output channels.

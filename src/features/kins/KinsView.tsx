@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Markdown } from "@/ui/Markdown";
-import { ArrowUp, CheckCircle2, CircleAlert, Loader2, Phone, Square, Users } from "lucide-react";
+import { ArrowUp, CheckCircle as CheckCircle2, WarningCircle as CircleAlert, CircleNotch as Loader2, Phone, Square, Users } from "@phosphor-icons/react";
 import { type PermissionMode } from "@/api/ai";
 import { Select } from "@/ui/Select";
 import { useAi } from "@/stores/ai";
@@ -243,7 +243,7 @@ export function KinsView() {
   const task = useKins((s) => s.tasks.find((t) => t.id === s.activeId) ?? null);
   return (
     <>
-      <main className="aide-island relative mx-1.5 flex min-w-0 flex-1 flex-col">
+      <main className="aide-island relative flex min-w-0 flex-1 flex-col">
         {view === "call" ? <CallView /> : task ? <Feed task={task} /> : <Home />}
       </main>
       <SideHost />

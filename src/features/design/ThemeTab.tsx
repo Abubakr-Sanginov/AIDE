@@ -1,5 +1,5 @@
 import { useMemo, useState, type ReactNode } from "react";
-import { Download, Globe, Trash2 } from "lucide-react";
+import { DownloadSimple as Download, Globe, Trash as Trash2 } from "@phosphor-icons/react";
 import { extractTokens, type TokenKind } from "@/features/design/designTools";
 import { auditDesign } from "@/features/design/extras";
 import { useDesign } from "@/features/design/store";

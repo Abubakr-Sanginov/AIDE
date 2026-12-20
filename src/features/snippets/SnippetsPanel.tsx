@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Check, CornerDownLeft, Pencil, Plus, Search, Trash2 } from "lucide-react";
+import { Check, ArrowElbowDownLeft as CornerDownLeft, PencilSimple as Pencil, Plus, MagnifyingGlass as Search, Trash as Trash2 } from "@phosphor-icons/react";
 import { useFeatureText } from "@/i18n/features";
 import { useSnippets, type SnippetEditing } from "@/features/snippets/store";
 import { matchesQuery, toDraft, validateDraft, type SnippetDraft } from "@/features/snippets/model";

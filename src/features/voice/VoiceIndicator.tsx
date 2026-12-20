@@ -1,5 +1,5 @@
 import { isRuLike } from "@/i18n/ruLike";
-import { Mic } from "lucide-react";
+import { Microphone as Mic } from "@phosphor-icons/react";
 import { useI18n } from "@/i18n";
 import { useVoiceControl } from "@/features/voice/voiceControl";
 

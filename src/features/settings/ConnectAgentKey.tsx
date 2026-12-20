@@ -1,6 +1,6 @@
 import { isRuLike } from "@/i18n/ruLike";
 import { useEffect, useState } from "react";
-import { Loader2 } from "lucide-react";
+import { CircleNotch as Loader2 } from "@phosphor-icons/react";
 import { useI18n } from "@/i18n";
 import { accountsApi, type AgentAccount, type KeyCandidate } from "@/api/accounts";
 import { useAi } from "@/stores/ai";

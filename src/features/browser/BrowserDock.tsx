@@ -1,4 +1,4 @@
-import { X } from "lucide-react";
+import { X } from "@phosphor-icons/react";
 import { useI18n } from "@/i18n";
 import { rt } from "@/i18n/tgMap";
 import { isRuLike } from "@/i18n/ruLike";
@@ -12,7 +12,7 @@ import { Indicator, useIndicator } from "@/ui/Indicator";
  * compaction history) and the built-in browser as two tabs, so the page the agent looks at
  * and the plan it follows stay in one place. IDE has the same pair as tabs of the right panel.
  */
-export function BrowserDock() {
+export function BrowserDock({ wide = false }: { wide?: boolean }) {
   const { lang } = useI18n();
   const ru = isRuLike(lang);
   const tab = useUi((s) => s.sideDockTab);
@@ -25,7 +25,7 @@ export function BrowserDock() {
   ];
 
   return (
-    <aside className="aide-island aide-panel-in-right mx-1.5 mb-0 flex min-h-0 w-[min(460px,42vw)] shrink-0 flex-col">
+    <aside className={"aide-island aide-panel-in-right flex min-h-0 flex-col " + (wide ? "min-w-0 flex-1" : "w-[min(460px,42vw)] shrink-0")}>
       <div className="flex shrink-0 items-center border-b border-line/60 pr-1">
         <div
           ref={indicator.ref}

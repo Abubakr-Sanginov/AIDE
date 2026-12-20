@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Markdown } from "@/ui/Markdown";
-import { ArrowUp, Brain, ChevronDown, CircleAlert, Globe, History, Layers, Moon, Palette, Plus, RefreshCw, SlidersHorizontal, Smartphone, Square, Trash2, Wand2, X, type LucideIcon } from "lucide-react";
+import { ArrowUp, Brain, CaretDown as ChevronDown, WarningCircle as CircleAlert, Globe, ClockCounterClockwise as History, Stack as Layers, Moon, Palette, Plus, ArrowsClockwise as RefreshCw, SlidersHorizontal, DeviceMobile as Smartphone, Square, Trash as Trash2, MagicWand as Wand2, X, type Icon as LucideIcon } from "@phosphor-icons/react";
 import { Select } from "@/ui/Select";
 import { ChatSessionButtons, type ChatItem } from "@/ui/ChatHistory";
 import { useAi } from "@/stores/ai";

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { Loader2, RefreshCw } from "lucide-react";
+import { CircleNotch as Loader2, ArrowsClockwise as RefreshCw } from "@phosphor-icons/react";
 import { useI18n } from "@/i18n";
 import { isRuLike } from "@/i18n/ruLike";
 import { ai } from "@/api/ai";

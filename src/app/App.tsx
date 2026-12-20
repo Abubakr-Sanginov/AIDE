@@ -15,6 +15,7 @@ import { DesignView } from "@/features/design/DesignView";
 import { VibeView } from "@/features/vibe/VibeView";
 import { StatusBar } from "@/shell/StatusBar";
 import { CommandPalette } from "@/features/palette/CommandPalette";
+import { DustField } from "@/ui/DustField";
 import { RecentProjects } from "@/features/recent/RecentProjects";
 import { Changelog } from "@/features/changelog/Changelog";
 import { actionForCombo, comboFromEvent, hotkeyOverrides } from "@/lib/hotkeys";
@@ -71,6 +72,8 @@ function AppInner() {
   const setRightPanelWidth = useUi((s) => s.setRightPanelWidth);
   const terminalVisible = useUi((s) => s.terminalVisible);
   const browserDock = useUi((s) => s.browserDock);
+  const vibeChatWidth = useUi((s) => s.vibeChatWidth);
+  const setVibeChatWidth = useUi((s) => s.setVibeChatWidth);
   const zen = useUi((s) => s.zen);
   const toggleTerminal = useUi((s) => s.toggleTerminal);
   const activeId = useTabs((s) => s.activeId);
@@ -241,13 +244,17 @@ function AppInner() {
 
   return (
     <div
-      className="aide-shell flex h-screen flex-col overflow-hidden text-ink-200"
+      className="aide-shell relative isolate flex h-screen flex-col overflow-hidden text-ink-200"
       // Only when the keyboard is elsewhere (the embedded browser took it). Moving focus on every press blurs the
       // window, which closes an open dropdown before the click on its option arrives (portals bubble to here too).
       onPointerDownCapture={() => {
         if (!document.hasFocus()) void invoke("bv_focus_main").catch(() => {});
       }}
     >
+      {/* The cinematic backdrop: a ribbon of dust under the whole window; panels are translucent and let it glow through. */}
+      <div aria-hidden className="pointer-events-none absolute inset-0 -z-10">
+        <DustField density={0.9} fps={30} />
+      </div>
       {docked ? (
         <CompactComputer />
       ) : (
@@ -256,16 +263,25 @@ function AppInner() {
       {/* One stable box around the switchable views: switching IDE / Design / Vibe / Settings animates it. */}
       <div className="aide-vt-main flex min-h-0 flex-1 flex-col">
       {settingsOpen ? (
-        <main className="aide-island aide-editor-surface mx-1.5 flex min-h-0 flex-1">
+        <main className="aide-island aide-editor-surface flex min-h-0 flex-1">
           <SettingsPage />
         </main>
       ) : mode === "design" || mode === "vibe" ? (
         <div className="flex min-h-0 min-w-0 flex-1">
-          <div className="flex min-h-0 min-w-0 flex-1 flex-col">{mode === "design" ? <DesignView /> : <VibeView />}</div>
-          {browserDock && <BrowserDock />}
+          {/* Vibe with the result pane open: a chat column on the left, the live result takes the rest. */}
+          <div
+            className={"flex min-h-0 min-w-0 flex-col " + (mode === "vibe" && browserDock ? "shrink-0" : "flex-1")}
+            style={mode === "vibe" && browserDock ? { width: vibeChatWidth, minWidth: 320, maxWidth: "72%" } : undefined}
+          >
+            {mode === "design" ? <DesignView /> : <VibeView />}
+          </div>
+          {mode === "vibe" && browserDock && (
+            <ResizeHandle axis="x" label="Resize chat and result" value={vibeChatWidth} onChange={setVibeChatWidth} />
+          )}
+          {browserDock && <BrowserDock wide={mode === "vibe"} />}
         </div>
       ) : (
-      <div className="flex min-h-0 flex-1 px-1.5">
+      <div className="flex min-h-0 flex-1">
         {sidebarVisible && (
           <>
             <Sidebar />

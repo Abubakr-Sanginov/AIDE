@@ -14,14 +14,14 @@ export function CrashView({ error }: { error: unknown }) {
     <div
       role="alert"
       data-crash
-      style={{ position: "fixed", inset: 0, zIndex: 99999, overflow: "auto", padding: 28, background: "#111110", color: "#e6e5e0", fontFamily: "Inter, system-ui, sans-serif" }}
+      style={{ position: "fixed", inset: 0, zIndex: 99999, overflow: "auto", padding: 28, background: "#050506", color: "#e9e9ea", fontFamily: "Inter, system-ui, sans-serif" }}
     >
       <h1 style={{ margin: "0 0 6px", fontSize: 20, fontWeight: 600 }}>AIDE: ошибка интерфейса / interface error</h1>
       <p style={{ margin: "0 0 14px", color: "#b0afaa", fontSize: 14 }}>
         Окно не показано из-за ошибки. Нажмите «Перезагрузить»; если повторяется, скопируйте текст ниже. / The window crashed. Reload it; if it repeats, copy the text below.
       </p>
       <div style={{ display: "flex", gap: 8, marginBottom: 14 }}>
-        <button onClick={() => location.reload()} style={{ height: 36, padding: "0 16px", borderRadius: 12, border: 0, background: "#fbc89d", color: "#111110", fontWeight: 600, cursor: "pointer" }}>
+        <button onClick={() => location.reload()} style={{ height: 36, padding: "0 16px", borderRadius: 12, border: 0, background: "#d4d4d6", color: "#050506", fontWeight: 600, cursor: "pointer" }}>
           Перезагрузить / Reload
         </button>
         <button

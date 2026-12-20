@@ -1,6 +1,6 @@
 import { isRuLike } from "@/i18n/ruLike";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Check, Loader2, RefreshCw } from "lucide-react";
+import { Check, CircleNotch as Loader2, ArrowsClockwise as RefreshCw } from "@phosphor-icons/react";
 import { useI18n } from "@/i18n";
 import { Btn, Row, Section, inputClass } from "@/features/settings/SettingsPanel";
 import { Switch } from "@/ui/Switch";

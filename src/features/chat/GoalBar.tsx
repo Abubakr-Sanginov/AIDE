@@ -1,4 +1,4 @@
-import { Target, X } from "lucide-react";
+import { Target, X } from "@phosphor-icons/react";
 import { clearGoal, useGoal } from "@/features/chat/goal";
 import { MAX_GOAL_TURNS } from "@/lib/goal";
 

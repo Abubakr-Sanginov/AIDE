@@ -1,22 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import {
-  Archive,
-  ArrowDown,
-  ArrowUp,
-  Check,
-  ChevronDown,
-  ChevronRight,
-  Copy,
-  Download,
-  FileText,
-  GitBranch,
-  Loader2,
-  Minus,
-  Plus,
-  RefreshCw,
-  Trash2,
-  Undo2,
-} from "lucide-react";
+import { Archive, ArrowDown, ArrowUp, Check, CaretDown as ChevronDown, CaretRight as ChevronRight, CopySimple as Copy, DownloadSimple as Download, FileText, GitBranch, CircleNotch as Loader2, Minus, Plus, ArrowsClockwise as RefreshCw, Trash as Trash2, ArrowArcLeft as Undo2 } from "@phosphor-icons/react";
 import { useInsight } from "@/features/insight/store";
 import { deltaOf, dropped } from "@/lib/qualityTrend";
 import { gitLogFile, type GitFile, type GitLogEntry } from "@/api/git";

@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { convertFileSrc } from "@tauri-apps/api/core";
-import { FileWarning, Maximize2, Music2, ZoomIn, ZoomOut } from "lucide-react";
+import { FileX as FileWarning, ArrowsOut as Maximize2, MusicNotes as Music2, MagnifyingGlassPlus as ZoomIn, MagnifyingGlassMinus as ZoomOut } from "@phosphor-icons/react";
 import { useI18n } from "@/i18n";
 import type { Tab } from "@/stores/tabs";
 

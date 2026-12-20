@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Command } from "lucide-react";
+import { Command } from "@phosphor-icons/react";
 import { useI18n } from "@/i18n";
 import { isRuLike } from "@/i18n/ruLike";
 import { rt } from "@/i18n/tgMap";

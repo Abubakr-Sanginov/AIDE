@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { Bug, ChevronDown, ChevronRight, CornerDownRight, CornerRightDown, CornerLeftUp, Pause, Play, Square, StepForward, Eraser } from "lucide-react";
+import { Bug, CaretDown as ChevronDown, CaretRight as ChevronRight, ArrowElbowDownRight as CornerDownRight, ArrowElbowRightDown as CornerRightDown, ArrowElbowLeftUp as CornerLeftUp, Pause, Play, Square, SkipForward as StepForward, Eraser } from "@phosphor-icons/react";
 import { isRuLike } from "@/i18n/ruLike";
 import { useI18n } from "@/i18n";
 import { useTabs } from "@/stores/tabs";

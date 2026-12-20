@@ -1,6 +1,6 @@
 import { isRuLike } from "@/i18n/ruLike";
 import { useEffect, useMemo, useState } from "react";
-import { Download, Loader2, Trash2 } from "lucide-react";
+import { DownloadSimple as Download, CircleNotch as Loader2, Trash as Trash2 } from "@phosphor-icons/react";
 import { useI18n } from "@/i18n";
 import { Btn, Row, Section, inputClass } from "@/features/settings/SettingsPanel";
 import { Select } from "@/ui/Select";

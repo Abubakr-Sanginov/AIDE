@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { RotateCcw, Save, Trash2 } from "lucide-react";
+import { ArrowCounterClockwise as RotateCcw, FloppyDisk as Save, Trash as Trash2 } from "@phosphor-icons/react";
 import { useDesign } from "@/features/design/store";
 import { useDesignText } from "@/features/design/strings";
 

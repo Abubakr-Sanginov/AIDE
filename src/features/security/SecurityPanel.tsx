@@ -1,19 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import {
-  Check,
-  ChevronRight,
-  Copy,
-  Download,
-  EyeOff,
-  Loader2,
-  RefreshCw,
-  Search,
-  ShieldAlert,
-  ShieldCheck,
-  ShieldHalf,
-  Square,
-  RotateCcw,
-} from "lucide-react";
+import { Check, CaretRight as ChevronRight, CopySimple as Copy, DownloadSimple as Download, EyeSlash as EyeOff, CircleNotch as Loader2, ArrowsClockwise as RefreshCw, MagnifyingGlass as Search, ShieldWarning as ShieldAlert, ShieldCheck, ShieldChevron as ShieldHalf, Square, ArrowCounterClockwise as RotateCcw } from "@phosphor-icons/react";
 import { fmt } from "@/i18n/features";
 import { basename } from "@/lib/fsUtils";
 import {

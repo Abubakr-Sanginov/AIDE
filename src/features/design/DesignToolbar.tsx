@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ArrowUpRight, Monitor, RotateCcw, Smartphone, Tablet, type LucideIcon } from "lucide-react";
+import { ArrowUpRight, Monitor, ArrowCounterClockwise as RotateCcw, DeviceMobile as Smartphone, DeviceTablet as Tablet, type Icon as LucideIcon } from "@phosphor-icons/react";
 import { frameWidthOf, useDesign, type Device } from "@/features/design/store";
 import { useDesignText } from "@/features/design/strings";
 

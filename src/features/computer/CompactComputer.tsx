@@ -1,4 +1,4 @@
-import { Maximize2, X } from "lucide-react";
+import { ArrowsOut as Maximize2, X } from "@phosphor-icons/react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useI18n } from "@/i18n";
 import { isRuLike } from "@/i18n/ruLike";
@@ -25,7 +25,7 @@ export function CompactComputer() {
           <X size={16} />
         </button>
       </header>
-      <main className="aide-island mx-1.5 mb-1.5 min-h-0 flex-1">
+      <main className="aide-island min-h-0 flex-1">
         <div className="h-full">
           <ChatPanel computerTab />
         </div>

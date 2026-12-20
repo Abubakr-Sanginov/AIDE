@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { Archive, ChevronDown, Eraser, FolderOpen, GitBranch, Laptop, ListChecks } from "lucide-react";
+import { Archive, CaretDown as ChevronDown, Eraser, FolderOpen, GitBranch, Laptop, ListChecks } from "@phosphor-icons/react";
 import { rt } from "@/i18n/tgMap";
 import { isRuLike } from "@/i18n/ruLike";
 import { useI18n } from "@/i18n";

@@ -1,54 +1,65 @@
 @import "tailwindcss";
 
 /* ──────────────────────────────────────────────────────────────
-   AIDE Design System v2 — "Graphite & Signal"
-   OLED-dark graphite surfaces, emerald "run" accent, mono-first
-   typography. All components consume the semantic tokens below.
+   AIDE Design System v3 — "Vanta Mono"
+   Neutral graphite surfaces with a faint violet cast, one electric
+   violet accent, a soft violet glow on the canvas. All components consume
+   the semantic tokens below.
    ────────────────────────────────────────────────────────────── */
 
 @theme {
-  /* Neutral scale (cool graphite). Replaces Tailwind's default grays. */
-  --color-ink-50: #f2f1ec;
-  --color-ink-100: #e6e5e0;
-  --color-ink-200: #cfcec9;
-  --color-ink-300: #b0afaa;
-  --color-ink-400: #8f8e89;
-  --color-ink-500: #75746f;
-  --color-ink-600: #5b5a56;
-  --color-ink-700: #3d3c39;
-  --color-ink-800: #2a2927;
-  --color-ink-900: #1b1a18;
-  --color-ink-950: #111110;
+  /* Neutral scale (graphite with a faint violet cast). Replaces Tailwind's default grays. */
+  --color-ink-50: #f5f5f5;
+  --color-ink-100: #e9e9ea;
+  --color-ink-200: #d0d0d2;
+  --color-ink-300: #aeaeb2;
+  --color-ink-400: #8a8a8e;
+  --color-ink-500: #6b6b6f;
+  --color-ink-600: #4d4d50;
+  --color-ink-700: #333335;
+  --color-ink-800: #222224;
+  --color-ink-900: #131314;
+  --color-ink-950: #08080a;
 
-  /* Brand / accent scale (emerald signal). */
-  --color-brand-50: #f2f1ec;
-  --color-brand-100: #e6e5e0;
-  --color-brand-200: #d8d7d2;
-  --color-brand-300: #cfcec9;
-  --color-brand-400: #b0afaa;
-  --color-brand-500: #8f8e89;
-  --color-brand-600: #75746f;
-  --color-brand-700: #5b5a56;
-  --color-brand-800: #3d3c39;
-  --color-brand-900: #2a2927;
-  --color-brand-950: #1b1a18;
+  /* Brand / accent scale (electric violet). */
+  --color-brand-50: #ffffff;
+  --color-brand-100: #f5f5f5;
+  --color-brand-200: #e6e6e7;
+  --color-brand-300: #d4d4d6;
+  --color-brand-400: #bdbdc0;
+  --color-brand-500: #9a9a9e;
+  --color-brand-600: #77777b;
+  --color-brand-700: #55555a;
+  --color-brand-800: #38383b;
+  --color-brand-900: #232325;
+  --color-brand-950: #151516;
+
+  /* The UI uses "teal" for its primary accent; point it at the brand violet (emerald stays for success states). */
+  --color-teal-50: #ffffff;
+  --color-teal-100: #f5f5f5;
+  --color-teal-200: #e6e6e7;
+  --color-teal-300: #d4d4d6;
+  --color-teal-400: #bdbdc0;
+  --color-teal-500: #9a9a9e;
+  --color-teal-600: #77777b;
 
   /* Semantic surfaces. */
-  --color-canvas: #111110;
-  --color-editor: #151514;
-  --color-surface: #111110;
-  --color-raised: #1b1a18;
-  --color-overlay: #1d1c1a;
-  --color-accent: #fbc89d;
+  --color-canvas: #050506;
+  --color-editor: #08080a;
+  --color-surface: #0a0a0c;
+  --color-raised: #131314;
+  --color-overlay: #151517;
+  --color-accent: #d4d4d6;
   --color-line: rgba(255, 255, 255, 0.06);
-  --color-line-strong: rgba(255, 255, 255, 0.11);
+  --color-line-strong: rgba(255, 255, 255, 0.12);
 
-  --font-sans: Inter, "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
+  --font-sans: Onest, Inter, "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
+  --font-display: Onest, Inter, "Segoe UI", system-ui, sans-serif;
   --font-mono: "JetBrains Mono", "Cascadia Code", ui-monospace, SFMono-Regular, Consolas, monospace;
 
-  --radius-island: 26px;
+  --radius-island: 14px;
 
-  /* Rounder corners everywhere: Tailwind radius scale raised by about 1.5x. */
+  /* Soft corners: a generous radius scale, regions are rounded cards. */
   --radius-xs: 0.25rem;
   --radius-sm: 0.5rem;
   --radius-md: 0.75rem;
@@ -57,14 +68,14 @@
   --radius-2xl: 1.75rem;
   --radius-3xl: 2.25rem;
   --radius-4xl: 2.75rem;
-  --shadow-island: 0 1px 0 rgba(255, 255, 255, 0.03) inset, 0 12px 32px rgba(0, 0, 0, 0.35);
+  --shadow-island: 0 1px 0 rgba(255, 255, 255, 0.04) inset, 0 16px 40px rgba(0, 0, 0, 0.55);
 }
 
 :root {
   color-scheme: dark;
   font-synthesis: none;
-  --aide-gap: 6px;
-  --aide-titlebar: 46px;
+  --aide-gap: 4px;
+  --aide-titlebar: 40px;
   --aide-accent: var(--color-brand-400);
   --aide-border: var(--color-line);
   --aide-border-strong: var(--color-line-strong);
@@ -121,7 +132,7 @@ textarea {
 }
 
 ::selection {
-  background: rgba(255, 255, 255, 0.28);
+  background: rgba(255, 255, 255, 0.21);
 }
 
 ::-webkit-scrollbar {
@@ -170,12 +181,12 @@ textarea {
 ::-webkit-scrollbar-thumb {
   border: 3px solid transparent;
   border-radius: 999px;
-  background: rgba(148, 161, 179, 0.24);
+  background: rgba(255, 255, 255, 0.18);
   background-clip: padding-box;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(148, 161, 179, 0.42);
+  background: rgba(255, 255, 255, 0.3);
   background-clip: padding-box;
 }
 
@@ -211,7 +222,7 @@ textarea {
   border: 1px solid var(--color-line);
   border-radius: var(--radius-island);
   background: var(--color-surface);
-  box-shadow: none;
+  box-shadow: var(--shadow-island);
 }
 
 /* Flat side panels sit directly on the canvas (no border / no fill). */
@@ -462,8 +473,8 @@ textarea {
 :root {
   --aide-ease-out: cubic-bezier(0.16, 1, 0.3, 1);
   --aide-spring: cubic-bezier(0.34, 1.45, 0.64, 1);
-  --aide-glow: 94 234 212; /* teal */
-  --aide-warm: 251 200 157; /* accent */
+  --aide-glow: 255 255 255; /* white */
+  --aide-warm: 212 212 214; /* silver */
 }
 
 @property --aide-angle {
@@ -680,7 +691,34 @@ textarea {
 .aide-indicator[data-variant="underline"] {
   border-radius: 2px;
   background: rgb(var(--aide-glow));
-  box-shadow: 0 0 12px rgb(var(--aide-glow) / 0.65);
+  box-shadow: none;
+}
+
+/* Side panel card with an icon rail: the active item gets a flat chip and a thin edge mark. */
+.aide-sidebar-card {
+  overflow: hidden;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-island);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-island);
+}
+.aide-rail {
+  background: rgba(255, 255, 255, 0.025);
+}
+.aide-rail .aide-indicator[data-variant="pill"] {
+  background: rgba(255, 255, 255, 0.07);
+  box-shadow: none;
+}
+.aide-rail .aide-indicator[data-variant="pill"]::before {
+  content: "";
+  position: absolute;
+  left: -8px;
+  top: 10px;
+  bottom: 10px;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: rgb(var(--aide-glow));
+  box-shadow: none;
 }
 
 /* Typing dots and the live caret of a streaming answer. */
@@ -1002,3 +1040,121 @@ html[data-motion="off"] *::after {
   0%, 100% { transform: translateY(0) rotate(0deg); }
   50% { transform: translateY(0.7px) rotate(0.6deg); }
 }
+
+/* ── Soft cards layout ────────────────────────────────────────
+   Regions are rounded cards on the canvas with small gaps; the title bar and status bar sit on the canvas
+   without a fill. Corners follow the radius scale (generous), cards use --radius-island. */
+.aide-shell {
+  background: #06070a;
+}
+.aide-island,
+.aide-flat,
+.aide-sidebar-card {
+  margin: 0 4px 6px !important;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-island) !important;
+  box-shadow: none !important;
+  /* Translucent: the dust under the window glows faintly through the panels. */
+  background: rgba(8, 8, 10, 0.58);
+  overflow: hidden;
+}
+.aide-titlebar {
+  background: transparent;
+  border-bottom: 0;
+}
+.aide-resize::after {
+  background: transparent;
+}
+.aide-resize[data-axis="x"]::after {
+  inset: 30% calc(50% - 1px);
+}
+.aide-resize[data-axis="y"]::after {
+  inset: calc(50% - 1px) 30%;
+}
+.aide-resize:hover::after,
+.aide-resize[data-active="true"]::after {
+  background: var(--color-brand-400);
+}
+.aide-rail {
+  background: transparent;
+}
+.aide-statusbar {
+  background: transparent;
+  border-top: 0;
+}
+.aide-icon-button {
+  border-radius: 12px;
+}
+
+/* Display type: light, airy Onest. Titles are thin and tight; the wordmark is wide-tracked capitals. */
+.aide-display {
+  font-family: var(--font-display);
+  font-weight: 300;
+  letter-spacing: -0.02em;
+}
+.aide-wordmark {
+  font-family: var(--font-display);
+  font-weight: 300;
+  letter-spacing: 0.32em;
+  text-transform: uppercase;
+}
+/* Text actions in the cinematic style: plain light text with a hairline underline. */
+.aide-underline {
+  display: inline-block;
+  padding-bottom: 3px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.55);
+  transition: border-color 160ms var(--aide-ease), color 160ms var(--aide-ease);
+}
+.aide-underline:hover {
+  border-color: #fff;
+  color: #fff;
+}
+
+/* Entrance and hover motion: cards settle into place, rail icons lift, the welcome title assembles letter by letter. */
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes aide-card-in {
+    from { opacity: 0; transform: translateY(14px) scale(0.99); }
+    to { opacity: 1; transform: none; }
+  }
+  @keyframes aide-letter-in {
+    from { opacity: 0; transform: translateY(16px); filter: blur(8px); }
+    to { opacity: 1; transform: none; filter: none; }
+  }
+  .aide-island,
+  .aide-flat {
+    animation: aide-card-in 0.75s var(--aide-ease) both;
+  }
+  .aide-flat { animation-delay: 0.06s; }
+  .aide-rail-item svg { transition: transform 0.35s var(--aide-ease); }
+  .aide-rail-item:hover svg { transform: translateY(-2px) scale(1.14); }
+  .aide-icon-button:active { transform: scale(0.9); }
+  @keyframes aide-fade-late {
+    from { opacity: 0; transform: translateY(12px); }
+    to { opacity: 1; transform: none; }
+  }
+  .aide-fade-late { opacity: 0; animation: aide-fade-late 1s var(--aide-ease) 1s forwards; }
+  .aide-letter {
+    display: inline-block;
+    opacity: 0;
+    animation: aide-letter-in 1.1s var(--aide-ease) forwards;
+  }
+}
+
+/* Primary actions in the cinematic style: plain light text with a hairline underline instead of a filled pill. */
+button[class*="bg-brand-400"][class*="text-ink-950"],
+button[class*="bg-brand-300"][class*="text-ink-950"] {
+  background: transparent !important;
+  color: var(--color-ink-50) !important;
+  border-radius: 0 !important;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.55);
+  padding-left: 0 !important;
+  padding-right: 0 !important;
+  font-weight: 400 !important;
+}
+button[class*="bg-brand-400"][class*="text-ink-950"]:hover,
+button[class*="bg-brand-300"][class*="text-ink-950"]:hover {
+  border-bottom-color: #fff;
+}
+
+/* The terminal lets the backdrop show through, like the panels around it. */
+.xterm .xterm-viewport { background-color: transparent !important; }

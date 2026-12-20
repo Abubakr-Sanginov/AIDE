@@ -1,4 +1,4 @@
-import { FlaskConical, ListTodo, FolderTree, GitBranch, Scissors, Search, ShieldAlert, type LucideIcon } from "lucide-react";
+import { Flask, FolderSimple, GitBranch, ListChecks, MagnifyingGlass, Scissors, ShieldWarning, type Icon } from "@phosphor-icons/react";
 import { useI18n } from "@/i18n";
 import { useFeatureText } from "@/i18n/features";
 import { useUi, type SidebarPanel } from "@/stores/ui";
@@ -18,7 +18,10 @@ import { useInsight } from "@/features/insight/store";
 import { useGit } from "@/features/git/store";
 import { Indicator, useIndicator } from "@/ui/Indicator";
 
-// Flat side panel: a row of icon tabs switches the view (no activity rail).
+/** Width of the icon rail, on top of the user-resizable panel width. */
+const RAIL = 56;
+
+// Side panel: a vertical rail of duotone icons switches the view; the active one is marked by a glowing edge.
 export function Sidebar() {
   const { t } = useI18n();
   const ft = useFeatureText();
@@ -34,20 +37,26 @@ export function Sidebar() {
   const todoCount = useInsight((s) => s.insight?.todos.length ?? 0);
   const indicator = useIndicator(activePanel);
 
-  const tabs: { id: SidebarPanel; icon: LucideIcon; title: string; badge?: number; tone?: "danger" }[] = [
-    { id: "explorer", icon: FolderTree, title: t("activityBar.explorer") },
-    { id: "search", icon: Search, title: t("activityBar.search") },
+  const tabs: { id: SidebarPanel; icon: Icon; title: string; badge?: number; tone?: "danger" }[] = [
+    { id: "explorer", icon: FolderSimple, title: t("activityBar.explorer") },
+    { id: "search", icon: MagnifyingGlass, title: t("activityBar.search") },
     { id: "git", icon: GitBranch, title: ft.scmShortcut, badge: changes },
     { id: "snippets", icon: Scissors, title: ft.snippetsTitle },
-    { id: "security", icon: ShieldAlert, title: sec.shortcut, badge: risky, tone: "danger" },
-    { id: "tests", icon: FlaskConical, title: testsText.shortcut, badge: failedTests, tone: "danger" },
-    { id: "insight", icon: ListTodo, title: insightText.shortcut, badge: todoCount },
+    { id: "security", icon: ShieldWarning, title: sec.shortcut, badge: risky, tone: "danger" },
+    { id: "tests", icon: Flask, title: testsText.shortcut, badge: failedTests, tone: "danger" },
+    { id: "insight", icon: ListChecks, title: insightText.shortcut, badge: todoCount },
   ];
 
   return (
-    <aside style={{ width: sidebarWidth }} className="aide-flat aide-vt-sidebar flex shrink-0 select-none flex-col">
-      <div ref={indicator.ref} role="tablist" className="relative isolate flex h-11 shrink-0 items-center gap-1 px-2">
-        <Indicator box={indicator.box} radius={8} />
+    <aside style={{ width: sidebarWidth + RAIL }} className="aide-flat aide-sidebar-card aide-vt-sidebar flex shrink-0 select-none">
+      <div
+        ref={indicator.ref}
+        role="tablist"
+        aria-orientation="vertical"
+        style={{ width: RAIL }}
+        className="aide-rail relative isolate flex shrink-0 flex-col items-center gap-1.5 border-r border-line py-3"
+      >
+        <Indicator box={indicator.box} radius={14} />
         {tabs.map(({ id, icon: Icon, title, badge, tone }) => (
           <button
             key={id}
@@ -57,19 +66,17 @@ export function Sidebar() {
             aria-label={badge ? `${title} (${badge})` : title}
             onClick={() => setPanel(id)}
             className={
-              "relative flex size-9 items-center justify-center rounded-lg transition-colors duration-150 " +
-              (activePanel === id
-                ? "text-ink-50"
-                : "text-ink-500 hover:bg-white/[0.05] hover:text-ink-100")
+              "aide-rail-item relative flex size-10 items-center justify-center rounded-[14px] transition-colors duration-150 " +
+              (activePanel === id ? "text-ink-50" : "text-ink-500 hover:bg-white/[0.05] hover:text-ink-100")
             }
           >
-            <Icon size={17} strokeWidth={1.7} className={"transition-transform duration-300 " + (activePanel === id ? "scale-110" : "")} />
+            <Icon size={21} weight={activePanel === id ? "duotone" : "regular"} className="transition-transform duration-300" />
             {!!badge && (
               <span
                 key={badge}
                 aria-hidden
                 className={
-                  "aide-bump absolute right-0.5 top-0.5 min-w-4 rounded-full px-1 text-center text-[9px] font-semibold leading-4 " +
+                  "aide-bump absolute right-0 top-0 min-w-4 rounded-full px-1 text-center text-[9px] font-semibold leading-4 " +
                   (tone === "danger" ? "bg-red-400 text-ink-950" : "bg-brand-300 text-ink-950")
                 }
               >
@@ -79,7 +86,7 @@ export function Sidebar() {
           </button>
         ))}
       </div>
-      <div className="aide-vt-sidebar-body min-h-0 flex-1">
+      <div className="aide-vt-sidebar-body min-h-0 min-w-0 flex-1">
         {activePanel === "explorer" && <ExplorerPanel />}
         {activePanel === "search" && <SearchPanel />}
         {activePanel === "git" && <GitPanel />}

@@ -3,7 +3,7 @@ import { rt } from "@/i18n/tgMap";
 import { useI18n } from "@/i18n";
 import { useEffect } from "react";
 import { create } from "zustand";
-import { CheckCircle2, CircleAlert, CircleHelp, Download, ShieldQuestion } from "lucide-react";
+import { CheckCircle as CheckCircle2, WarningCircle as CircleAlert, Question as CircleHelp, DownloadSimple as Download, ShieldWarning as ShieldQuestion } from "@phosphor-icons/react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { loadPrefs, planNotice } from "@/lib/notifyPrefs";
 import { isPermissionGranted, requestPermission, sendNotification } from "@tauri-apps/plugin-notification";

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Globe, Loader2, Monitor, Smartphone, Tablet, X, type LucideIcon } from "lucide-react";
+import { Globe, CircleNotch as Loader2, Monitor, DeviceMobile as Smartphone, DeviceTablet as Tablet, X, type Icon as LucideIcon } from "@phosphor-icons/react";
 import { buildSiteBrief, fetchSite, normalizeUrl } from "@/features/design/site";
 import { useDesign, type Device } from "@/features/design/store";
 import { useDesignText } from "@/features/design/strings";

@@ -1,33 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import {
-  AlignCenter,
-  AlignHorizontalJustifyCenter,
-  AlignHorizontalJustifyEnd,
-  AlignHorizontalJustifyStart,
-  AlignHorizontalSpaceBetween,
-  AlignLeft,
-  AlignRight,
-  AlignVerticalJustifyCenter,
-  AlignVerticalJustifyEnd,
-  AlignVerticalJustifyStart,
-  AlignVerticalSpaceBetween,
-  Bold,
-  ChevronsDown,
-  ChevronsUp,
-  CopyPlus,
-  Eye,
-  EyeOff,
-  Group,
-  Italic,
-  Lock,
-  LockOpen,
-  Trash2,
-  Underline,
-  Ungroup,
-  ArrowUpToLine,
-  X,
-  type LucideIcon,
-} from "lucide-react";
+import { TextAlignCenter as AlignCenter, AlignCenterVertical as AlignHorizontalJustifyCenter, AlignRight as AlignHorizontalJustifyEnd, AlignLeft as AlignHorizontalJustifyStart, ArrowsOutLineHorizontal as AlignHorizontalSpaceBetween, TextAlignLeft as AlignLeft, TextAlignRight as AlignRight, AlignCenterHorizontal as AlignVerticalJustifyCenter, AlignBottom as AlignVerticalJustifyEnd, AlignTop as AlignVerticalJustifyStart, ArrowsOutLineVertical as AlignVerticalSpaceBetween, TextB as Bold, CaretDoubleDown as ChevronsDown, CaretDoubleUp as ChevronsUp, CopySimple as CopyPlus, Eye, EyeSlash as EyeOff, SelectionAll as Group, TextItalic as Italic, Lock, LockOpen, Trash as Trash2, TextUnderline as Underline, SelectionSlash as Ungroup, ArrowLineUp as ArrowUpToLine, X, type Icon as LucideIcon } from "@phosphor-icons/react";
 import { Select } from "@/ui/Select";
 import { contrastRatio, extractColors, normalizeColor } from "@/features/design/designTools";
 import { isLeafElement } from "@/features/design/dom";

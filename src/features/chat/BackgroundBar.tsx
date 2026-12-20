@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { Square, Terminal } from "lucide-react";
+import { Square, Terminal } from "@phosphor-icons/react";
 import { useAi } from "@/stores/ai";
 
 interface Task {

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight, CopyPlus, Eye, EyeOff, FoldVertical, Layers, Lock, LockOpen, Monitor, Plus, Search, Smartphone, SquarePen, Tablet, Trash2, UnfoldVertical } from "lucide-react";
+import { CaretLeft as ChevronLeft, CaretRight as ChevronRight, CopySimple as CopyPlus, Eye, EyeSlash as EyeOff, ArrowsInLineVertical as FoldVertical, Stack as Layers, Lock, LockOpen, Monitor, Plus, MagnifyingGlass as Search, DeviceMobile as Smartphone, NotePencil as SquarePen, DeviceTablet as Tablet, Trash as Trash2, ArrowsOutLineVertical as UnfoldVertical } from "@phosphor-icons/react";
 import { buildLayers, parentId } from "@/features/design/dom";
 import { useDesign } from "@/features/design/store";
 import { useDesignText } from "@/features/design/strings";

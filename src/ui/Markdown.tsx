@@ -1,7 +1,7 @@
 import { memo, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { Check, Copy, FilePlus2 } from "lucide-react";
+import { Check, CopySimple as Copy, FilePlus as FilePlus2 } from "@phosphor-icons/react";
 import { useI18n } from "@/i18n";
 import { useTabs } from "@/stores/tabs";
 

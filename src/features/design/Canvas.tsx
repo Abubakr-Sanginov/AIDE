@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Columns3, Frame as FrameIcon, Globe, Grid3x3, Hand, LayoutGrid, Loader2, Maximize, Minus, MousePointer2, Plus, Presentation, Redo2, Rows3, Ruler, Square, SquarePlus, Undo2, Sparkles, X } from "lucide-react";
+import { Columns as Columns3, FrameCorners as FrameIcon, Globe, GridNine as Grid3x3, Hand, SquaresFour as LayoutGrid, CircleNotch as Loader2, CornersOut as Maximize, Minus, Cursor as MousePointer2, Plus, PresentationChart as Presentation, ArrowArcRight as Redo2, Rows as Rows3, Ruler, Square, PlusSquare as SquarePlus, ArrowArcLeft as Undo2, Sparkle as Sparkles, X } from "@phosphor-icons/react";
 import { isLeafElement } from "@/features/design/dom";
 import { shortcutKey } from "@/lib/keys";
 import { liveEl, readTranslate } from "@/features/design/live";
