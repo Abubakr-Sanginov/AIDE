@@ -1,15 +1,13 @@
-// AIDE site — light core. Always runs: text splitting, mode tabs, copy buttons, counters.
-// Full mode lazily imports ./full.js (three.js + GSAP + Lenis); lite mode never downloads it.
+// AIDE site — cinematic black. A drifting dust backdrop, the language menu and copy buttons. No 3D, no scroll scenes.
 // Static content only: nothing from the network or the URL is ever rendered as HTML.
 
-import { initLive } from "./live.js";
-
-if ("scrollRestoration" in history) history.scrollRestoration = "manual";
-if (!location.hash) window.scrollTo(0, 0);
+import { initDust } from "./dust.js";
+import { initMotion } from "./motion.js";
 
 const root = document.documentElement;
+initDust();
+initMotion();
 const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-const mode = window.__aideMode || { lite: false, reason: "" };
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
 
@@ -58,66 +56,6 @@ if (langBtn && langMenu) {
   }));
 }
 
-/* ───────────── Text splitting (DOM only, no innerHTML) ───────────── */
-function splitLines(el) {
-  const groups = [[]];
-  Array.from(el.childNodes).forEach((n) => {
-    if (n.nodeName === "BR") groups.push([]);
-    else groups[groups.length - 1].push(n);
-  });
-  el.textContent = "";
-  groups.forEach((nodes) => {
-    const line = document.createElement("span");
-    line.className = "line";
-    const inner = document.createElement("span");
-    nodes.forEach((n) => inner.appendChild(n));
-    line.appendChild(inner);
-    el.appendChild(line);
-  });
-}
-function splitWords(el) {
-  const text = el.textContent.trim().replace(/\s+/g, " ");
-  el.textContent = "";
-  text.split(" ").forEach((w, i) => {
-    if (i) el.appendChild(document.createTextNode(" "));
-    const s = document.createElement("span");
-    s.className = "word";
-    s.textContent = w;
-    el.appendChild(s);
-  });
-}
-$$("[data-lines]").forEach(splitLines);
-$$("[data-words]").forEach(splitWords);
-
-/* ───────────── Mode tabs in the app mock ───────────── */
-const tabs = $$('.modes [role="tab"]');
-const pill = $(".modes__pill");
-const placePill = (tab) => {
-  if (!tab || !pill) return; pill.style.width = tab.offsetWidth + "px"; pill.style.transform = "translateX(" + tab.offsetLeft + "px)"; };
-const currentTab = () => tabs.find((t) => t.getAttribute("aria-selected") === "true");
-function selectTab(tab, focus) {
-  tabs.forEach((t) => {
-    const on = t === tab;
-    t.setAttribute("aria-selected", String(on));
-    t.tabIndex = on ? 0 : -1;
-    const panel = document.getElementById(t.getAttribute("aria-controls"));
-    panel.hidden = !on;
-    panel.classList.toggle("is-on", on);
-  });
-  placePill(tab);
-  if (focus) tab.focus();
-}
-tabs.forEach((tab, i) => {
-  tab.addEventListener("click", () => selectTab(tab, false));
-  tab.addEventListener("keydown", (e) => {
-    const map = { ArrowRight: (i + 1) % tabs.length, ArrowLeft: (i - 1 + tabs.length) % tabs.length, Home: 0, End: tabs.length - 1 };
-    if (e.key in map) { e.preventDefault(); selectTab(tabs[map[e.key]], true); }
-  });
-});
-placePill(currentTab());
-window.addEventListener("resize", () => placePill(currentTab()));
-if (document.fonts) document.fonts.ready.then(() => placePill(currentTab()));
-
 /* ───────────── Copy buttons ───────────── */
 const status = $("#copy-status");
 $$(".copy").forEach((btn) => {
@@ -134,118 +72,3 @@ $$(".copy").forEach((btn) => {
   });
 });
 
-/* ───────────── Counters (IntersectionObserver + rAF, no libraries) ───────────── */
-const fmt = (n) => Math.round(n).toLocaleString(NUM_LOCALE[lang] || "ru-RU");
-const counterIO = "IntersectionObserver" in window ? new IntersectionObserver((entries) => {
-  entries.forEach((en) => {
-    if (!en.isIntersecting) return;
-    counterIO.unobserve(en.target);
-    const el = en.target, end = Number(el.getAttribute("data-count"));
-    const dur = end > 100 ? 1600 : 1100, t0 = performance.now();
-    const step = (now) => {
-      const p = Math.min(1, (now - t0) / dur);
-      el.textContent = fmt(end * (1 - Math.pow(1 - p, 3)));
-      if (p < 1) requestAnimationFrame(step);
-    };
-    requestAnimationFrame(step);
-  });
-}, { rootMargin: "0px 0px -10% 0px" }) : null;
-$$("[data-count]").forEach((el) => {
-  if (!Number.isFinite(Number(el.getAttribute("data-count")))) return;
-  if (counterIO && !reduce) { el.textContent = fmt(0); counterIO.observe(el); }
-});
-
-/* ───────────── Footer mode switch ───────────── */
-const modeBtn = $("#mode-toggle");
-function syncModeBtn() {
-  if (!modeBtn) return;
-  const lite = root.classList.contains("lite");
-  modeBtn.textContent = lite ? t("js.liteOn") : t("js.liteOff");
-  modeBtn.setAttribute("aria-pressed", String(lite));
-}
-if (modeBtn) {
-  syncModeBtn();
-  modeBtn.addEventListener("click", () => { if (window.aideLite) window.aideLite(!root.classList.contains("lite")); });
-}
-
-/* ───────────── Lite mode: plain scroll, cheap CSS reveals ───────────── */
-let liteStarted = false;
-function startLite() {
-  if (liteStarted) return;
-  liteStarted = true;
-  root.classList.add("lite");
-  syncModeBtn();
-
-  const bar = $(".progress span");
-  let queued = false;
-  const update = () => {
-    queued = false;
-    const max = document.documentElement.scrollHeight - window.innerHeight;
-    if (bar) bar.style.transform = "scaleY(" + (max > 0 ? window.scrollY / max : 0) + ")";
-  };
-  window.addEventListener("scroll", () => { if (!queued) { queued = true; requestAnimationFrame(update); } }, { passive: true });
-  update();
-
-  if (reduce || !("IntersectionObserver" in window)) return;
-  const io = new IntersectionObserver((entries) => {
-    entries.forEach((en) => { if (en.isIntersecting) { en.target.classList.add("in"); io.unobserve(en.target); } });
-  }, { rootMargin: "0px 0px -8% 0px" });
-  $$(".kicker, .display, .chapter__text, .stats, .modes-list, .chapter__ui, .window, .mate, .review, .num, .spec, .cmd").forEach((el) => {
-    const r = el.getBoundingClientRect();
-    if (r.top < window.innerHeight && r.bottom > 0) return; // already on screen: leave visible
-    el.classList.add("rv");
-    io.observe(el);
-  });
-}
-
-function toast(text) {
-  const t = document.createElement("p");
-  t.className = "toast mono";
-  t.setAttribute("role", "status");
-  t.textContent = text;
-  document.body.appendChild(t);
-  requestAnimationFrame(() => t.classList.add("show"));
-  setTimeout(() => { t.classList.remove("show"); setTimeout(() => t.remove(), 400); }, 4200);
-}
-
-initLive();
-
-/* ───────────── Download counter ───────────── */
-// The number comes from /api/downloads (GitHub's own counts). Nothing is shown until a real number arrives.
-const counter = document.getElementById("dl-count");
-if (counter) {
-  fetch("/api/downloads")
-    .then((r) => (r.ok ? r.json() : null))
-    .then((data) => {
-      if (!data || !Number.isInteger(data.total) || data.total <= 0) return;
-      counter.querySelector("[data-count]").textContent = data.total.toLocaleString(document.documentElement.lang);
-      counter.hidden = false;
-    })
-    .catch(() => {});
-}
-
-/* ───────────── Boot ───────────── */
-const hasScene = !!$("#gl"); // docs and changelog pages: no 3D, no scroll scenes — plain static pages
-if (!hasScene) {
-  // nothing to start
-} else if (mode.lite) {
-  startLite();
-} else {
-  import("./full.js").then(({ start }) => {
-    let teardown = null;
-    const onSlow = (fps, simulated) => {
-        if (liteStarted) return;
-        // The 3D is too heavy here: drop to lite in place and remember it for next visits.
-        if (!simulated) { try { localStorage.setItem("aide-lite-auto", "1"); } catch (e) { /* storage unavailable */ } }
-        const anchor = $$("main > section, main > div > section").find((s) => s.getBoundingClientRect().bottom > window.innerHeight * 0.3);
-        if (teardown) teardown();
-        window.__aideMode = { lite: true, reason: (simulated ? "имитация: " : "") + "низкий FPS (" + fps + " кадр/с)" };
-        startLite();
-        if (anchor) window.scrollTo(0, anchor.offsetTop);
-        console.info("AIDE: включён лёгкий режим — " + window.__aideMode.reason + ". aideLite(false) — вернуть полный.");
-        toast(t("js.toast"));
-    };
-    teardown = start({ reduce, probe: !mode.manual, onSlow: (fps) => onSlow(fps, false) });
-    window.addEventListener("aide:slow", (e) => onSlow((e.detail && e.detail.fps) || 12, true));
-  }).catch(() => startLite());
-}

@@ -39,13 +39,13 @@ function buildMark() {
   tileGeo.center();
   group.add(new THREE.Mesh(
     tileGeo,
-    new THREE.MeshPhysicalMaterial({ color: 0x16120f, roughness: 0.38, metalness: 0.25, envMapIntensity: 0.75, clearcoat: 1, clearcoatRoughness: 0.25, sheen: 0.12, sheenColor: new THREE.Color(0x5eead4) })
+    new THREE.MeshPhysicalMaterial({ color: 0x0b0b0d, roughness: 0.38, metalness: 0.25, envMapIntensity: 0.75, clearcoat: 1, clearcoatRoughness: 0.25, sheen: 0.12, sheenColor: new THREE.Color(0xffffff) })
   ));
   const face = 0.26;
 
   // The "A": two rounded tubes meeting at the top, peach → teal like the logo gradient.
-  const peach = new THREE.Color(0xfde3c8), mid = new THREE.Color(0xfbc89d), teal = new THREE.Color(0x8ff0de);
-  const legMat = new THREE.MeshPhysicalMaterial({ vertexColors: true, metalness: 0.45, roughness: 0.2, clearcoat: 1, clearcoatRoughness: 0.08, emissive: 0xf08a4b, emissiveIntensity: 0.06 });
+  const peach = new THREE.Color(0xffffff), mid = new THREE.Color(0xe4e4e6), teal = new THREE.Color(0xbdbdc0);
+  const legMat = new THREE.MeshPhysicalMaterial({ vertexColors: true, metalness: 0.45, roughness: 0.2, clearcoat: 1, clearcoatRoughness: 0.08, emissive: 0xffffff, emissiveIntensity: 0.03 });
   [[142, 388, 256, 128], [256, 128, 370, 388]].forEach(([x1, y1, x2, y2]) => {
     const a = px(x1, y1), b = px(x2, y2);
     const g = new THREE.CapsuleGeometry(0.18, a.distanceTo(b), 10, 24);
@@ -74,7 +74,7 @@ function buildMark() {
   curve([239, 295], [251, 283], [256, 250]);
   const spark = new THREE.Mesh(
     new THREE.ExtrudeGeometry(sp, { depth: 0.06, bevelEnabled: true, bevelThickness: 0.04, bevelSize: 0.025, bevelSegments: 4, curveSegments: 24 }),
-    new THREE.MeshPhysicalMaterial({ color: 0xeafffb, emissive: 0x5eead4, emissiveIntensity: 0.85, roughness: 0.3, clearcoat: 1 })
+    new THREE.MeshPhysicalMaterial({ color: 0xffffff, emissive: 0xdcdcde, emissiveIntensity: 0.6, roughness: 0.3, clearcoat: 1 })
   );
   spark.position.z = face + 0.02;
   group.add(spark);
@@ -233,8 +233,8 @@ export function start({ reduce, probe, onSlow }) {
     gsap.timeline({ scrollTrigger: { trigger: ".intro", start: "top top", end: "bottom bottom", scrub: 1 } })
       .to(".bp", { scale: 0.7, opacity: 0, ease: "power2.in", duration: 1 }, 0.2)
       .to(".intro__copy, .intro__meta, .intro__hint", { opacity: 0, y: -30, duration: 0.6 }, 0)
-      .to(".intro__stage", { backgroundColor: "#110e0c", "--ga": 0, duration: 1 }, 0.4)
-      .to(".intro", { backgroundColor: "#110e0c", duration: 1 }, 0.4)
+      .to(".intro__stage", { backgroundColor: "#050506", "--ga": 0, duration: 1 }, 0.4)
+      .to(".intro", { backgroundColor: "#050506", duration: 1 }, 0.4)
       .to(".glow", { opacity: 1, duration: 1 }, 0.6)
       .fromTo(S, { o: 0, s: 0.55, ry: -2.4, rx: 0.5 }, { o: 1, s: 0.85, ry: 0, rx: 0.15, duration: 1, ease: "power2.out", immediateRender: false }, 0.6);
 
@@ -276,8 +276,8 @@ export function start({ reduce, probe, onSlow }) {
     });
 
     $$("[data-words]").forEach((el) => {
-      gsap.fromTo(el.querySelectorAll(".word"), { color: "#5a5047" }, {
-        color: "#f5ede3", stagger: 0.1, ease: "none",
+      gsap.fromTo(el.querySelectorAll(".word"), { color: "#4d4d50" }, {
+        color: "#f5f5f5", stagger: 0.1, ease: "none",
         scrollTrigger: { trigger: el.closest("section"), start: "top 55%", end: "top -35%", scrub: true },
       });
     });
