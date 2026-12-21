@@ -401,7 +401,7 @@ export function ChatPanel({ variant = "panel", computerTab = false, studioTab = 
   const { t, lang } = useI18n();
   const {
     messages, streaming, streamingId, error, attachFile, hasKey, mode, model,
-    providers, providerId, models, setMode, setProvider, setModel,
+    providers, providerId, models, setMode, setProvider, setModel, plannerModel, setPlannerModel,
     permissionMode, setPermissionMode, autoCheck, setAutoCheck, attachments,
     addFiles, removeAttachment,
     send, retry, stop, clear, setAttachFile,
@@ -1332,6 +1332,16 @@ export function ChatPanel({ variant = "panel", computerTab = false, studioTab = 
                 onChange={setModel}
                 options={models.map((m) => ({ value: m, label: m }))}
                 className="min-w-0 max-w-[11rem]"
+                menuMinWidth={240}
+              />
+            )}
+            {mode === "plan" && hasKey && models.length > 0 && (
+              <Select
+                title={ru ? "Модель для плана (правки делает основная)" : "Model for the plan (edits use the main one)"}
+                value={plannerModel}
+                onChange={setPlannerModel}
+                options={[{ value: "", label: ru ? "План: как основная" : "Plan: same as main" }, ...models.map((m) => ({ value: m, label: (ru ? "План: " : "Plan: ") + m }))]}
+                className="min-w-0 max-w-[10rem]"
                 menuMinWidth={240}
               />
             )}

@@ -219,6 +219,9 @@ interface AiState {
   provider: () => ProviderConfig;
   setProvider: (providerId: string) => void;
   setModel: (model: string) => void;
+  /** Model for Plan mode: plans are drawn by it, edits are made by the main model. Empty = the main model. */
+  plannerModel: string;
+  setPlannerModel: (model: string) => void;
   setAttachFile: (attach: boolean) => void;
   setMode: (mode: AiMode) => void;
   setPermissionMode: (mode: PermissionMode) => void;
@@ -288,6 +291,20 @@ function modelKey(providerId: string) {
   return `aide.model.${providerId}`;
 }
 
+/** The model used in Plan mode (the "architect"); empty = the main model. It is per provider, like the main one. */
+function plannerKey(providerId: string) {
+  return `aide.plannerModel.${providerId}`;
+}
+
+function loadPlanner(providerId: string): string {
+  try {
+    const v = localStorage.getItem(plannerKey(providerId)) ?? "";
+    return v ? normalizeModelId(v) : "";
+  } catch {
+    return "";
+  }
+}
+
 function buildContext(): string | null {
   const tabs = useTabs.getState();
   const active = tabs.tabs.find((t) => t.id === tabs.activeId);
@@ -345,6 +362,7 @@ export const useAi = create<AiState>((set, get) => ({
   providerId: ((v) => (v === "claude-code" ? "anthropic" : v || "openai"))(localStorage.getItem(KEY_PROVIDER)),
   hasKey: false,
   ...modelSelection([], localStorage.getItem(modelKey(localStorage.getItem(KEY_PROVIDER) === "claude-code" ? "anthropic" : localStorage.getItem(KEY_PROVIDER) || "openai"))),
+  plannerModel: loadPlanner(((v) => (v === "claude-code" ? "anthropic" : v || "openai"))(localStorage.getItem(KEY_PROVIDER))),
   modelsLoading: false,
   modelsError: null,
   attachFile: localStorage.getItem(KEY_ATTACH) !== "0",
@@ -371,6 +389,7 @@ export const useAi = create<AiState>((set, get) => ({
       providerId,
       hasKey: isLocalProvider(providerId),
       ...modelSelection([], localStorage.getItem(modelKey(providerId))),
+      plannerModel: loadPlanner(providerId),
       modelsLoading: false,
       modelsError: null,
     });
@@ -382,6 +401,18 @@ export const useAi = create<AiState>((set, get) => ({
     model = normalizeModelId(model);
     localStorage.setItem(modelKey(providerId), model);
     set(modelSelection(models, model));
+  },
+
+  setPlannerModel: (model) => {
+    const { providerId } = get();
+    const next = model ? normalizeModelId(model) : "";
+    try {
+      if (next) localStorage.setItem(plannerKey(providerId), next);
+      else localStorage.removeItem(plannerKey(providerId));
+    } catch {
+      /* storage unavailable: applies for this session */
+    }
+    set({ plannerModel: next });
   },
 
   setAttachFile: (attachFile) => {
@@ -722,7 +753,8 @@ export const useAi = create<AiState>((set, get) => ({
           providerId: cfg.id,
           kind: cfg.kind,
           baseUrl: cfg.baseUrl,
-          model: s.model,
+          // Plan mode may run on its own model of the same provider (cheaper to do, stronger to plan, or the reverse).
+          model: s.mode === "plan" && s.plannerModel ? s.plannerModel : s.model,
           mode: s.mode,
           instruction: trimmed,
           history,
