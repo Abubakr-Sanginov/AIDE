@@ -1,6 +1,7 @@
 import { isRuLike } from "@/i18n/ruLike";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Warning as AlertTriangle, CaretDown as ChevronDown, WarningCircle as CircleAlert, Eraser, Info, ArrowsOut as Maximize2, ArrowsIn as Minimize2, Plus, ArrowCounterClockwise as RotateCcw, X } from "@phosphor-icons/react";
+import { explainTerminal } from "@/features/terminal/explain";
+import { Warning as AlertTriangle, CaretDown as ChevronDown, WarningCircle as CircleAlert, Eraser, Info, Sparkle, ArrowsOut as Maximize2, ArrowsIn as Minimize2, Plus, ArrowCounterClockwise as RotateCcw, X } from "@phosphor-icons/react";
 import { MAX_TERMINALS, SHELL_LABEL, useTerminal } from "@/stores/terminal";
 import { useUi, type DockTab } from "@/stores/ui";
 import { useAi } from "@/stores/ai";
@@ -26,6 +27,11 @@ const TEXT = {
     newTerm: "Новый терминал",
     restart: "Перезапустить",
     clear: "Очистить",
+    explain: "Разобрать вывод с агентом",
+    explainSent: "Вывод отправлен агенту",
+    explainEmpty: "В терминале нет вывода",
+    explainBusy: "Агент сейчас отвечает — подождите",
+    explainNoAgent: "Агент не настроен: Настройки → Агент",
     expand: "Развернуть",
     shrink: "Свернуть",
     close: "Закрыть панель",
@@ -47,6 +53,11 @@ const TEXT = {
     newTerm: "New terminal",
     restart: "Restart",
     clear: "Clear",
+    explain: "Explain the output with the agent",
+    explainSent: "Output sent to the agent",
+    explainEmpty: "The terminal has no output",
+    explainBusy: "The agent is replying — please wait",
+    explainNoAgent: "The agent is not set up: Settings → Agent",
     expand: "Expand",
     shrink: "Shrink",
     close: "Close panel",
@@ -68,6 +79,11 @@ const TEXT = {
     newTerm: "Терминали нав",
     restart: "Аз нав оғоз кардан",
     clear: "Тоза кардан",
+    explain: "Баромади терминалро бо агент таҳлил кунед",
+    explainSent: "Баромад ба агент фиристода шуд",
+    explainEmpty: "Дар терминал баромад нест",
+    explainBusy: "Агент ҳоло ҷавоб медиҳад — интизор шавед",
+    explainNoAgent: "Агент танзим нашудааст: Танзимот → Агент",
     expand: "Калон кардан",
     shrink: "Хурд кардан",
     close: "Пӯшидани панел",
@@ -317,6 +333,19 @@ export function TerminalPanel() {
               </button>
               <button title={L.clear} aria-label={L.clear} disabled={!activeId} onClick={() => activeId && useTerminal.getState().clear(activeId)} className="aide-icon-button size-7 disabled:opacity-40">
                 <Eraser size={14} />
+              </button>
+              <button
+                title={L.explain}
+                aria-label={L.explain}
+                disabled={!activeId}
+                onClick={() => {
+                  if (!activeId) return;
+                  const r = explainTerminal(activeId);
+                  useTabs.getState().setError(r === "sent" ? L.explainSent : r === "empty" ? L.explainEmpty : r === "busy" ? L.explainBusy : L.explainNoAgent);
+                }}
+                className="aide-icon-button size-7 disabled:opacity-40"
+              >
+                <Sparkle size={14} />
               </button>
             </>
           )}
