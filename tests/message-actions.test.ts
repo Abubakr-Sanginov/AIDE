@@ -41,3 +41,19 @@ test("the original list is never changed", () => {
   removeMessage(chat, "u1");
   assert.deepEqual(ids(chat), before);
 });
+
+import { branchMessages } from "../src/lib/messageActions.ts";
+
+test("branchMessages: ход целиком, без следующего вопроса; неизвестный id — null", () => {
+  const m = [
+    { id: "q1", role: "user" as const },
+    { id: "a1", role: "assistant" as const },
+    { id: "a1b", role: "assistant" as const },
+    { id: "q2", role: "user" as const },
+    { id: "a2", role: "assistant" as const },
+  ];
+  assert.deepEqual(branchMessages(m, "q1")?.map((x) => x.id), ["q1", "a1", "a1b"]);
+  assert.deepEqual(branchMessages(m, "a1")?.map((x) => x.id), ["q1", "a1", "a1b"]);
+  assert.deepEqual(branchMessages(m, "q2")?.map((x) => x.id), ["q1", "a1", "a1b", "q2", "a2"]);
+  assert.equal(branchMessages(m, "zzz"), null);
+});

@@ -39,3 +39,15 @@ export function isLastAnswer<T extends Msg>(messages: readonly T[], id: string):
   }
   return false;
 }
+
+/**
+ * The conversation up to and including the whole turn that message `id` belongs to: the question, the answers that
+ * followed it, and nothing of the next question. This is what a branch keeps. Unknown id → null.
+ */
+export function branchMessages<T extends Msg>(messages: readonly T[], id: string): T[] | null {
+  const i = messages.findIndex((m) => m.id === id);
+  if (i < 0) return null;
+  let end = i + 1;
+  while (end < messages.length && messages[end].role !== "user") end++;
+  return messages.slice(0, end);
+}

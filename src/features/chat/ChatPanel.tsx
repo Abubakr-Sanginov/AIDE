@@ -29,7 +29,7 @@ import { cleanScenario, scenarioPrompt } from "@/lib/scenario";
 import { useSkills } from "@/features/design/skills/store";
 import { useWorkspace } from "@/stores/workspace";
 import { joinPath } from "@/lib/fsUtils";
-import { ClockCounterClockwise as History, ArrowUp, Brain, Check, CaretDown as ChevronDown, CopySimple as Copy, WarningCircle as CircleAlert, Clock, FileText, FolderSimple as FolderCode, Archive, Monitor, Cube as CubeIcon, Paperclip, PencilSimple as Pencil, ArrowsClockwise as RefreshCw, ShieldCheck, Square, Sparkle as Sparkles, Trash as Trash2, X } from "@phosphor-icons/react";
+import { ClockCounterClockwise as History, GitFork, ArrowUp, Brain, Check, CaretDown as ChevronDown, CopySimple as Copy, WarningCircle as CircleAlert, Clock, FileText, FolderSimple as FolderCode, Archive, Monitor, Cube as CubeIcon, Paperclip, PencilSimple as Pencil, ArrowsClockwise as RefreshCw, ShieldCheck, Square, Sparkle as Sparkles, Trash as Trash2, X } from "@phosphor-icons/react";
 import { useI18n } from "@/i18n";
 import { Select } from "@/ui/Select";
 import { ChatSessionButtons, type ChatItem } from "@/ui/ChatHistory";
@@ -197,6 +197,9 @@ function UserMessage({ m, busy }: { m: ChatMessage; busy: boolean }) {
               <Pencil size={13} />
             </MsgAction>
             <RewindAction questionId={m.id} text={editable} ru={ru} busy={busy} />
+            <MsgAction label={ru ? "Ответвить новый чат отсюда" : "Branch a new chat from here"} onClick={() => useChats.getState().forkChat(m.id)} disabled={busy}>
+              <GitFork size={13} />
+            </MsgAction>
             <DeleteAction label={ru ? rt("Удалить вопрос и ответы на него") : "Delete the question and its replies"} confirm={ru ? rt("Удалить?") : "Delete?"} onDelete={() => useAi.getState().removeMessage(m.id)} disabled={busy} />
           </div>
         )}

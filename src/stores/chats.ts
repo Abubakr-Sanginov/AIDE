@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { cleanAssistantMessages, persistMessages, useAi } from "@/stores/ai";
 import { keyFor, sameRoot } from "@/lib/workspaceKey";
+import { branchMessages } from "@/lib/messageActions";
 import { displayText } from "@/lib/commandMessage";
 
 // Chat sessions for the main (IDE) chat, partitioned by project (workspace root).
@@ -70,6 +71,8 @@ interface ChatsState {
   chats: ArchivedChat[];
   activeId: string | null;
   newChat: () => void;
+  /** A new chat that starts as a copy of this one up to the end of the turn of message `id`; the original stays as it is. */
+  forkChat: (id: string) => void;
   openChat: (id: string) => void;
   deleteChat: (id: string) => void;
   /** Switch the visible archive (and the live conversation) to another project. */
@@ -112,6 +115,24 @@ export const useChats = create<ChatsState>((set, get) => ({
     localStorage.setItem(activeKey(get().root), activeId);
     set({ chats: ofRoot(all, get().root), activeId });
     useAi.getState().clear();
+  },
+
+  forkChat: (id) => {
+    if (useAi.getState().streaming) return;
+    const kept = branchMessages(useAi.getState().messages, id);
+    if (!kept || kept.length === 0) return;
+    // The current chat is saved as it is; the branch gets fresh message ids so that nothing of the original
+    // (file checkpoints are keyed by message id) is touched or undone from the copy.
+    all = saveActive(get(), all);
+    const copy = kept.map((m) => ({ ...m, id: crypto.randomUUID() }));
+    const activeId = crypto.randomUUID();
+    const entry: ArchivedChat = { id: activeId, root: get().root, title: titleOf(copy), updatedAt: Date.now(), messages: lite(copy) };
+    all = [entry, ...all];
+    writeChats(all);
+    localStorage.setItem(activeKey(get().root), activeId);
+    set({ chats: ofRoot(all, get().root), activeId });
+    useAi.setState({ messages: copy, error: null });
+    persistMessages(copy);
   },
 
   openChat: (id) => {
