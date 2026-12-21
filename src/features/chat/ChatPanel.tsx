@@ -11,7 +11,7 @@ import { ReportPanel, runDoctor, showCost } from "@/features/chat/ReportPanel";
 import { parseGoalArgs } from "@/lib/goal";
 import { listProject, MentionMenu } from "@/features/chat/MentionMenu";
 import { insertMention, matchEntries, mentionAt, type ProjectEntry } from "@/lib/mentions";
-import { COMMIT_PROMPT, INIT_PROMPT, REVIEW_PROMPT } from "@/lib/agentCommands";
+import { COMMIT_PROMPT, DEPLOY_PROMPT, FROM_IMAGE_PROMPT, INIT_PROMPT, PR_REVIEW_PROMPT, REVIEW_PROMPT, SPEC_PROMPT } from "@/lib/agentCommands";
 import { isSecretPath } from "@/lib/completion";
 import { AnswerStats, ChatCost, ExportButton, SpendToday } from "@/features/chat/AnswerStats";
 import { useEffect, useMemo, useRef, useState, type DragEvent as ReactDragEvent } from "react";
@@ -625,6 +625,10 @@ export function ChatPanel({ variant = "panel", computerTab = false, studioTab = 
     { name: "review", desc: ru ? "Проверить незакоммиченные изменения" : "Review uncommitted changes", source: "builtin", prompt: REVIEW_PROMPT, asAgent: true },
     { name: "commit", desc: ru ? "Коммит с сообщением — после вашего согласия" : "Commit, after you approve the message", source: "builtin", prompt: COMMIT_PROMPT, asAgent: true },
     { name: "init", desc: ru ? "Изучить проект и составить AGENTS.md" : "Study the project and write AGENTS.md", source: "builtin", prompt: INIT_PROMPT, asAgent: true },
+    { name: "spec", desc: ru ? "Спецификация перед кодом: требования, дизайн, задачи — после вашего одобрения: /spec задача" : "Spec before code: requirements, design, tasks, after your approval: /spec task", source: "builtin", prompt: SPEC_PROMPT, asAgent: true, needsArgs: true },
+    { name: "deploy", desc: ru ? "Собрать и опубликовать проект — только после вашего подтверждения" : "Build and publish the project, only after you confirm", source: "builtin", prompt: DEPLOY_PROMPT, asAgent: true },
+    { name: "pr-review", desc: ru ? "Проверить pull request: /pr-review номер или ссылка" : "Review a pull request: /pr-review number or link", source: "builtin", prompt: PR_REVIEW_PROMPT, asAgent: true },
+    { name: "from-image", desc: ru ? "Воссоздать интерфейс по приложенной картинке: /from-image пожелания" : "Rebuild an interface from the attached image: /from-image notes", source: "builtin", prompt: FROM_IMAGE_PROMPT, asAgent: true },
     { name: "goal", desc: ru ? "Работать до цели: /goal что должно получиться" : "Work until a goal: /goal what must be true", source: "builtin", needsArgs: true },
     { name: "budget", desc: ru ? "Лимит токенов на задачу: /budget 200k (0 — выкл.)" : "Token budget per task: /budget 200k (0 = off)", source: "builtin", needsArgs: true },
     { name: "critic", desc: ru ? "Автопроверка-ревью после правок агента (вкл/выкл)" : "Auto-review after agent edits (toggle)", source: "builtin" },
