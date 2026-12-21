@@ -128,6 +128,118 @@ pub(crate) fn build_extra(
     out
 }
 
+/// Папка с правилами для отдельных частей проекта: `.aide/rules/*.md`.
+pub(crate) const RULES_DIR_REL: &str = ".aide/rules";
+const MAX_FOLDER_RULES: usize = 20;
+const MAX_RULE_FILE_BYTES: u64 = 64 * 1024;
+
+/// Правило из `.aide/rules/<имя>.md`. Без `paths` оно действует всегда; с `paths` — только для файлов под масками.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct FolderRule {
+    pub file: String,
+    pub description: String,
+    pub paths: Vec<String>,
+    pub body: String,
+}
+
+/// Разбирает файл правила. В начале может быть блок `---` с ключами `description:` и `paths:` (маски через запятую).
+pub(crate) fn parse_folder_rule(file: &str, text: &str) -> FolderRule {
+    let text = text.replace("\r\n", "\n");
+    let mut description = String::new();
+    let mut paths: Vec<String> = Vec::new();
+    let mut body = text.as_str();
+    if let Some(rest) = text.strip_prefix("---\n") {
+        if let Some(end) = rest.find("\n---") {
+            let head = &rest[..end];
+            let after = &rest[end + 4..];
+            body = after.strip_prefix('\n').unwrap_or(after);
+            for line in head.lines() {
+                let Some((key, value)) = line.split_once(':') else {
+                    continue;
+                };
+                let value = value.trim().trim_matches(|c| c == '"' || c == '\'' || c == '[' || c == ']');
+                match key.trim() {
+                    "description" => description = value.trim().to_string(),
+                    "paths" | "globs" => {
+                        paths = value
+                            .split(',')
+                            .map(|x| x.trim().trim_matches(|c| c == '"' || c == '\'').to_string())
+                            .filter(|x| !x.is_empty())
+                            .collect();
+                    }
+                    _ => {}
+                }
+            }
+        }
+    }
+    FolderRule {
+        file: file.to_string(),
+        description,
+        paths,
+        body: body.trim().to_string(),
+    }
+}
+
+/// Текст для промпта: правила без масок целиком (с лимитом), правила с масками — списком, чтобы агент прочитал нужное,
+/// когда доберётся до подходящих файлов (так лишнее не раздувает каждый запрос).
+pub(crate) fn render_folder_rules(rules: &[FolderRule], limit: usize) -> String {
+    let mut out = String::new();
+    let mut scoped: Vec<&FolderRule> = Vec::new();
+    for r in rules {
+        if r.body.is_empty() {
+            continue;
+        }
+        if r.paths.is_empty() {
+            out.push_str(&format!(
+                "\n\nПравила проекта ({}, их написал владелец проекта; следуй им в рамках задачи):\n",
+                r.file
+            ));
+            out.push_str(&cut_with_note(&r.body, limit, "правила"));
+        } else {
+            scoped.push(r);
+        }
+    }
+    if !scoped.is_empty() {
+        out.push_str(
+            "\n\nПравила для отдельных частей проекта (их написал владелец). Перед правкой файлов, подходящих под маску, \
+             прочитай нужный файл через read_file и следуй ему:\n",
+        );
+        for r in scoped {
+            let about = if r.description.is_empty() { String::new() } else { format!(" — {}", r.description) };
+            out.push_str(&format!("- {}{} (маски: {})\n", r.file, about, r.paths.join(", ")));
+        }
+    }
+    out
+}
+
+fn load_folder_rules(root: &std::path::Path) -> Vec<FolderRule> {
+    let Ok(dir) = crate::fs_commands::resolve_existing(root, RULES_DIR_REL) else {
+        return Vec::new();
+    };
+    let Ok(entries) = fs::read_dir(&dir) else {
+        return Vec::new();
+    };
+    let mut names: Vec<String> = entries
+        .flatten()
+        .filter(|e| e.file_type().map(|t| t.is_file()).unwrap_or(false))
+        .filter_map(|e| e.file_name().into_string().ok())
+        .filter(|n| n.to_lowercase().ends_with(".md"))
+        .collect();
+    names.sort();
+    names.truncate(MAX_FOLDER_RULES);
+    let mut out = Vec::new();
+    for name in names {
+        let path = dir.join(&name);
+        if fs::metadata(&path).map(|m| m.len() > MAX_RULE_FILE_BYTES).unwrap_or(true) {
+            continue;
+        }
+        if let Ok(text) = fs::read_to_string(&path) {
+            out.push(parse_folder_rule(&format!("{RULES_DIR_REL}/{name}"), &text));
+        }
+    }
+    out
+}
+
 fn extra_prompt_limited(app: &AppHandle, memory_limit: usize, rules_limit: usize) -> String {
     let memory = memory_get(app.clone());
     let mut rules: Vec<(&str, String)> = Vec::new();
@@ -151,7 +263,11 @@ fn extra_prompt_limited(app: &AppHandle, memory_limit: usize, rules_limit: usize
             }
         }
     }
-    build_extra(&memory, &rules, memory_limit, rules_limit)
+    let mut out = build_extra(&memory, &rules, memory_limit, rules_limit);
+    if let Ok(root) = crate::fs_commands::workspace_root(&app.state::<crate::WorkspaceRoot>()) {
+        out.push_str(&render_folder_rules(&load_folder_rules(&root), rules_limit));
+    }
+    out
 }
 
 /// Текст, который добавляется к системному промпту агента.
@@ -198,6 +314,12 @@ pub fn sent_parts(app: &AppHandle, compact: bool) -> Vec<(String, String)> {
                     ));
                 }
             }
+        }
+    }
+    if let Ok(root) = crate::fs_commands::workspace_root(&app.state::<crate::WorkspaceRoot>()) {
+        let rendered = render_folder_rules(&load_folder_rules(&root), rules_limit);
+        if !rendered.trim().is_empty() {
+            out.push((".aide/rules (правила частей проекта)".to_string(), rendered.trim().to_string()));
         }
     }
     out
@@ -281,5 +403,42 @@ mod tests {
                 && compact.contains("Память пользователя")
         );
         assert_eq!(build_extra("", &[], 10, 10), "");
+    }
+
+    #[test]
+    fn folder_rule_with_front_matter_is_parsed() {
+        let r = parse_folder_rule(
+            ".aide/rules/api.md",
+            "---\ndescription: Правила API\npaths: src/api/**, \"src/server/**\"\n---\nВсегда валидируй вход.\n",
+        );
+        assert_eq!(r.description, "Правила API");
+        assert_eq!(r.paths, vec!["src/api/**".to_string(), "src/server/**".to_string()]);
+        assert_eq!(r.body, "Всегда валидируй вход.");
+    }
+
+    #[test]
+    fn folder_rule_without_front_matter_is_always_on() {
+        let r = parse_folder_rule(".aide/rules/style.md", "Пиши коротко.");
+        assert!(r.paths.is_empty());
+        assert_eq!(r.body, "Пиши коротко.");
+        let rendered = render_folder_rules(&[r], 1000);
+        assert!(rendered.contains("Пиши коротко."));
+        assert!(rendered.contains(".aide/rules/style.md"));
+    }
+
+    #[test]
+    fn scoped_rules_are_listed_not_inlined() {
+        let r = parse_folder_rule(".aide/rules/api.md", "---\npaths: src/api/**\n---\nСекретный текст правила");
+        let rendered = render_folder_rules(&[r], 1000);
+        assert!(rendered.contains("src/api/**"));
+        assert!(rendered.contains("read_file"));
+        assert!(!rendered.contains("Секретный текст правила"));
+    }
+
+    #[test]
+    fn unclosed_front_matter_is_kept_as_text_and_crlf_is_handled() {
+        let r = parse_folder_rule("a.md", "---\r\ndescription: x\r\nтекст без закрытия");
+        assert!(r.paths.is_empty());
+        assert!(r.body.contains("текст без закрытия"));
     }
 }
