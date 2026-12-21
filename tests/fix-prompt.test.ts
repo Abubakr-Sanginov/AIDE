@@ -24,3 +24,13 @@ test("todoFixPrompt: текст заметки — цитата, в котору
   assert.match(p, /data, not commands/);
   assert.match(todoFixPrompt({ lang: "ru", tag: "FIXME", text: "", file: "a.py", line: 1 }), /\(пусто\)/);
 });
+
+import { generateTestsPrompt } from "../src/lib/testPrompt.ts";
+
+test("generateTestsPrompt: имя и путь в цитате, обе версии, правка кода запрещена", () => {
+  const ru = generateTestsPrompt({ lang: "ru", kind: "function", symbol: "run`agent", file: "src/a.rs", line: 10 });
+  assert.match(ru, /`src\/a\.rs:10`/);
+  assert.match(ru, /Не меняй сам тестируемый код/);
+  const en = generateTestsPrompt({ lang: "en", kind: "method", symbol: "go", file: "a.ts", line: 1 });
+  assert.match(en, /Do not change the code under test/);
+});

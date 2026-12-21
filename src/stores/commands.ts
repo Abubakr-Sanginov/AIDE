@@ -28,7 +28,10 @@ import { toggleCompletionMuted } from "@/lib/completionSettings";
 import { useInsight } from "@/features/insight/store";
 import { useBookmarks } from "@/features/insight/bookmarksStore";
 import { insightText } from "@/features/insight/strings";
-import { appLang } from "@/i18n/ruLike";
+import { appLang, isRuLike } from "@/i18n/ruLike";
+import { extractOutline, symbolAtLine } from "@/lib/outline";
+import { generateTestsPrompt } from "@/lib/testPrompt";
+import { handOffToAgent } from "@/features/insight/agent";
 import { textToolItems } from "@/features/editor/textTools";
 
 export interface CommandItem {
@@ -328,6 +331,22 @@ function featureItems(): CommandItem[] {
         const rel = root ? active.path.replace(/\\/g, "/").toLowerCase().startsWith(root.replace(/\\/g, "/").replace(/\/+$/, "").toLowerCase() + "/") : false;
         if (!rel) return void useTabs.getState().setError(it.bookmarkOutside);
         useTabs.getState().setError(useBookmarks.getState().toggleCurrent() ? it.bookmarkAdded : it.bookmarkRemoved);
+      },
+    },
+    {
+      id: "tests-generate",
+      title: isRuLike(appLang()) ? "Тесты: сгенерировать для функции под курсором" : "Tests: generate for the function at the cursor",
+      run: () => {
+        const ru = isRuLike(appLang());
+        const root = useWorkspace.getState().root;
+        const rel = root ? active.path.replace(/\\/g, "/").replace(root.replace(/\\/g, "/").replace(/\/+$/, "") + "/", "") : active.path;
+        const symbols = extractOutline(active.path, active.content);
+        const sym = symbols[symbolAtLine(symbols, useTabs.getState().cursor.line)];
+        if (!sym || !["function", "method", "class", "struct", "impl", "trait"].includes(sym.kind)) {
+          return void useTabs.getState().setError(ru ? "Поставьте курсор внутрь функции или класса" : "Put the cursor inside a function or a class");
+        }
+        const r = handOffToAgent(generateTestsPrompt({ lang: ru ? "ru" : "en", file: rel, symbol: sym.name, kind: sym.kind, line: sym.line }));
+        useTabs.getState().setError(r === "sent" ? (ru ? "Задача отправлена агенту" : "Task sent to the agent") : r === "busy" ? (ru ? "Агент сейчас отвечает — подождите" : "The agent is replying — please wait") : ru ? "Агент не настроен: Настройки → Агент" : "The agent is not set up: Settings → Agent");
       },
     },
     { id: "copy-path-line", title: ft.cmdCopyPathLine, run: () => void copyPathLine(active.path) },
