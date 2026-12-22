@@ -864,7 +864,7 @@ mod win {
                 return Err("Не удалось снять экран (возможно, экран заблокирован)".into());
             }
             let mut rgb = Vec::with_capacity((ow * oh * 3) as usize);
-            for px in bgra.chunks_exact(4) {
+            for px in bgra.as_chunks::<4>().0 {
                 rgb.extend_from_slice(&[px[2], px[1], px[0]]);
             }
             Ok(rgb)
