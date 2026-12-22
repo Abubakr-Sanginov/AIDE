@@ -1,6 +1,6 @@
 [package]
 name = "tauri-app"
-version = "0.7.4"
+version = "0.8.0"
 description = "AIDE — open-source Windows code editor with a built-in AI studio"
 authors = ["Abubakr Sanginov"]
 license = "MIT"
