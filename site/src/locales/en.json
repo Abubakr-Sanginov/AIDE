@@ -590,5 +590,12 @@
  "v.s.lic": "License",
  "v.s.platv": "Windows 10/11 · 64-bit",
  "v.s.src": "Or build from source",
- "v.foot.made": "This site was made in AIDE."
+ "v.foot.made": "This site was made in AIDE.",
+ "h-080.1": "New design, Vibe with a live result and a project overview",
+ "v0-8-0.1": "Current version",
+ "v0-8-0.2": "A new look: a dark neutral palette, the Onest typeface, new icons, a vertical rail on the left and fine dust under the window that follows the cursor.",
+ "v0-8-0.3": "Vibe: the chat on the left and a large result pane on the right with a draggable divider; the task list is tucked behind an icon.",
+ "v0-8-0.4": "Project overview: TODO notes with authors, code statistics, file outline, bookmarks, a notepad and a 0–100 structure quality score with advice and a \"Fix with agent\" button.",
+ "v0-8-0.5": "The agent: the /spec, /deploy, /pr-review and /from-image commands, rules for parts of a project in .aide/rules, terminal output analysis, a chat branch from any question and a separate model for the plan.",
+ "v0-8-0.6": "The editor: TODO and FIXME highlighting, a bookmark gutter, over forty text commands in the palette and test generation for the function under the cursor."
 }
