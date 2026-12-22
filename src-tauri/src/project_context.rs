@@ -157,7 +157,9 @@ pub(crate) fn parse_folder_rule(file: &str, text: &str) -> FolderRule {
                 let Some((key, value)) = line.split_once(':') else {
                     continue;
                 };
-                let value = value.trim().trim_matches(|c| c == '"' || c == '\'' || c == '[' || c == ']');
+                let value = value
+                    .trim()
+                    .trim_matches(|c| c == '"' || c == '\'' || c == '[' || c == ']');
                 match key.trim() {
                     "description" => description = value.trim().to_string(),
                     "paths" | "globs" => {
@@ -205,8 +207,17 @@ pub(crate) fn render_folder_rules(rules: &[FolderRule], limit: usize) -> String 
              прочитай нужный файл через read_file и следуй ему:\n",
         );
         for r in scoped {
-            let about = if r.description.is_empty() { String::new() } else { format!(" — {}", r.description) };
-            out.push_str(&format!("- {}{} (маски: {})\n", r.file, about, r.paths.join(", ")));
+            let about = if r.description.is_empty() {
+                String::new()
+            } else {
+                format!(" — {}", r.description)
+            };
+            out.push_str(&format!(
+                "- {}{} (маски: {})\n",
+                r.file,
+                about,
+                r.paths.join(", ")
+            ));
         }
     }
     out
@@ -230,7 +241,10 @@ fn load_folder_rules(root: &std::path::Path) -> Vec<FolderRule> {
     let mut out = Vec::new();
     for name in names {
         let path = dir.join(&name);
-        if fs::metadata(&path).map(|m| m.len() > MAX_RULE_FILE_BYTES).unwrap_or(true) {
+        if fs::metadata(&path)
+            .map(|m| m.len() > MAX_RULE_FILE_BYTES)
+            .unwrap_or(true)
+        {
             continue;
         }
         if let Ok(text) = fs::read_to_string(&path) {
@@ -319,7 +333,10 @@ pub fn sent_parts(app: &AppHandle, compact: bool) -> Vec<(String, String)> {
     if let Ok(root) = crate::fs_commands::workspace_root(&app.state::<crate::WorkspaceRoot>()) {
         let rendered = render_folder_rules(&load_folder_rules(&root), rules_limit);
         if !rendered.trim().is_empty() {
-            out.push((".aide/rules (правила частей проекта)".to_string(), rendered.trim().to_string()));
+            out.push((
+                ".aide/rules (правила частей проекта)".to_string(),
+                rendered.trim().to_string(),
+            ));
         }
     }
     out
@@ -412,7 +429,10 @@ mod tests {
             "---\ndescription: Правила API\npaths: src/api/**, \"src/server/**\"\n---\nВсегда валидируй вход.\n",
         );
         assert_eq!(r.description, "Правила API");
-        assert_eq!(r.paths, vec!["src/api/**".to_string(), "src/server/**".to_string()]);
+        assert_eq!(
+            r.paths,
+            vec!["src/api/**".to_string(), "src/server/**".to_string()]
+        );
         assert_eq!(r.body, "Всегда валидируй вход.");
     }
 
@@ -428,7 +448,10 @@ mod tests {
 
     #[test]
     fn scoped_rules_are_listed_not_inlined() {
-        let r = parse_folder_rule(".aide/rules/api.md", "---\npaths: src/api/**\n---\nСекретный текст правила");
+        let r = parse_folder_rule(
+            ".aide/rules/api.md",
+            "---\npaths: src/api/**\n---\nСекретный текст правила",
+        );
         let rendered = render_folder_rules(&[r], 1000);
         assert!(rendered.contains("src/api/**"));
         assert!(rendered.contains("read_file"));

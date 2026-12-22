@@ -782,7 +782,11 @@ mod tests {
         // 'İ' в нижнем регистре — два кода: поиск по одному коду не должен резать символ.
         let text = "İstanbul istanbul";
         assert!(find_ranges("İstanbul", "i", false, false).is_empty());
-        assert_eq!(find_ranges(text, "i", false, false).len(), 1, "обычная i находится");
+        assert_eq!(
+            find_ranges(text, "i", false, false).len(),
+            1,
+            "обычная i находится"
+        );
         let ru = "Привет, привет! Приветик";
         let hits = find_ranges(ru, "привет", false, true);
         assert_eq!(hits.len(), 2, "{hits:?}");
@@ -802,7 +806,12 @@ mod tests {
         let root = crate::strip_verbatim(dir.canonicalize().unwrap());
 
         let preview = replace_in_root(&root, "old", "new", false, true, false).unwrap();
-        assert_eq!((preview.files, preview.matches), (1, 2), "{}", preview.matches);
+        assert_eq!(
+            (preview.files, preview.matches),
+            (1, 2),
+            "{}",
+            preview.matches
+        );
         assert!(!preview.applied);
         assert_eq!(
             fs::read_to_string(root.join("src/a.txt")).unwrap(),

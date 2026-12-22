@@ -136,11 +136,7 @@ mod tests {
         );
         assert!(parse("{}").unwrap().after_edit.is_empty());
         assert!(parse("not json").is_err());
-        assert!(parse(&format!(
-            r#"{{"afterEdit":[{}]}}"#,
-            ["\"x\""; 11].join(",")
-        ))
-        .is_err());
+        assert!(parse(&format!(r#"{{"afterEdit":[{}]}}"#, ["\"x\""; 11].join(","))).is_err());
     }
 
     #[test]
