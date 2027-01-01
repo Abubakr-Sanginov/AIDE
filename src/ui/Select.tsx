@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { Check, CaretDown as ChevronDown, MagnifyingGlass as Search } from "@phosphor-icons/react";
+import { Check, ChevronDown, Search } from "lucide-react";
 import { useI18n } from "@/i18n";
 import { onWindowLeft } from "@/lib/windowLeft";
 
@@ -22,6 +22,8 @@ interface Props {
   /** Show a filter box. Defaults to true when there are many options. */
   searchable?: boolean;
   placeholder?: string;
+  /** Glyph before the current value. */
+  icon?: ReactNode;
 }
 
 const MENU_MAX_HEIGHT = 320;
@@ -39,6 +41,7 @@ export function Select({
   menuMinWidth = 160,
   searchable,
   placeholder = "",
+  icon,
 }: Props) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -176,6 +179,7 @@ export function Select({
         }}
         className={`${triggerClass} ${open ? "bg-white/[0.06] text-ink-50" : ""} ${className}`}
       >
+        {icon}
         <span className="min-w-0 flex-1 truncate">{selected?.label ?? placeholder}</span>
         <ChevronDown
           size={variant === "field" ? 14 : 12}
@@ -188,6 +192,7 @@ export function Select({
         createPortal(
           <div
             ref={menuRef}
+            data-popup=""
             style={{
               position: "fixed",
               left: pos.left,

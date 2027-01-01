@@ -1,4 +1,4 @@
-import { ArrowsOut as Maximize2, X } from "@phosphor-icons/react";
+import { Maximize2, X } from "lucide-react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useI18n } from "@/i18n";
 import { isRuLike } from "@/i18n/ruLike";

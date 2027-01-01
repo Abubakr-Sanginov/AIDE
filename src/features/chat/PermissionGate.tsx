@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
-import { ShieldWarning as ShieldAlert } from "@phosphor-icons/react";
+import { ShieldAlert } from "lucide-react";
 import { create } from "zustand";
 import { ai, onAiDone, onAiError, onAiPermission } from "@/api/ai";
 import { agentNotice } from "@/lib/notify";

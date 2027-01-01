@@ -1,6 +1,18 @@
-import { Flask, FolderSimple, GitBranch, ListChecks, MagnifyingGlass, Scissors, ShieldWarning, type Icon } from "@phosphor-icons/react";
+import {
+  MessageCircleMore as ChatCircleDots,
+  FlaskConical as Flask,
+  Folder as FolderSimple,
+  GitBranch,
+  ListChecks,
+  Search as MagnifyingGlass,
+  Scissors,
+  ShieldAlert as ShieldWarning,
+  SlidersHorizontal,
+  type LucideIcon as Icon,
+} from "lucide-react";
 import { useI18n } from "@/i18n";
 import { useFeatureText } from "@/i18n/features";
+import { useChats } from "@/stores/chats";
 import { useUi, type SidebarPanel } from "@/stores/ui";
 import { ExplorerPanel } from "@/features/explorer/ExplorerPanel";
 import { SearchPanel } from "@/features/search/SearchPanel";
@@ -17,13 +29,13 @@ import { useInsightText } from "@/features/insight/strings";
 import { useInsight } from "@/features/insight/store";
 import { useGit } from "@/features/git/store";
 import { Indicator, useIndicator } from "@/ui/Indicator";
+import { useChatText } from "@/ui/ChatHistory";
 
-/** Width of the icon rail, on top of the user-resizable panel width. */
-const RAIL = 56;
-
-// Side panel: a vertical rail of duotone icons switches the view; the active one is marked by a glowing edge.
+// Side panel: a text-first navigation for the chat workspace, then a compact
+// row of project panels (files, search, source control, and so on).
 export function Sidebar() {
   const { t } = useI18n();
+  const chatText = useChatText();
   const ft = useFeatureText();
   const sec = useSecurityText();
   const activePanel = useUi((s) => s.activePanel);
@@ -47,37 +59,63 @@ export function Sidebar() {
     { id: "insight", icon: ListChecks, title: insightText.shortcut, badge: todoCount },
   ];
 
+  const newChat = () => {
+    useChats.getState().newChat();
+    const ui = useUi.getState();
+    if (!ui.rightPanelVisible) ui.toggleRightPanel();
+    ui.setRightTab("chat");
+  };
+
   return (
-    <aside style={{ width: sidebarWidth + RAIL }} className="aide-flat aide-sidebar-card aide-vt-sidebar flex shrink-0 select-none">
+    <aside style={{ width: sidebarWidth }} className="aide-flat aide-sidebar-card aide-vt-sidebar flex shrink-0 flex-col select-none">
+      <div className="focus-sidebar-top">
+        <button type="button" className="focus-nav-item" onClick={newChat}>
+          <ChatCircleDots size={16} />
+          {chatText.newChat}
+        </button>
+        <button
+          type="button"
+          className="focus-nav-item"
+          aria-pressed={activePanel === "search"}
+          onClick={() => setPanel("search")}
+        >
+          <MagnifyingGlass size={16} />
+          {t("sidebar.search")}
+        </button>
+        <button type="button" className="focus-nav-item" onClick={() => setPanel("settings")}>
+          <SlidersHorizontal size={16} />
+          {t("sidebar.settings")}
+        </button>
+      </div>
+      <div className="focus-sidebar-rule" />
       <div
         ref={indicator.ref}
         role="tablist"
-        aria-orientation="vertical"
-        style={{ width: RAIL }}
-        className="aide-rail relative isolate flex shrink-0 flex-col items-center gap-1.5 border-r border-line py-3"
+        aria-orientation="horizontal"
+        aria-label={t("activityBar.explorer")}
+        className="focus-panel-tabs relative isolate"
       >
-        <Indicator box={indicator.box} radius={14} />
+        <Indicator box={indicator.box} radius={5} />
         {tabs.map(({ id, icon: Icon, title, badge, tone }) => (
           <button
             key={id}
+            type="button"
             role="tab"
             aria-selected={activePanel === id}
+            aria-pressed={activePanel === id}
             title={title}
             aria-label={badge ? `${title} (${badge})` : title}
             onClick={() => setPanel(id)}
-            className={
-              "aide-rail-item relative flex size-10 items-center justify-center rounded-[14px] transition-colors duration-150 " +
-              (activePanel === id ? "text-ink-50" : "text-ink-500 hover:bg-white/[0.05] hover:text-ink-100")
-            }
+            className="focus-panel-tab"
           >
-            <Icon size={21} weight={activePanel === id ? "duotone" : "regular"} className="transition-transform duration-300" />
+            <Icon size={16} />
             {!!badge && (
               <span
                 key={badge}
                 aria-hidden
                 className={
-                  "aide-bump absolute right-0 top-0 min-w-4 rounded-full px-1 text-center text-[9px] font-semibold leading-4 " +
-                  (tone === "danger" ? "bg-red-400 text-ink-950" : "bg-brand-300 text-ink-950")
+                  "absolute right-1.5 top-0 min-w-3.5 rounded-full px-0.5 text-center text-[8px] font-semibold leading-3.5 " +
+                  (tone === "danger" ? "bg-red-400 text-ink-950" : "bg-white text-ink-950")
                 }
               >
                 {badge > 99 ? "99+" : badge}
@@ -86,7 +124,7 @@ export function Sidebar() {
           </button>
         ))}
       </div>
-      <div className="aide-vt-sidebar-body min-h-0 min-w-0 flex-1">
+      <div className="focus-sidebar-body aide-vt-sidebar-body min-h-0 min-w-0 flex-1">
         {activePanel === "explorer" && <ExplorerPanel />}
         {activePanel === "search" && <SearchPanel />}
         {activePanel === "git" && <GitPanel />}

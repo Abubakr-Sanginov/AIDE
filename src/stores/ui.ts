@@ -90,7 +90,7 @@ export const useUi = create<UiState>(withViewTransitions<UiState>(transitionOf, 
   vibeChatWidth: 460,
   setVibeChatWidth: (width) => set({ vibeChatWidth: Math.min(900, Math.max(320, Math.round(width))) }),
   sidebarVisible: true,
-  sidebarWidth: 250,
+  sidebarWidth: 224,
   activePanel: "explorer",
   toggleSidebar: () => set((s) => ({ sidebarVisible: !s.sidebarVisible })),
   setSidebarWidth: (width) =>
@@ -100,12 +100,12 @@ export const useUi = create<UiState>(withViewTransitions<UiState>(transitionOf, 
     panel === "settings"
       ? set({ settingsOpen: true, mode: "ide" })
       : set({ activePanel: panel, sidebarVisible: true, settingsOpen: false }),
-  rightPanelVisible: true,
-  rightPanelWidth: 400,
+  rightPanelVisible: false,
+  rightPanelWidth: 380,
   toggleRightPanel: () => set((s) => ({ rightPanelVisible: !s.rightPanelVisible })),
   setRightPanelWidth: (width) =>
     set({ rightPanelWidth: Math.min(680, Math.max(320, Math.round(width))) }),
-  terminalVisible: true,
+  terminalVisible: false,
   terminalHeight: 224,
   toggleTerminal: () => set((s) => ({ terminalVisible: !s.terminalVisible })),
   setTerminalHeight: (height) =>

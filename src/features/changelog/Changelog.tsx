@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { X } from "@phosphor-icons/react";
+import { X } from "lucide-react";
 import { Markdown } from "@/ui/Markdown";
 import { fmt } from "@/i18n/features";
 import { useChangelog } from "@/features/changelog/store";
@@ -31,20 +31,20 @@ export function Changelog() {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4"
+      className="focus-modal-backdrop fixed inset-0 z-50 flex items-center justify-center p-4"
       role="dialog"
       aria-modal="true"
       aria-label={text.title}
       onClick={() => useChangelog.getState().hide()}
     >
       <div
-        className="flex max-h-[80vh] w-full max-w-2xl flex-col overflow-hidden rounded-xl border border-white/10 bg-ink-950 shadow-2xl"
+        className="focus-sheet flex max-h-[80vh] w-full max-w-2xl flex-col overflow-hidden rounded-xl border border-white/10 bg-ink-950 shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex h-11 shrink-0 items-center gap-2 border-b border-white/[0.07] px-4">
-          <span className="text-[15px] font-semibold text-ink-50">{text.title}</span>
+          <span className="text-[13px] font-medium text-ink-50">{text.title}</span>
           {version !== "" && (
-            <span className="rounded-full bg-white/[0.06] px-2 py-0.5 text-[11px] text-ink-300">
+            <span className="rounded-[4px] bg-white/[0.06] px-1.5 py-0.5 text-[10px] text-ink-400">
               {fmt(text.version, { version })}
             </span>
           )}
@@ -68,7 +68,7 @@ export function Changelog() {
         </div>
         <div className="flex shrink-0 justify-end border-t border-white/[0.07] px-4 py-2.5">
           <button
-            className="rounded-lg bg-brand-300 px-3 py-1.5 text-[12.5px] font-medium text-ink-950 hover:opacity-90"
+            className="focus-primary"
             onClick={() => useChangelog.getState().hide()}
           >
             {text.close}

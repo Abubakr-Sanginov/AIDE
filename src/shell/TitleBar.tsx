@@ -3,22 +3,23 @@ import { isRuLike } from "@/i18n/ruLike";
 import { useEffect, useState } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import {
-  ChatCircleText as MessageSquare,
-  Code as Code2,
-  CopySimple as Copy,
-  DownloadSimple as Download,
-  GearSix as Settings,
-  MagnifyingGlass as Search,
+  MessageSquare,
+  Code2,
+  Copy,
+  Download,
+  Settings,
+  MenuIcon,
+  Search,
   Minus,
   Palette,
-  SidebarSimple as PanelRight,
-  SidebarSimple as PanelRightClose,
-  SidebarSimple as PanelRightOpen,
-  Sparkle as Sparkles,
+  PanelRight,
+  PanelRightClose,
+  PanelRightOpen,
+  Sparkles,
   Square,
-  TerminalWindow as SquareTerminal,
+  SquareTerminal,
   X,
-} from "@phosphor-icons/react";
+} from "lucide-react";
 import { useI18n } from "@/i18n";
 import { useUi } from "@/stores/ui";
 import { CreateInProjectButton, DesignToolbar } from "@/features/design/DesignToolbar";
@@ -51,6 +52,7 @@ export function TitleBar() {
   const { t, lang } = useI18n();
   const root = useWorkspace((s) => s.root);
   const toggleSidebar = useUi((s) => s.toggleSidebar);
+  const sidebarVisible = useUi((s) => s.sidebarVisible);
   const rightPanelVisible = useUi((s) => s.rightPanelVisible);
   const toggleRightPanel = useUi((s) => s.toggleRightPanel);
   const terminalVisible = useUi((s) => s.terminalVisible);
@@ -105,34 +107,25 @@ export function TitleBar() {
       onDoubleClick={() => void appWindow()?.toggleMaximize()}
       className={
         "aide-titlebar h-[var(--aide-titlebar)] shrink-0 select-none items-center gap-2 pl-4 " +
-        (designMode ? "flex" : "grid grid-cols-[1fr_minmax(0,520px)_1fr]")
+        (designMode ? "flex" : "grid grid-cols-[1fr_minmax(0,430px)_1fr]")
       }
     >
-      <div data-tauri-drag-region className="flex min-w-0 items-center gap-3">
-        <div className="flex items-center gap-2">
-          <img src="/logo.svg" alt="" draggable={false} className="size-6 rounded-[8px]" />
-          <span className="aide-titlebar-wordmark aide-wordmark text-[14px] text-ink-50">AIDE</span>
+      <div data-tauri-drag-region className="flex min-w-0 items-center gap-2">
+        <div className="flex items-center gap-1.5">
+          <img src="/logo.svg" alt="" draggable={false} className="size-5 rounded-[4px]" />
+          <span className="aide-titlebar-wordmark aide-wordmark text-[12px] text-ink-50">AIDE</span>
         </div>
-        <div ref={modeIndicator.ref} className="relative isolate flex items-center rounded-full bg-white/[0.06] p-0.5" onDoubleClick={(e) => e.stopPropagation()}>
-          <Indicator box={modeIndicator.box} radius={999} />
-          {[
-            { id: "vibe", Icon: Sparkles, label: V.vibe, on: vibeMode, run: () => setMode("vibe") },
-            { id: "ide", Icon: Code2, label: "IDE", on: mode === "ide", run: () => (mode !== "ide" ? setMode("ide") : toggleSidebar()) },
-            { id: "design", Icon: Palette, label: D.design, on: designMode, run: () => setMode("design") },
-          ].map(({ id, Icon, label, on, run }) => (
-            <button
-              key={id}
-              aria-pressed={on}
-              title={label}
-              aria-label={label}
-              onClick={run}
-              className="flex h-7 items-center gap-1.5 rounded-full px-3 text-[13px] font-medium text-ink-400 transition-colors hover:text-ink-50 aria-pressed:text-ink-50"
-            >
-              <Icon size={14} className={"transition-transform duration-300 " + (on ? "scale-110" : "")} />
-              {on && <span key={id} className="aide-slide-in">{label}</span>}
-            </button>
-          ))}
-        </div>
+        <button
+          type="button"
+          className="focus-menu-button"
+          aria-label={isRuLike(lang) ? "Меню команд" : "Command menu"}
+          title={isRuLike(lang) ? "Команды" : "Commands"}
+          onDoubleClick={(e) => e.stopPropagation()}
+          onClick={() => openPalette(t as (key: string) => string)}
+        >
+          <MenuIcon size={14} />
+          {isRuLike(lang) ? "Меню" : "Menu"}
+        </button>
       </div>
 
       {designMode ? (
@@ -160,11 +153,12 @@ export function TitleBar() {
         <button
           onClick={() => openPalette(t as (key: string) => string)}
           onDoubleClick={(e) => e.stopPropagation()}
-          className="aide-titlebar-palette flex h-8 w-full items-center gap-2 rounded-full border border-line bg-white/[0.04] px-4 text-[13px] text-ink-200 transition-colors hover:border-line-strong hover:bg-white/[0.06]"
+          className="aide-titlebar-palette focus-palette flex items-center gap-2"
+          title={root ? basename(root) : t("statusBar.noFolder")}
         >
-          <span className="min-w-0 flex-1 truncate text-center">
-            <Search size={13} className="mr-2 inline -translate-y-px text-ink-400" />
-            {root ? basename(root) : t("statusBar.noFolder")}
+          <Search size={13} className="shrink-0 text-ink-500" />
+          <span className="min-w-0 flex-1 truncate text-left">
+            {isRuLike(lang) ? "Поиск файлов и команд" : "Search files and commands"}
           </span>
           <span className="aide-kbd">Ctrl</span>
           <span className="aide-kbd -ml-1">P</span>
@@ -172,6 +166,30 @@ export function TitleBar() {
       )}
 
       <div data-tauri-drag-region className="flex items-center justify-end">
+        <div
+          ref={modeIndicator.ref}
+          className="focus-mode-switch relative isolate"
+          onDoubleClick={(e) => e.stopPropagation()}
+        >
+          <Indicator box={modeIndicator.box} radius={4} />
+          {[
+            { id: "vibe", Icon: Sparkles, label: V.vibe, on: vibeMode, run: () => setMode("vibe") },
+            { id: "ide", Icon: Code2, label: "IDE", on: mode === "ide", run: () => setMode("ide") },
+            { id: "design", Icon: Palette, label: D.design, on: designMode, run: () => setMode("design") },
+          ].map(({ id, Icon, label, on, run }) => (
+            <button
+              key={id}
+              type="button"
+              aria-pressed={on}
+              title={label}
+              aria-label={label}
+              onClick={run}
+              className="focus-mode-button"
+            >
+              <Icon size={13} />
+            </button>
+          ))}
+        </div>
         {vibeMode && (
           <div ref={vibeIndicator.ref} className="relative isolate mr-3 flex h-full items-stretch gap-4" onDoubleClick={(e) => e.stopPropagation()}>
             <Indicator box={vibeIndicator.box} variant="underline" />
@@ -215,6 +233,15 @@ export function TitleBar() {
         {designMode && <CreateInProjectButton />}
         {!designMode && !vibeMode && (
           <div className="mr-2 flex items-center gap-2" onDoubleClick={(e) => e.stopPropagation()}>
+            <button
+              className="aide-icon-button size-8"
+              aria-pressed={sidebarVisible}
+              title={t("command.toggleSidebar")}
+              aria-label={t("command.toggleSidebar")}
+              onClick={toggleSidebar}
+            >
+              <PanelRight size={15} />
+            </button>
             <button
               className="aide-icon-button size-8"
               aria-pressed={terminalVisible}

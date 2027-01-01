@@ -57,6 +57,9 @@ pub struct AgentRequest {
     /// Бюджет токенов на один запуск (0 или отсутствие — без лимита). По исчерпании агент останавливается.
     #[serde(default)]
     pub max_token_budget: Option<u64>,
+    /// Глубина размышлений (см. ai_service::apply_effort).
+    #[serde(default)]
+    pub effort: Option<String>,
 }
 
 /// Одна запасная модель для fallback-цепочки (ключи клиент не присылает в открытом виде дольше, чем нужно запросу:
@@ -1960,6 +1963,7 @@ async fn call_openai(
         "tools": to_openai_tools(tools),
     });
     let mut body = body;
+    ai_service::apply_effort(&mut body, "openai", request.effort.as_deref());
     if ai_service::supports_stream_usage_for(&request.provider_id, &request.base_url) {
         body["stream_options"] = json!({ "include_usage": true });
     }
@@ -2148,7 +2152,7 @@ async fn call_anthropic(
     {
         block.insert("cache_control".into(), cache.clone());
     }
-    let body = json!({
+    let mut body = json!({
         "model": request.model,
         "system": [{ "type": "text", "text": system, "cache_control": cache }],
         "max_tokens": 8192,
@@ -2156,6 +2160,7 @@ async fn call_anthropic(
         "messages": messages,
         "tools": tools_json,
     });
+    ai_service::apply_effort(&mut body, "anthropic", request.effort.as_deref());
     let resp = with_ua(
         crate::ai_service::anthropic_auth(
             client
@@ -2285,11 +2290,12 @@ async fn call_google(
 ) -> Result<ProviderResponse, String> {
     let client = ai_service::new_client()?;
     let mut usage = ai_service::Usage::default();
-    let body = json!({
+    let mut body = json!({
         "contents": google_contents(turns),
         "tools": [{ "functionDeclarations": to_google_tools(tools) }],
         "system_instruction": { "parts": [{ "text": system }] },
     });
+    ai_service::apply_effort(&mut body, "google", request.effort.as_deref());
     let url = format!(
         "{}/v1beta/models/{}:streamGenerateContent",
         request.base_url, request.model

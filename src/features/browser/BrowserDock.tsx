@@ -1,4 +1,4 @@
-import { X } from "@phosphor-icons/react";
+import { X } from "lucide-react";
 import { useI18n } from "@/i18n";
 import { rt } from "@/i18n/tgMap";
 import { isRuLike } from "@/i18n/ruLike";

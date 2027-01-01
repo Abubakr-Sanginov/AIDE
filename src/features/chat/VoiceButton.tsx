@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { CircleNotch as Loader2, Microphone as Mic, Square } from "@phosphor-icons/react";
+import { Loader2, Mic, Square } from "lucide-react";
 import { listenWhisper, refreshWhisper, type Listener } from "@/features/kins/voice";
 import { requestSettingsPage } from "@/features/settings/settingsPage";
 import { isRuLike } from "@/i18n/ruLike";
@@ -10,7 +10,7 @@ import { useUi } from "@/stores/ui";
 const MAX_RECORDING_MS = 120_000;
 
 /** Dictation into the chat input: records, then Whisper on Groq returns the text. Nothing is sent by itself. */
-export function VoiceButton({ lang, onText, onProblem }: { lang: string; onText: (text: string) => void; onProblem: (message: string) => void }) {
+export function VoiceButton({ lang, onText, onProblem, onStream }: { lang: string; onText: (text: string) => void; onProblem: (message: string) => void; onStream?: (stream: MediaStream | null) => void }) {
   const ru = isRuLike(lang);
   const [phase, setPhase] = useState<"idle" | "listening" | "working">("idle");
   const listener = useRef<Listener | null>(null);
@@ -84,7 +84,7 @@ export function VoiceButton({ lang, onText, onProblem }: { lang: string; onText:
       listener.current = null;
       if (alive.current) setPhase("idle");
     };
-    listener.current = listenWhisper("auto", onText, (reason) => onProblem(reason.replace(/^stt:/, "")), done);
+    listener.current = listenWhisper("auto", onText, (reason) => onProblem(reason.replace(/^stt:/, "")), done, onStream);
     if (!listener.current) {
       onProblem(ru ? "Микрофон недоступен" : "The microphone is not available");
       return;

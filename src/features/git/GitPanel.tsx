@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Archive, ArrowDown, ArrowUp, Check, CaretDown as ChevronDown, CaretRight as ChevronRight, CopySimple as Copy, DownloadSimple as Download, FileText, GitBranch, CircleNotch as Loader2, Minus, Plus, ArrowsClockwise as RefreshCw, Trash as Trash2, ArrowArcLeft as Undo2 } from "@phosphor-icons/react";
+import { Archive, ArrowDown, ArrowUp, Check, ChevronDown, ChevronRight, Copy, Download, FileText, GitBranch, Loader2, Minus, Plus, RefreshCw, Trash2, Undo2 } from "lucide-react";
 import { useInsight } from "@/features/insight/store";
+import { PreCommit } from "@/features/git/PreCommit";
 import { deltaOf, dropped } from "@/lib/qualityTrend";
 import { gitLogFile, type GitFile, type GitLogEntry } from "@/api/git";
 import { useI18n } from "@/i18n";
@@ -576,6 +577,9 @@ export function GitPanel() {
             className="block h-7 w-full rounded-md border border-white/[0.09] bg-black/20 px-2 text-[12px] text-ink-200 placeholder-ink-600 outline-none focus:border-brand-400/50"
           />
         )}
+        <div className="-mx-3">
+          <PreCommit root={root} />
+        </div>
         <textarea
           value={message}
           rows={2}

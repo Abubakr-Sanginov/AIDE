@@ -38,6 +38,8 @@ import { useTabs } from "@/stores/tabs";
 import { currentRoot, keyFor, projectScope, sameRoot } from "@/lib/workspaceKey";
 import { historyFor } from "@/lib/chatHistoryWindow";
 import { t } from "@/i18n/t";
+import { parseEffort } from "@/lib/effort";
+import type { Effort } from "@/api/ai";
 import { usePermissionGate } from "@/features/chat/PermissionGate";
 import { agentNotice } from "@/lib/notify";
 import { hasComputerConsent } from "@/lib/computerMode";
@@ -197,6 +199,8 @@ interface AiState {
   /** Per-run token budget for agent tasks (0 = off). Set with /budget. */
   tokenBudget: number;
   setTokenBudget: (n: number) => void;
+  effort: Effort | "auto";
+  setEffort: (effort: Effort | "auto") => void;
   /** After an agent task that changed files, ask the model to review its own diff (one extra short call). */
   autoCritic: boolean;
   setAutoCritic: (on: boolean) => void;
@@ -371,6 +375,11 @@ export const useAi = create<AiState>((set, get) => ({
     (localStorage.getItem("aide.permissionMode") as PermissionMode) || "auto",
   autoCheck: localStorage.getItem("aide.autoCheck") !== "0",
   tokenBudget: Math.max(0, Number(localStorage.getItem("aide.tokenBudget") ?? 0) || 0),
+  effort: parseEffort(localStorage.getItem("aide.effort")),
+  setEffort: (effort) => {
+    localStorage.setItem("aide.effort", effort);
+    set({ effort });
+  },
   autoCritic: localStorage.getItem("aide.autoCritic") === "1",
   localCompact: localStorage.getItem("aide.localCompact") !== "0",
   messages: loadMessages(),
@@ -739,6 +748,7 @@ export const useAi = create<AiState>((set, get) => ({
           kind: cfg.kind,
           baseUrl: cfg.baseUrl,
           model: s.model,
+          effort: s.effort === "auto" ? undefined : s.effort,
           messages: [
             ...history,
             { role: "user", content: trimmed, attachments: atts },
@@ -762,6 +772,7 @@ export const useAi = create<AiState>((set, get) => ({
           autoCheck: s.autoCheck,
           maxTokenBudget: s.tokenBudget > 0 ? s.tokenBudget : undefined,
           fallbacks: buildFallbacks(s, cfg),
+          effort: s.effort === "auto" ? undefined : s.effort,
           compact: isLocalProvider(cfg.id) ? s.localCompact : undefined,
           attachments: atts,
           context,

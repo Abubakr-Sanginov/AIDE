@@ -144,6 +144,19 @@ function push(issues: Issue[], issue: Issue): void {
   if (issues.filter((i) => i.id === issue.id).length < MAX_PER_ID) issues.push(issue);
 }
 
+/**
+ * Оценка по списку замечаний: штраф за каждый вид ограничен потолком, чтобы одна беда не обнуляла всё, а общее
+ * насыщение плавное. Отдельная функция, чтобы скрытые замечания не снижали оценку.
+ */
+export function scoreIssues(issues: readonly Issue[]): { score: number; grade: Grade } {
+  const byId = new Map<IssueId, number>();
+  for (const i of issues) byId.set(i.id, (byId.get(i.id) ?? 0) + WEIGHT[i.severity]);
+  let penalty = 0;
+  for (const v of byId.values()) penalty += Math.min(CAP_PER_ID, v);
+  const score = Math.round(100 - 70 * (1 - Math.exp(-penalty / 50)));
+  return { score, grade: score >= 90 ? "good" : score >= 70 ? "fair" : "poor" };
+}
+
 export function auditStructure(files: AuditFileInput[], opts: AuditOptions): StructureAudit {
   const issues: Issue[] = [];
   const present = opts.present.map(norm);
@@ -275,13 +288,7 @@ export function auditStructure(files: AuditFileInput[], opts: AuditOptions): Str
     if (/(^|\/)(\.DS_Store|Thumbs\.db|desktop\.ini)$/i.test(p) || /\.(log|swp|orig|rej|bak)$/i.test(p)) push(issues, { id: "junk-files", severity: "low", file: p });
   }
 
-  // Оценка: штраф за каждый вид замечаний ограничен потолком, чтобы одна беда не обнуляла всё.
-  const byId = new Map<IssueId, number>();
-  for (const i of issues) byId.set(i.id, (byId.get(i.id) ?? 0) + WEIGHT[i.severity]);
-  let penalty = 0;
-  for (const v of byId.values()) penalty += Math.min(CAP_PER_ID, v);
-  // Плавное насыщение: много разных замечаний снижают оценку всё слабее, и она не падает в ноль.
-  const score = Math.round(100 - 70 * (1 - Math.exp(-penalty / 50)));
+  const { score, grade } = scoreIssues(issues);
 
   const strengths: Strength[] = [];
   if (opts.complete && hasCode) {
@@ -304,7 +311,7 @@ export function auditStructure(files: AuditFileInput[], opts: AuditOptions): Str
 
   return {
     score,
-    grade: score >= 90 ? "good" : score >= 70 ? "fair" : "poor",
+    grade,
     issues,
     strengths,
     files: files.length,

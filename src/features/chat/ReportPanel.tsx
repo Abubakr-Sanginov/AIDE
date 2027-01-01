@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import { X } from "@phosphor-icons/react";
+import { X } from "lucide-react";
 import { create } from "zustand";
 import { ai } from "@/api/ai";
 import { codeIndexApi } from "@/api/codeIndex";

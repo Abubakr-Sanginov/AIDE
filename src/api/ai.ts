@@ -30,6 +30,7 @@ export interface ChatMessage {
 
 export interface ChatRequest {
   requestId: string;
+  effort?: Effort;
   providerId: string;
   kind: ProviderKind;
   baseUrl: string;
@@ -83,6 +84,8 @@ export type AgentMode = "plan" | "agent" | "computer" | "studio";
 
 export type PermissionMode = "ask" | "auto" | "full";
 
+export type Effort = "low" | "medium" | "high" | "max";
+
 export interface AgentRequest {
   requestId: string;
   providerId: string;
@@ -109,6 +112,8 @@ export interface AgentRequest {
   fallbacks?: FallbackCandidate[];
   /** Token budget for this run (input+output). 0/undefined = no limit. */
   maxTokenBudget?: number;
+  /** Thinking depth; absent = the model decides. */
+  effort?: Effort;
 }
 
 export interface FallbackCandidate {

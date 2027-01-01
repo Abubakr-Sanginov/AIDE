@@ -1,4 +1,4 @@
-import { CircleNotch as Loader2, GitBranch, ShieldWarning as ShieldAlert, Sparkle as Sparkles, UserCircle as UserRound, Warning as AlertTriangle, WarningCircle as CircleAlert, WifiSlash as WifiOff } from "@phosphor-icons/react";
+import { Loader2, GitBranch, ShieldAlert, Sparkles, UserRound, AlertTriangle, CircleAlert, WifiOff } from "lucide-react";
 import { invoke } from "@tauri-apps/api/core";
 import { useUi } from "@/stores/ui";
 import { useEffect, useState } from "react";

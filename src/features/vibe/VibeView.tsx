@@ -1,6 +1,7 @@
 import { useState } from "react";
-import { WarningCircle as AlertCircle, CheckCircle as CheckCircle2, Circle, FolderOpen, CircleNotch as Loader2, Plus, MagnifyingGlass as Search, GearSix as Settings, Trash as Trash2 } from "@phosphor-icons/react";
-import { SidebarSimple } from "@phosphor-icons/react";
+import { AlertCircle, CheckCircle2, Circle, FolderOpen, Loader2, Plus, Search, Settings, Trash2 } from "lucide-react";
+import { PanelLeft as SidebarSimple } from "lucide-react";
+import { VibeTemplates } from "./Templates";
 import { StudioPane } from "@/features/studio/StudioPane";
 import { ChatPanel } from "@/features/chat/ChatPanel";
 import { Select } from "@/ui/Select";
@@ -232,6 +233,7 @@ export function VibeView() {
           <div className="min-h-0 flex-1">
             {tab === "studio" ? <StudioPane /> : <ChatPanel variant="vibe" computerTab={tab === "computer"} />}
           </div>
+          {tab !== "studio" && <VibeTemplates />}
           <div className="flex h-7 shrink-0 items-center gap-2 px-4 pb-1 text-[12px] text-ink-500">
             <FolderOpen size={12} />
             <span className="truncate">{root ? basename(root) : T.noProject}</span>

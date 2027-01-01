@@ -3,7 +3,7 @@ import { rt } from "@/i18n/tgMap";
 import { isRuLike } from "@/i18n/ruLike";
 import { AIDE_PATH_MIME } from "@/lib/dnd";
 import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
-import { CaretRight as ChevronRight, ArrowsInLineVertical as ChevronsDownUp, FilePlus as FilePlus2, FileText, FolderSimple as Folder, FolderOpen, FolderSimplePlus as FolderPlus, PencilSimple as Pencil, ArrowsClockwise as RefreshCw, Trash as Trash2, type Icon as LucideIcon } from "@phosphor-icons/react";
+import { ChevronRight, ChevronsDownUp, FilePlus2, FileText, Folder, FolderOpen, FolderPlus, Pencil, RefreshCw, Trash2, type LucideIcon } from "lucide-react";
 import { fs, type FsEntry } from "@/api/fs";
 import { useTree } from "@/stores/tree";
 import { useTabs } from "@/stores/tabs";
@@ -151,11 +151,11 @@ function RenameInput({ entry, onDone }: { entry: FsEntry; onDone: () => void }) 
   return (
     <div className="flex items-center gap-1.5 py-0.5 pr-2">
       {entry.is_dir ? (
-        <Folder size={15} fill="currentColor" strokeWidth={1.5} className="shrink-0 text-[#5b9bd5]" />
+        <Folder size={15} fill="currentColor" strokeWidth={1.5} className="shrink-0 text-ink-500" />
       ) : (() => {
         const fi = getFileIcon(entry.name);
         const Icon = fi.icon;
-        return <Icon size={14} className={`shrink-0 ${fi.color}`} />;
+        return <Icon size={14} className="shrink-0 text-ink-500" />;
       })()}
       <NameInput initial={entry.name} onConfirm={rename} onCancel={onDone} />
     </div>
@@ -175,8 +175,8 @@ function TreeNode({ entry, depth, ui }: { entry: FsEntry; depth: number; ui: Tre
   const isActive = !entry.is_dir && entry.path === activePath;
   const isSelected = ui.selected.has(entry.path);
   const isFocused = ui.focus === entry.path;
-  const selClass = isSelected ? " bg-brand-500/20 text-ink-50" : "";
-  const focusClass = isFocused ? " ring-1 ring-inset ring-brand-400/60" : "";
+  const selClass = isSelected ? " bg-white/[0.08] text-ink-50" : "";
+  const focusClass = isFocused ? " ring-1 ring-inset ring-white/30" : "";
 
   if (ui.renaming === entry.path) {
     return (
@@ -198,16 +198,16 @@ function TreeNode({ entry, depth, ui }: { entry: FsEntry; depth: number; ui: Tre
           }}
           onContextMenu={(e) => ui.openMenu(e, entry)}
           style={{ paddingLeft: indent }}
-          className={"mx-2 flex w-[calc(100%-16px)] items-center gap-1.5 rounded-lg py-1.5 pr-2 text-left text-[14.5px] text-ink-100 hover:bg-white/[0.04]" + selClass + focusClass}
+          className={"mx-2 flex w-[calc(100%-16px)] items-center gap-1.5 rounded-[5px] py-1 pr-2 text-left text-[12.5px] leading-5 text-ink-300 hover:bg-white/[0.04]" + selClass + focusClass}
         >
           <ChevronRight
             size={14}
             className={
-              "shrink-0 text-ink-500 transition-transform duration-300 ease-[cubic-bezier(0.34,1.45,0.64,1)] " +
-              (expanded ? "rotate-90 text-ink-300" : "")
+              "shrink-0 text-ink-600 transition-transform duration-150 ease-out " +
+              (expanded ? "rotate-90 text-ink-400" : "")
             }
           />
-          <Folder size={16} fill="currentColor" strokeWidth={1.5} className={"shrink-0 text-[#5b9bd5] transition-transform duration-300 " + (expanded ? "scale-110" : "")} />
+          <Folder size={15} fill="currentColor" strokeWidth={1.5} className={"shrink-0 text-ink-500 transition-colors duration-150 " + (expanded ? "text-ink-300" : "")} />
           <span className="truncate">{entry.name}</span>
         </button>
         {expanded && (
@@ -246,22 +246,22 @@ function TreeNode({ entry, depth, ui }: { entry: FsEntry; depth: number; ui: Tre
       }}
       style={{ paddingLeft: indent + 18 }}
       className={
-        "mx-2 flex w-[calc(100%-16px)] items-center gap-2 rounded-lg py-1.5 pr-2 text-left text-[14.5px] " +
+        "mx-2 flex w-[calc(100%-16px)] items-center gap-2 rounded-[5px] py-1 pr-2 text-left text-[12.5px] leading-5 " +
         (isSelected
-          ? "bg-brand-500/20 text-ink-50"
+          ? "bg-white/[0.08] text-ink-50"
           : isActive
             ? "bg-white/[0.06] text-ink-50"
-            : "text-ink-200 hover:bg-white/[0.04] hover:text-ink-50") +
+            : "text-ink-300 hover:bg-white/[0.04] hover:text-ink-50") +
         focusClass
       }
     >
       {(() => {
         const fi = getFileIcon(entry.name);
         const Icon = fi.icon;
-        return <Icon size={15} className={`shrink-0 ${fi.color}`} />;
+        return <Icon size={15} className="shrink-0 text-ink-500" />;
       })()}
       <span className="truncate">{entry.name}</span>
-      {isDirty && <span className="size-1.5 shrink-0 rounded-full bg-brand-400" />}
+      {isDirty && <span className="size-1.5 shrink-0 rounded-full bg-white/70" />}
     </button>
   );
 }
@@ -414,7 +414,7 @@ function IconBtn({
       title={title}
       disabled={disabled}
       onClick={onClick}
-      className="aide-icon-button p-1.5 disabled:opacity-40"
+      className="aide-icon-button focus-tree-action p-1 disabled:opacity-40"
     >
       <Icon size={15} />
     </button>
@@ -629,7 +629,7 @@ export function ExplorerPanel() {
   return (
     <div className="flex h-full flex-col">
       <div className="flex items-center gap-0.5 px-3 pb-2 pt-1">
-        <span className="mr-auto min-w-0 truncate text-[15px] font-semibold text-ink-50" title={root ?? undefined}>
+        <span className="mr-auto min-w-0 truncate text-[12px] font-medium text-ink-400" title={root ?? undefined}>
           {root ? basename(root) : t("sidebar.explorer")}
         </span>
         <IconBtn

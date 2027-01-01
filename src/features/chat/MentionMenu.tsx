@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { BracketsCurly as Braces, FileText, FolderSimple as Folder } from "@phosphor-icons/react";
+import { Braces, FileText, Folder } from "lucide-react";
 import { fs } from "@/api/fs";
 import { SKIPPED_DIRS, type ProjectEntry } from "@/lib/mentions";
 import { joinPath } from "@/lib/fsUtils";

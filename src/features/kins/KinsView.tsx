@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Markdown } from "@/ui/Markdown";
-import { ArrowUp, CheckCircle as CheckCircle2, WarningCircle as CircleAlert, CircleNotch as Loader2, Phone, Square, Users } from "@phosphor-icons/react";
+import { ArrowUp, CheckCircle2, CircleAlert, Loader2, Phone, Square, Users } from "lucide-react";
 import { type PermissionMode } from "@/api/ai";
 import { Select } from "@/ui/Select";
 import { useAi } from "@/stores/ai";

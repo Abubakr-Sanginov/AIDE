@@ -1,4 +1,4 @@
-import { CircleNotch as Loader2, Square } from "@phosphor-icons/react";
+import { Loader2, Square } from "lucide-react";
 import { useI18n } from "@/i18n";
 import { isRuLike } from "@/i18n/ruLike";
 import { rt } from "@/i18n/tgMap";

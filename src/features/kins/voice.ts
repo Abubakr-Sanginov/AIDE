@@ -108,14 +108,17 @@ function toBase64(blob: Blob): Promise<string> {
 }
 
 /** `lang` "auto" lets Whisper detect the language. `onEnd` is called once the recording is over, with or without text. */
-export function listenWhisper(lang: string, onPhrase: (text: string) => void, onProblem: (reason: string) => void, onEnd?: () => void): Listener | null {
+export function listenWhisper(lang: string, onPhrase: (text: string) => void, onProblem: (reason: string) => void, onEnd?: () => void, onStream?: (stream: MediaStream | null) => void): Listener | null {
   if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") return null;
   let canceled = false;
   let stopRequested = false;
   let rec: MediaRecorder | null = null;
   let stream: MediaStream | null = null;
   const chunks: Blob[] = [];
-  const release = () => stream?.getTracks().forEach((t) => t.stop());
+  const release = () => {
+    stream?.getTracks().forEach((t) => t.stop());
+    onStream?.(null);
+  };
   const stop = () => {
     if (rec && rec.state !== "inactive") rec.stop();
   };
@@ -146,6 +149,7 @@ export function listenWhisper(lang: string, onPhrase: (text: string) => void, on
         })();
       };
       r.start();
+      onStream?.(s);
       if (stopRequested) stop();
     })
     .catch(() => {

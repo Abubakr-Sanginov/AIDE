@@ -1,13 +1,17 @@
-import { CheckCircle as CircleCheck, Flame, CircleNotch as Loader2, Warning as TriangleAlert, Lightbulb, MagicWand as Wand2 } from "@phosphor-icons/react";
+import { EyeOff as EyeSlash } from "lucide-react";
+import { CircleCheck, Flame, Loader2, TriangleAlert, Lightbulb, Wand2 } from "lucide-react";
 import { fmt } from "@/i18n/features";
 import type { Issue, Severity, StructureAudit } from "@/lib/structureAudit";
 import { useTabs } from "@/stores/tabs";
 import { hotspotFixPrompt, qualityFixPrompt } from "@/lib/fixPrompt";
+import { fixAllPrompt, MAX_FIX_ITEMS } from "@/lib/qualityIgnore";
+import { useInsight } from "@/features/insight/store";
 import { deltaOf, sparkline, type QualitySample } from "@/lib/qualityTrend";
 import type { Hotspot } from "@/lib/hotspots";
 import type { HotspotStatus } from "@/features/insight/store";
 import { appLang, isRuLike } from "@/i18n/ruLike";
 import type { InsightText } from "@/features/insight/strings";
+import { QualityExtras } from "@/features/insight/QualityExtras";
 
 const SEV_DOT: Record<Severity, string> = { high: "bg-red-400", medium: "bg-amber-300", low: "bg-sky-300" };
 const GRADE_TONE = { good: "text-emerald-300", fair: "text-amber-300", poor: "text-red-300" } as const;
@@ -49,6 +53,7 @@ interface QualityViewProps {
 }
 
 export function QualityView({ audit, root, text, onAgent, history, hotspots, hotspotStatus }: QualityViewProps) {
+  const hidden = useInsight((s) => s.ignored.length);
   const delta = deltaOf(history);
   const trendText = delta === null ? text.trendFirst : delta > 0 ? fmt(text.trendUp, { n: delta }) : delta < 0 ? fmt(text.trendDown, { n: -delta }) : text.trendSame;
   const trendTone = delta === null || delta === 0 ? "text-ink-500" : delta > 0 ? "text-emerald-300" : "text-red-300";
@@ -87,6 +92,24 @@ export function QualityView({ audit, root, text, onAgent, history, hotspots, hot
         <TriangleAlert size={12} className="text-amber-300" />
         {text.issuesTitle} {audit.issues.length > 0 && <span className="text-ink-600">{audit.issues.length}</span>}
       </div>
+      {audit.issues.length > 1 && (
+        <div className="mt-2 text-[11.5px]">
+          <button
+            onClick={() => onAgent(fixAllPrompt(lang, audit.issues.slice(0, MAX_FIX_ITEMS).map((i) => ({ title: issueTitle(text, i), file: i.file, line: i.line }))))}
+            className="aide-underline text-ink-100"
+          >
+            {fmt(text.fixTop, { n: Math.min(audit.issues.length, MAX_FIX_ITEMS) })}
+          </button>
+        </div>
+      )}
+      {hidden > 0 && (
+        <div className="mt-2 flex items-center gap-2 text-[10.5px] text-ink-600">
+          <span>{fmt(text.hiddenCount, { n: hidden })}</span>
+          <button onClick={() => useInsight.getState().restoreIgnored()} className="text-ink-400 underline underline-offset-2 hover:text-ink-100">
+            {text.restoreHidden}
+          </button>
+        </div>
+      )}
       {audit.issues.length === 0 ? (
         <p className="mt-1.5 text-[11.5px] leading-5 text-ink-500">{text.noIssues}</p>
       ) : (
@@ -96,7 +119,7 @@ export function QualityView({ audit, root, text, onAgent, history, hotspots, hot
             <button
               title={text.issues[i.id].hint}
               onClick={() => open(i)}
-              className="flex w-full items-start gap-2 px-1.5 py-1.5 pr-8 text-left"
+              className="flex w-full items-start gap-2 px-1.5 py-1.5 pr-14 text-left"
             >
               <span title={text.sev[i.severity]} className={"mt-[5px] size-1.5 shrink-0 rounded-full " + SEV_DOT[i.severity]} />
               <span className="min-w-0 flex-1">
@@ -130,6 +153,14 @@ export function QualityView({ audit, root, text, onAgent, history, hotspots, hot
               className="absolute right-1 top-1.5 flex size-6 items-center justify-center rounded text-ink-600 opacity-0 transition-opacity hover:bg-white/[0.08] hover:text-brand-300 focus:opacity-100 group-hover:opacity-100"
             >
               <Wand2 size={12} />
+            </button>
+            <button
+              title={text.hideIssue}
+              aria-label={text.hideIssue}
+              onClick={() => useInsight.getState().ignoreIssue(i)}
+              className="absolute right-8 top-1.5 flex size-6 items-center justify-center rounded text-ink-600 opacity-0 transition-opacity hover:bg-white/[0.08] hover:text-ink-100 focus:opacity-100 group-hover:opacity-100"
+            >
+              <EyeSlash size={12} />
             </button>
             </div>
           ))}
@@ -171,6 +202,12 @@ export function QualityView({ audit, root, text, onAgent, history, hotspots, hot
           ))}
         </div>
       )}
+
+      <QualityExtras
+        text={text}
+        title={(i) => issueTitle(text, i as Issue)}
+        onOpen={(file) => void open({ id: "big-file", severity: "low", file })}
+      />
 
       {audit.strengths.length > 0 && (
         <>

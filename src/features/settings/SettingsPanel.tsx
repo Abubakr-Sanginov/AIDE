@@ -1,7 +1,7 @@
 import { rt } from "@/i18n/tgMap";
 import { isRuLike } from "@/i18n/ruLike";
 import { useEffect, useState, type ReactNode } from "react";
-import { Scroll as ScrollText, SealCheck as BadgeCheck, Bell, Robot as Bot, BracketsCurly as Braces, Cpu, FileMagnifyingGlass as FileSearch, FileCode as FileCode2, Brain, FileText, Check, CaretLeft as ChevronLeft, DownloadSimple as Download, Keyboard, Microphone as Mic, CircleNotch as Loader2, Palette, Plug, Plus, PuzzlePiece as Puzzle, ArrowsClockwise as RefreshCw, MagnifyingGlass as Search, Sparkle as Sparkles, TerminalWindow as SquareTerminal, Trash as Trash2, type Icon as LucideIcon } from "@phosphor-icons/react";
+import { ScrollText, BadgeCheck, Bell, Bot, Braces, Cpu, FileSearch, FileCode2, Brain, FileText, Check, ChevronLeft, Download, Keyboard, Mic, Loader2, Palette, Plug, Plus, Puzzle, RefreshCw, Search, Sparkles, SquareTerminal, Trash2, type LucideIcon } from "lucide-react";
 import { useI18n } from "@/i18n";
 import { Select } from "@/ui/Select";
 import { LANGUAGES, type Lang } from "@/i18n/translations";
@@ -10,6 +10,9 @@ import { SkillsSection } from "@/features/settings/SkillsSection";
 import { AgentSkillsSection } from "@/features/skills/AgentSkillsSection";
 import { ExtensionsSection } from "@/features/settings/ExtensionsSection";
 import { EXTENSIONS_ENABLED } from "@/features/extensions/flag";
+import { ScheduleSection } from "@/features/settings/ScheduleSection";
+import { useAppearance } from "@/features/appearance/store";
+import { THEMES, type Theme } from "@/lib/appearance";
 import { dirOf, getMotionPref, setMotionPref, viewTransition, type MotionPref } from "@/lib/motion";
 import { Indicator, useIndicator } from "@/ui/Indicator";
 import { McpSection } from "@/features/settings/McpSection";
@@ -725,6 +728,7 @@ export function SettingsPage() {
   }), []);
   const navIndicator = useIndicator<HTMLElement>(page);
   const [motion, setMotion] = useState<MotionPref>(getMotionPref);
+  const { theme, backdrop, setTheme, setBackdrop } = useAppearance();
   const goPage = (id: PageId) => {
     if (id === page) return;
     const order = NAV.flatMap((g) => g.items.map((i) => i.id));
@@ -827,8 +831,8 @@ export function SettingsPage() {
 
   return (
     <div className="flex min-h-0 flex-1">
-      <nav ref={navIndicator.ref} aria-label={t("sidebar.settings")} className="aide-scroll aide-stagger relative isolate flex w-[300px] shrink-0 flex-col overflow-y-auto px-3 pb-6 pt-4">
-        <Indicator box={navIndicator.box} radius={12} />
+      <nav ref={navIndicator.ref} aria-label={t("sidebar.settings")} className="aide-scroll aide-stagger focus-settings-nav relative isolate flex w-[300px] shrink-0 flex-col overflow-y-auto px-3 pb-6 pt-4">
+        <Indicator box={navIndicator.box} radius={6} />
         <button onClick={closeSettings} className="mb-3 flex items-center gap-2 rounded-lg px-2 py-1.5 text-left text-[15px] font-semibold text-ink-50 hover:bg-white/[0.05]">
           <ChevronLeft size={16} />
           {t("sidebar.settings")}
@@ -865,7 +869,7 @@ export function SettingsPage() {
       </nav>
 
       <div className="aide-scroll min-h-0 flex-1 overflow-y-auto">
-        <div key={page} className="aide-vt-settings-body aide-stagger mx-auto w-full max-w-[760px] px-8 pb-16 pt-10">
+        <div key={page} className="aide-vt-settings-body aide-stagger focus-settings-page mx-auto w-full max-w-[760px] px-8 pb-16 pt-10">
           <h1 className="text-[30px] font-semibold tracking-tight text-ink-50">{title(page, ru)}</h1>
           <p className="mb-8 mt-2 text-[15px] text-ink-300">{subtitle(page, ru)}</p>
 
@@ -874,6 +878,7 @@ export function SettingsPage() {
         <CompletionSetting ru={ru} />
         <WebSearchSetting ru={ru} />
         <RemoteControlSection />
+        <ScheduleSection ru={ru} />
         <Section title={t("settings.provider")}>
           <Row title={t("settings.provider")} hint={selected ? (selected.kind === "qoder" ? "Qoder CLI (ACP)" : selected.kind === "puter" ? "Puter Drivers API · api.puter.com" : `${KIND_NAMES[selected.kind]} · ${selected.baseUrl}`) : undefined}>
             <div className="flex items-center gap-2">
@@ -1152,7 +1157,28 @@ export function SettingsPage() {
           {page === "appearance" && (
             <>
         <Section title={t("settings.theme")}>
-          <Row title={t("settings.theme")} hint={t("settings.themeDark")} />
+          <Row title={t("settings.theme")} hint={ru ? "Все темы тёмные: меняются оттенок фона и акцент." : "All themes are dark: the background tint and accent change."}>
+            <Select
+              variant="field"
+              value={theme}
+              onChange={(v) => setTheme(v as Theme)}
+              options={THEMES.map((id) => ({ value: id, label: id === "mono" ? "Mono" : id === "warm" ? (ru ? "Тёплая" : "Warm") : ru ? "Зелёная" : "Green" }))}
+            />
+          </Row>
+          <Row
+            title={ru ? "Фон из пыли" : "Dust backdrop"}
+            hint={ru ? "Выключите на слабом компьютере: это лёгкий режим без фоновой отрисовки." : "Turn off on a slow computer: a light mode with no background drawing."}
+          >
+            <Select
+              variant="field"
+              value={backdrop ? "on" : "off"}
+              onChange={(v) => setBackdrop(v === "on")}
+              options={[
+                { value: "on", label: ru ? "Включён" : "On" },
+                { value: "off", label: ru ? "Выключен" : "Off" },
+              ]}
+            />
+          </Row>
           <Row
             title={ru ? rt("Анимации") : "Animations"}
             hint={ru ? rt("Переходы между режимами, панелями и вкладками, всплывающие меню, эффекты кнопок.") : "Transitions between modes, panels and tabs, popping menus, button effects."}

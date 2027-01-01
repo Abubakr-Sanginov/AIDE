@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { dayKey, limitReached, loadLedger, loadLimit, parseLimit, spentOn, storeLimit } from "@/lib/spendLimit";
 import { invoke } from "@tauri-apps/api/core";
-import { DownloadSimple as Download } from "@phosphor-icons/react";
+import { Download } from "lucide-react";
 import { create } from "zustand";
 import { chatToMarkdown } from "@/lib/chatExport";
 import { costOf, formatCost, loadPrices, storePrices, type Price } from "@/lib/pricing";

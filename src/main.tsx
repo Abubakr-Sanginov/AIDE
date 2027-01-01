@@ -8,11 +8,12 @@ import "@fontsource/onest/500.css";
 import "@fontsource/onest/600.css";
 import "@fontsource/jetbrains-mono/400.css";
 import "@fontsource/jetbrains-mono/500.css";
-import { IconContext } from "@phosphor-icons/react";
+
 import React from "react";
 import ReactDOM from "react-dom/client";
 import { hydrateStorage } from "@/lib/persist";
 import { applyMotionPref } from "@/lib/motion";
+import { applyAppearance } from "@/features/appearance/store";
 import { startStartupTrace, stopStartupTrace, tracePhase } from "@/lib/startupTrace";
 import { CrashBoundary, CrashView } from "@/lib/crashScreen";
 import "@/styles/index.css";
@@ -44,15 +45,14 @@ startStartupTrace();
 void hydrateStorage()
   .catch(() => {})
   .then(() => applyMotionPref())
+  .then(() => applyAppearance())
   .then(() => import("@/app/App"))
   .then(({ default: App }) => {
     root.render(
       <React.StrictMode>
-        <IconContext.Provider value={{ weight: "duotone" }}>
-          <CrashBoundary>
-            <App />
-          </CrashBoundary>
-        </IconContext.Provider>
+        <CrashBoundary>
+          <App />
+        </CrashBoundary>
       </React.StrictMode>,
     );
     tracePhase("интерфейс отрисован");

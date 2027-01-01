@@ -16,6 +16,9 @@ import { VibeView } from "@/features/vibe/VibeView";
 import { StatusBar } from "@/shell/StatusBar";
 import { CommandPalette } from "@/features/palette/CommandPalette";
 import { DustField } from "@/ui/DustField";
+import { useAppearance } from "@/features/appearance/store";
+import { startScheduler } from "@/features/schedule/store";
+import { Onboarding } from "@/features/onboarding/Onboarding";
 import { RecentProjects } from "@/features/recent/RecentProjects";
 import { Changelog } from "@/features/changelog/Changelog";
 import { actionForCombo, comboFromEvent, hotkeyOverrides } from "@/lib/hotkeys";
@@ -72,6 +75,8 @@ function AppInner() {
   const setRightPanelWidth = useUi((s) => s.setRightPanelWidth);
   const terminalVisible = useUi((s) => s.terminalVisible);
   const browserDock = useUi((s) => s.browserDock);
+  const backdrop = useAppearance((s) => s.backdrop);
+  useEffect(() => startScheduler(), []);
   const vibeChatWidth = useUi((s) => s.vibeChatWidth);
   const setVibeChatWidth = useUi((s) => s.setVibeChatWidth);
   const zen = useUi((s) => s.zen);
@@ -252,9 +257,11 @@ function AppInner() {
       }}
     >
       {/* The cinematic backdrop: a ribbon of dust under the whole window; panels are translucent and let it glow through. */}
-      <div aria-hidden className="pointer-events-none absolute inset-0 -z-10">
-        <DustField density={0.9} fps={30} />
-      </div>
+      {backdrop && (
+        <div aria-hidden className="pointer-events-none absolute inset-0 -z-10">
+          <DustField density={0.9} fps={30} />
+        </div>
+      )}
       {docked ? (
         <CompactComputer />
       ) : (
@@ -314,6 +321,7 @@ function AppInner() {
       )}
       <CommandPalette />
       <Changelog />
+      <Onboarding />
       <RecentProjects />
       <PermissionGate />
       <QuestionGate />

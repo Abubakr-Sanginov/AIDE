@@ -181,6 +181,75 @@ pub struct ChatRequest {
     /// Лимит токенов ответа (используется там, где API его требует, — у Anthropic).
     #[serde(default)]
     pub max_tokens: Option<u32>,
+    /// Глубина размышлений: low | medium | high | max. Без значения — как решит модель.
+    #[serde(default)]
+    pub effort: Option<String>,
+}
+
+/// Добавляет выбранную глубину размышлений в тело запроса в формате провайдера.
+/// Значение из webview сверяется со списком: посторонние строки в запрос не попадают.
+pub(crate) fn apply_effort(body: &mut serde_json::Value, kind: &str, effort: Option<&str>) {
+    let (level, budget) = match effort {
+        Some("low") => ("low", 1024),
+        Some("medium") => ("medium", 8192),
+        Some("high") => ("high", 16384),
+        Some("max") => ("max", 24576),
+        _ => return,
+    };
+    match kind {
+        "anthropic" => body["output_config"] = serde_json::json!({ "effort": level }),
+        "google" => {
+            body["generationConfig"] =
+                serde_json::json!({ "thinkingConfig": { "thinkingBudget": budget } })
+        }
+        // У OpenAI-совместимых API уровня «max» нет.
+        _ => {
+            body["reasoning_effort"] =
+                serde_json::json!(if level == "max" { "high" } else { level })
+        }
+    }
+}
+
+/// Модель или провайдер не приняли параметр глубины размышлений: запрос повторяют без него.
+pub(crate) fn effort_rejected(error: &str) -> bool {
+    let e = error.to_lowercase();
+    (e.contains("400") || e.contains("422"))
+        && ["effort", "output_config", "thinking"]
+            .iter()
+            .any(|word| e.contains(word))
+}
+
+#[cfg(test)]
+mod effort_tests {
+    use super::{apply_effort, effort_rejected};
+    use serde_json::json;
+
+    #[test]
+    fn effort_is_written_per_provider_and_allowlisted() {
+        let body = |kind, effort| {
+            let mut b = json!({});
+            apply_effort(&mut b, kind, effort);
+            b
+        };
+        assert_eq!(
+            body("anthropic", Some("max")),
+            json!({ "output_config": { "effort": "max" } })
+        );
+        assert_eq!(
+            body("openai", Some("max")),
+            json!({ "reasoning_effort": "high" })
+        );
+        assert_eq!(
+            body("google", Some("low"))["generationConfig"]["thinkingConfig"]["thinkingBudget"],
+            1024
+        );
+        assert_eq!(body("openai", Some("ultra; drop")), json!({}));
+        assert_eq!(body("openai", None), json!({}));
+        assert!(effort_rejected(
+            "OpenAI ошибка 400 Bad Request: Unknown parameter reasoning_effort"
+        ));
+        assert!(!effort_rejected("OpenAI ошибка 401: bad key"));
+    }
 }
 
 /// Сколько ждём очередную порцию потока. Модели с долгими размышлениями и очередь у
@@ -839,6 +908,10 @@ pub fn chat(app: AppHandle, cancels: State<AiCancels>, request: ChatRequest) -> 
             match result {
                 Ok(usage) => break Ok(usage),
                 Err(error) => {
+                    if active.effort.is_some() && draft.is_empty() && effort_rejected(&error) {
+                        active.effort = None;
+                        continue;
+                    }
                     retries += 1;
                     if let Err(error) =
                         retry_wait(&app, &request.request_id, retries, &error, &cancel).await
@@ -995,6 +1068,7 @@ async fn stream_openai_compat(
         "stream": true,
     });
     let mut body = body;
+    apply_effort(&mut body, "openai", request.effort.as_deref());
     if supports_stream_usage_for(&request.provider_id, &request.base_url) {
         body["stream_options"] = serde_json::json!({ "include_usage": true });
     }
@@ -1094,13 +1168,14 @@ async fn stream_anthropic(
     let mut last_error = String::new();
     let mut accepted = None;
     for max_tokens in limits {
-        let body = serde_json::json!({
+        let mut body = serde_json::json!({
             "model": request.model,
             "system": [{ "type": "text", "text": request_system(request), "cache_control": cache.clone() }],
             "max_tokens": max_tokens,
             "stream": true,
             "messages": messages.clone(),
         });
+        apply_effort(&mut body, "anthropic", request.effort.as_deref());
         let resp = with_ua(
             anthropic_auth(
                 client
@@ -1198,6 +1273,7 @@ async fn stream_google(
     if !system.is_empty() {
         body["system_instruction"] = serde_json::json!({ "parts": [{ "text": system }] });
     }
+    apply_effort(&mut body, "google", request.effort.as_deref());
 
     let url = format!(
         "{}/v1beta/models/{}:streamGenerateContent",

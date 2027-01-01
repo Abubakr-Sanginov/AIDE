@@ -597,5 +597,12 @@
  "v0-8-0.3": "Vibe: the chat on the left and a large result pane on the right with a draggable divider; the task list is tucked behind an icon.",
  "v0-8-0.4": "Project overview: TODO notes with authors, code statistics, file outline, bookmarks, a notepad and a 0–100 structure quality score with advice and a \"Fix with agent\" button.",
  "v0-8-0.5": "The agent: the /spec, /deploy, /pr-review and /from-image commands, rules for parts of a project in .aide/rules, terminal output analysis, a chat branch from any question and a separate model for the plan.",
- "v0-8-0.6": "The editor: TODO and FIXME highlighting, a bookmark gutter, over forty text commands in the palette and test generation for the function under the cursor."
+ "v0-8-0.6": "The editor: TODO and FIXME highlighting, a bookmark gutter, over forty text commands in the palette and test generation for the function under the cursor.",
+ "h-090.1": "A calmer interface, thinking depth, scheduled tasks and a pre-commit check",
+ "v0-9-0.1": "Current version",
+ "v0-9-0.2": "A new look: flat monochrome, a thin title bar, a text-first sidebar and Lucide icons; appearance settings now offer Mono, Warm and Green themes and a dust backdrop switch (off by default).",
+ "v0-9-0.3": "Chat: the input is a pill that expands on focus, with model, mode and thinking depth (Auto–Max) right beside it and the rest under the \"+\" menu; one button for microphone and send.",
+ "v0-9-0.4": "First run: a setup wizard connects the provider and tests the key; an empty Vibe chat offers task templates: landing page, Telegram bot, admin panel, portfolio.",
+ "v0-9-0.5": "Scheduled tasks: recurring prompts for the project's agent, every 15 minutes to a day, while AIDE is open.",
+ "v0-9-0.6": "Pre-commit check in Git: project tests and the security scan in one click, with a review hand-off to the agent; Quality hides issues, fixes the top N, compares with HEAD, reads lcov coverage and exports SARIF; the overview gains an agent action timeline."
 }

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Check, CaretRight as ChevronRight, CopySimple as Copy, ListChecks as ListTodo, CircleNotch as Loader2, ArrowsClockwise as RefreshCw, MagnifyingGlass as Search, Square, Warning as TriangleAlert, MagicWand as Wand2 } from "@phosphor-icons/react";
+import { Check, ChevronRight, Copy, ListTodo, Loader2, RefreshCw, Search, Square, TriangleAlert, Wand2 } from "lucide-react";
 import { fmt } from "@/i18n/features";
 import { basename } from "@/lib/fsUtils";
 import { countByTag, filterTodos, formatInsightReport, TODO_TAGS, type TodoItem, type TodoTag } from "@/lib/projectInsight";
@@ -11,6 +11,7 @@ import { todoFixPrompt } from "@/lib/fixPrompt";
 import { appLang, isRuLike } from "@/i18n/ruLike";
 import { BookmarksView } from "@/features/insight/BookmarksView";
 import { NotepadView } from "@/features/insight/NotepadView";
+import { TimelineView } from "@/features/insight/TimelineView";
 import { QualityView, formatQualityReport } from "@/features/insight/QualityView";
 import { OutlineView } from "@/features/insight/OutlineView";
 import { INSIGHT_FILE_LIMIT, useInsight } from "@/features/insight/store";
@@ -36,7 +37,7 @@ export function InsightPanel() {
   const text = useInsightText();
   const root = useWorkspace((s) => s.root);
   const { status, insight, audit, scanned, total, truncated, error, tab, tag, query, scannedAt, history, hotspots, hotspotStatus, authors, authorsStatus } = useInsight();
-  const standalone = tab === "outline" || tab === "bookmarks" || tab === "notepad";
+  const standalone = tab === "outline" || tab === "bookmarks" || tab === "notepad" || tab === "timeline";
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
   const [notice, setNotice] = useState<string | null>(null);
   const timer = useRef<number | undefined>(undefined);
@@ -151,6 +152,9 @@ export function InsightPanel() {
       <button role="tab" aria-selected={tab === "notepad"} onClick={() => useInsight.getState().setTab("notepad")} className={chip(tab === "notepad")}>
         {text.tabNotepad}
       </button>
+      <button role="tab" aria-selected={tab === "timeline"} onClick={() => useInsight.getState().setTab("timeline")} className={chip(tab === "timeline")}>
+        {text.tabTimeline}
+      </button>
       <button role="tab" aria-selected={tab === "outline"} onClick={() => useInsight.getState().setTab("outline")} className={chip(tab === "outline")}>
         {text.tabOutline}
       </button>
@@ -166,6 +170,7 @@ export function InsightPanel() {
         {tab === "outline" && <OutlineView />}
         {tab === "bookmarks" && <BookmarksView root={root} text={text} />}
         {tab === "notepad" && <NotepadView root={root} text={text} />}
+        {tab === "timeline" && <TimelineView />}
 
         {!standalone && status === "scanning" && (
           <div className="px-4 py-5">

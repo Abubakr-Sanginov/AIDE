@@ -1,6 +1,11 @@
 import { rt } from "@/i18n/tgMap";
 import { isRuLike } from "@/i18n/ruLike";
 import { VoiceButton } from "@/features/chat/VoiceButton";
+import { DictationDust } from "@/features/chat/DictationDust";
+import { flyComposer } from "@/lib/composerFlight";
+import { EffortPicker } from "@/features/chat/EffortPicker";
+import { ComposerMenu } from "@/features/chat/ComposerMenu";
+import { useComposerPill } from "@/features/chat/useComposerPill";
 import { commandInside, displayText, parseCommand, replaceArgs, splitAtCommand, wrapCommand } from "@/lib/commandMessage";
 import { clearGoal, startGoal } from "@/features/chat/goal";
 import { GoalBar } from "@/features/chat/GoalBar";
@@ -14,7 +19,7 @@ import { insertMention, matchEntries, mentionAt, type ProjectEntry } from "@/lib
 import { COMMIT_PROMPT, DEPLOY_PROMPT, FROM_IMAGE_PROMPT, INIT_PROMPT, PR_REVIEW_PROMPT, REVIEW_PROMPT, SPEC_PROMPT } from "@/lib/agentCommands";
 import { isSecretPath } from "@/lib/completion";
 import { AnswerStats, ChatCost, ExportButton, SpendToday } from "@/features/chat/AnswerStats";
-import { useEffect, useMemo, useRef, useState, type DragEvent as ReactDragEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent as ReactDragEvent } from "react";
 import { loadTasks, openCount } from "@/lib/sessionTasks";
 import { useUi } from "@/stores/ui";
 import { useKins } from "@/features/kins/store";
@@ -29,7 +34,7 @@ import { cleanScenario, scenarioPrompt } from "@/lib/scenario";
 import { useSkills } from "@/features/design/skills/store";
 import { useWorkspace } from "@/stores/workspace";
 import { joinPath } from "@/lib/fsUtils";
-import { ClockCounterClockwise as History, GitFork, ArrowUp, Brain, Check, CaretDown as ChevronDown, CopySimple as Copy, WarningCircle as CircleAlert, Clock, FileText, FolderSimple as FolderCode, Archive, Monitor, Cube as CubeIcon, Paperclip, PencilSimple as Pencil, ArrowsClockwise as RefreshCw, ShieldCheck, Square, Sparkle as Sparkles, Trash as Trash2, X } from "@phosphor-icons/react";
+import { History, GitFork, ArrowUp, Brain, Check, ChevronDown, Copy, CircleAlert, Clock, FileText, FolderCode, Archive, Monitor, Box as CubeIcon, Paperclip, Pencil, RefreshCw, ShieldCheck, Square, Sparkles, Trash2, X, Bot, Layers } from "lucide-react";
 import { useI18n } from "@/i18n";
 import { Select } from "@/ui/Select";
 import { ChatSessionButtons, type ChatItem } from "@/ui/ChatHistory";
@@ -40,7 +45,6 @@ import { PlanCard } from "@/ui/PlanCard";
 import { isLastAnswer } from "@/lib/messageActions";
 import { planOfTools } from "@/lib/plan";
 import { AgentChanges } from "@/features/chat/AgentChanges";
-import { Indicator, useIndicator } from "@/ui/Indicator";
 import { type Attachment, type PermissionMode, type TokenUsage } from "@/api/ai";
 import { addQueued, nextQueued, prioritizeQueued, removeQueued, type QueuedItem } from "@/lib/queue";
 import { SubsessionBar } from "@/features/sessions/SubsessionBar";
@@ -140,7 +144,7 @@ function UserMessage({ m, busy }: { m: ChatMessage; busy: boolean }) {
       <div className="max-w-[85%]">
         <AttachmentsGrid atts={m.attachments ?? []} />
         {editing ? (
-          <div className="rounded-[26px] bg-raised p-2">
+          <div className="aide-user-bubble rounded-[26px] bg-raised p-2">
             <textarea
               autoFocus
               value={draft}
@@ -169,7 +173,7 @@ function UserMessage({ m, busy }: { m: ChatMessage; busy: boolean }) {
             </div>
           </div>
         ) : (
-          <div className="whitespace-pre-wrap rounded-[26px] bg-raised px-4 py-2.5 text-[14px] leading-6 text-ink-50">
+          <div className="aide-user-bubble whitespace-pre-wrap rounded-[26px] bg-raised px-4 py-2.5 text-[14px] leading-6 text-ink-50">
             {pill ? (
               <>
                 {pill[0]}
@@ -416,6 +420,11 @@ export function ChatPanel({ variant = "panel", computerTab = false, studioTab = 
   const olderCount = summaryAt > 0 ? summaryAt : 0;
   const shown = olderCount > 0 && !showOlder ? messages.slice(summaryAt) : messages;
   const [input, setInput] = useState("");
+  const [micStream, setMicStream] = useState<MediaStream | null>(null);
+  const [dictated, setDictated] = useState(0);
+  const composerRef = useRef<HTMLDivElement>(null);
+  useEffect(() => flyComposer(composerRef.current), []);
+  const [engaged, setEngaged] = useState(false);
   const listRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -423,6 +432,8 @@ export function ChatPanel({ variant = "panel", computerTab = false, studioTab = 
   const dragDepth = useRef(0);
   const [attachNote, setAttachNote] = useState<string | null>(null);
   const [consentOpen, setConsentOpen] = useState(false);
+  const compact = !engaged && !input && attachments.length === 0 && !micStream && !dragging;
+  useComposerPill(composerRef, compact, useCallback(() => setEngaged(false), []));
   // The "Computer" tab of the right panel is this same chat locked to computer mode; the "Agent" tab never stays in it.
   useEffect(() => {
     if (computerTab) {
@@ -537,7 +548,6 @@ export function ChatPanel({ variant = "panel", computerTab = false, studioTab = 
     if (path) void attachProjectFile(path);
     else void attach(Array.from(e.dataTransfer.files));
   };
-  const modeIndicator = useIndicator(mode);
 
   const PERMISSIONS: { id: PermissionMode; label: string }[] = [
     { id: "ask", label: t("permission.ask") },
@@ -878,9 +888,8 @@ export function ChatPanel({ variant = "panel", computerTab = false, studioTab = 
       {/* Messages */}
       <div ref={listRef} className={"aide-scroll min-h-0 flex-1 space-y-4 overflow-y-auto overflow-x-hidden py-3 " + column}>
         {messages.length === 0 && !error && (
-          <div className="aide-stagger relative flex h-full flex-col items-center justify-center gap-4 overflow-hidden px-4">
-            <div aria-hidden className="aide-ambient" />
-            <div aria-hidden className="aide-float relative flex size-12 items-center justify-center rounded-2xl border border-white/10 bg-white/[0.04] text-teal-200 shadow-[0_10px_40px_-10px_rgba(94,234,212,0.45)]">
+          <div className="focus-chat-empty aide-stagger relative flex h-full flex-col items-center justify-center gap-4 overflow-hidden px-4">
+            <div aria-hidden className="focus-chat-empty-icon relative flex size-12 items-center justify-center">
               <Sparkles size={20} />
             </div>
             <div className="relative text-center">
@@ -896,7 +905,7 @@ export function ChatPanel({ variant = "panel", computerTab = false, studioTab = 
                       setInput(s);
                       inputRef.current?.focus();
                     }}
-                    className="aide-lift rounded-lg border border-transparent px-3 py-1.5 text-left text-[13px] text-ink-300 hover:border-white/10 hover:bg-white/[0.05] hover:text-ink-50"
+                    className="focus-suggestion aide-lift"
                   >
                     {s}
                   </button>
@@ -1087,10 +1096,14 @@ export function ChatPanel({ variant = "panel", computerTab = false, studioTab = 
           </div>
         )}
         <div
-          className="aide-composer aide-rise rounded-[30px] border border-line-strong bg-raised px-2 pb-2 pt-1.5 shadow-[0_2px_12px_rgba(0,0,0,0.25)]"
+          ref={composerRef}
+          data-compact={compact}
+          onPointerDown={() => setEngaged(true)}
+          className="aide-composer aide-rise relative border border-line-strong bg-raised px-2 pb-2 pt-1.5"
           data-busy={streaming}
           data-drag={dragging}
         >
+          <DictationDust stream={micStream} burst={dictated} />
           {attachments.length > 0 && (
             <div className="flex flex-wrap gap-1.5 px-1.5 pt-1.5">
               {attachments.map((a, i) => (
@@ -1112,7 +1125,9 @@ export function ChatPanel({ variant = "panel", computerTab = false, studioTab = 
             value={input}
             rows={1}
             placeholder={
-              hasKey
+              hasKey && compact
+                ? ru ? rt("Спросите что угодно…") : "Ask anything…"
+                : hasKey
                 ? streaming
                   ? isRuLike(lang)
                     ? rt("Следующее сообщение — отправится, когда агент закончит")
@@ -1128,6 +1143,7 @@ export function ChatPanel({ variant = "panel", computerTab = false, studioTab = 
                     : t("chat.placeholderChat")
                 : t("chat.placeholderNoKey")
             }
+            onFocus={() => setEngaged(true)}
             onSelect={(e) => setCaret(e.currentTarget.selectionStart ?? 0)}
             onChange={(e) => {
               setInput(e.target.value);
@@ -1216,6 +1232,7 @@ export function ChatPanel({ variant = "panel", computerTab = false, studioTab = 
               if (e.key === "Enter" && !e.shiftKey) {
                 e.preventDefault();
                 submit();
+                setEngaged(false);
               }
             }}
             className="relative block max-h-56 min-h-11 w-full resize-none overflow-y-auto bg-transparent px-2.5 py-2.5 text-[14.5px] leading-6 text-ink-100 placeholder:text-ink-500 focus:outline-none"
@@ -1224,16 +1241,7 @@ export function ChatPanel({ variant = "panel", computerTab = false, studioTab = 
             }}
           />
           </div>
-          <div className="flex items-center gap-1 px-0.5 pt-0.5">
-            <button
-              onClick={() => fileInputRef.current?.click()}
-              title={t("chat.attachFiles")}
-              aria-label={t("chat.attachFiles")}
-              className="aide-icon-button size-8 rounded-full"
-              aria-pressed={attachments.length > 0}
-            >
-              <Paperclip size={16} />
-            </button>
+          <div className="composer-tools flex items-center gap-0.5">
             <input
               ref={fileInputRef}
               type="file"
@@ -1245,84 +1253,14 @@ export function ChatPanel({ variant = "panel", computerTab = false, studioTab = 
                 e.target.value = "";
               }}
             />
-            <button
-              type="button"
-              title={attachFile ? t("chat.detachFile") : t("chat.attachFile")}
-              aria-label={attachFile ? t("chat.detachFile") : t("chat.attachFile")}
-              aria-pressed={attachFile}
-              onClick={() => setAttachFile(!attachFile)}
-              className="aide-icon-button size-8 rounded-full aria-pressed:bg-white/[0.08] aria-pressed:text-ink-50"
-            >
-              <FileText size={16} />
-            </button>
-            <div ref={modeIndicator.ref} role="group" className="relative isolate ml-1 flex min-w-0 items-center gap-0.5 rounded-full bg-white/[0.04] p-0.5">
-              <Indicator box={modeIndicator.box} radius={999} />
-              {MODES.filter((m) => (computerTab ? m.id === "computer" : studioTab ? m.id === "studio" : m.id !== "computer" && m.id !== "studio")).map((item) => {
-                const Icon = item.icon;
-                const selected = mode === item.id;
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    title={item.label}
-                    aria-label={item.label}
-                    aria-pressed={selected}
-                    onClick={() => (item.id === "computer" && !hasComputerConsent() ? setConsentOpen(true) : setMode(item.id))}
-                    className={
-                      "flex h-7 shrink-0 items-center justify-center gap-1.5 rounded-full text-[12.5px] font-medium transition-colors " +
-                      (selected ? "px-2.5 text-ink-50" : "w-7 text-ink-500 hover:text-ink-200")
-                    }
-                  >
-                    <Icon size={14} className={"transition-transform duration-300 " + (selected ? "rotate-[-8deg] scale-110" : "")} />
-                    {selected && <span key={item.id} className="aide-slide-in truncate">{item.label}</span>}
-                  </button>
-                );
-              })}
-            </div>
-            <div className="ml-auto flex shrink-0 items-center gap-1">
-              <VoiceButton
-                lang={lang}
-                onText={(text) => {
-                  setInput((value) => (value.trim() ? `${value.trimEnd()} ${text}` : text));
-                  inputRef.current?.focus();
-                }}
-                onProblem={setAttachNote}
-              />
-              {streaming ? (
-                <button
-                  onClick={stop}
-                  title={t("chat.stop")}
-                  aria-label={t("chat.stop")}
-                  className="aide-working flex size-8 items-center justify-center rounded-full bg-teal-300 text-canvas transition-colors hover:bg-teal-200"
-                >
-                  <Square size={12} fill="currentColor" className="aide-icon-in" />
-                </button>
-              ) : (
-                <button
-                  onClick={submit}
-                  title={t("common.send")}
-                  aria-label={t("common.send")}
-                  disabled={!input.trim()}
-                  className={
-                    "flex size-8 items-center justify-center rounded-full bg-ink-100 text-canvas transition-colors hover:bg-white disabled:bg-white/[0.06] disabled:text-ink-600 " +
-                    (input.trim() ? "aide-send-pop" : "")
-                  }
-                >
-                  <ArrowUp size={16} strokeWidth={2.4} className="aide-icon-in" />
-                </button>
-              )}
-            </div>
-          </div>
-          <div className="mt-1.5 flex min-w-0 items-center gap-0.5 border-t border-white/[0.06] px-0.5 pt-1.5">
-            {/* In the side panel the provider is chosen in the top row; a second copy here only got squeezed to nothing. */}
-            {vibe && (
+            {computerTab || studioTab ? null : (
               <Select
-                title={t("settings.provider")}
-                value={providerId}
-                onChange={setProvider}
-                options={providers.map((p) => ({ value: p.id, label: p.name }))}
-                className="min-w-[4.5rem] max-w-32"
-                menuMinWidth={200}
+                title={ru ? "Режим" : "Mode"}
+                value={mode}
+                onChange={(v) => setMode(v as AiMode)}
+                options={MODES.filter((m) => m.id !== "computer" && m.id !== "studio").map((m) => ({ value: m.id, label: m.label }))}
+                icon={<Bot size={14} />}
+                className="composer-chip shrink-0"
               />
             )}
             {hasKey && models.length > 0 && (
@@ -1331,44 +1269,89 @@ export function ChatPanel({ variant = "panel", computerTab = false, studioTab = 
                 value={model}
                 onChange={setModel}
                 options={models.map((m) => ({ value: m, label: m }))}
-                className="min-w-0 max-w-[11rem]"
+                icon={<Layers size={14} />}
+                className="composer-chip min-w-0"
                 menuMinWidth={240}
               />
             )}
-            {mode === "plan" && hasKey && models.length > 0 && (
-              <Select
-                title={ru ? "Модель для плана (правки делает основная)" : "Model for the plan (edits use the main one)"}
-                value={plannerModel}
-                onChange={setPlannerModel}
-                options={[{ value: "", label: ru ? "План: как основная" : "Plan: same as main" }, ...models.map((m) => ({ value: m, label: (ru ? "План: " : "Plan: ") + m }))]}
-                className="min-w-0 max-w-[10rem]"
-                menuMinWidth={240}
+            <EffortPicker />
+            <div className="composer-end ml-auto flex shrink-0 items-center gap-1.5">
+              <ComposerMenu label={ru ? "Ещё" : "More"}>
+                <button type="button" onClick={() => fileInputRef.current?.click()} className="composer-menu-row">
+                  <Paperclip size={14} />
+                  {t("chat.attachFiles")}
+                </button>
+                <button type="button" aria-pressed={attachFile} onClick={() => setAttachFile(!attachFile)} className="composer-menu-row">
+                  <FileText size={14} />
+                  {attachFile ? t("chat.detachFile") : t("chat.attachFile")}
+                </button>
+                {mode === "agent" && (
+                  <button type="button" aria-pressed={autoCheck} title={t("autocheck.hint")} onClick={() => setAutoCheck(!autoCheck)} className="composer-menu-row">
+                    <ShieldCheck size={14} />
+                    {t("autocheck.label")}
+                  </button>
+                )}
+                <Select
+                  title={t("permission.label")}
+                  value={permissionMode}
+                  onChange={(v) => setPermissionMode(v as PermissionMode)}
+                  options={PERMISSIONS.map((p) => ({ value: p.id, label: p.label }))}
+                  className="composer-menu-row"
+                />
+                {vibe && (
+                  <Select
+                    title={t("settings.provider")}
+                    value={providerId}
+                    onChange={setProvider}
+                    options={providers.map((p) => ({ value: p.id, label: p.name }))}
+                    className="composer-menu-row"
+                    menuMinWidth={200}
+                  />
+                )}
+                {mode === "plan" && hasKey && models.length > 0 && (
+                  <Select
+                    title={ru ? "Модель для плана (правки делает основная)" : "Model for the plan (edits use the main one)"}
+                    value={plannerModel}
+                    onChange={setPlannerModel}
+                    options={[{ value: "", label: ru ? "План: как основная" : "Plan: same as main" }, ...models.map((m) => ({ value: m, label: (ru ? "План: " : "Plan: ") + m }))]}
+                    className="composer-menu-row"
+                    menuMinWidth={240}
+                  />
+                )}
+              </ComposerMenu>
+              {/* One round button: the microphone while the box is empty, send once there is text. It stays mounted while recording. */}
+              <div className={"composer-mic flex items-center gap-1 " + ((input.trim() && !micStream) || (streaming && !micStream) ? "hidden" : "")}>
+              <VoiceButton
+                lang={lang}
+                onStream={setMicStream}
+                onText={(text) => {
+                  setDictated((n) => n + 1);
+                  setInput((value) => (value.trim() ? `${value.trimEnd()} ${text}` : text));
+                  inputRef.current?.focus();
+                }}
+                onProblem={setAttachNote}
               />
-            )}
-            {mode === "agent" && (
-              <button
-                type="button"
-                aria-pressed={autoCheck}
-                aria-label={t("autocheck.label")}
-                title={`${t("autocheck.label")}: ${t("autocheck.hint")}`}
-                onClick={() => setAutoCheck(!autoCheck)}
-                className={
-                  "ml-auto flex h-7 shrink-0 items-center gap-1 rounded-lg px-1.5 text-[12px] transition-colors " +
-                  (autoCheck ? "bg-teal-300/10 text-teal-200 hover:bg-teal-300/15" : "text-ink-500 hover:bg-white/5 hover:text-ink-200")
-                }
-              >
-                <ShieldCheck size={13} />
-                <span className="hidden sm:inline">{t("autocheck.short")}</span>
-              </button>
-            )}
-            <Select
-              title={t("permission.label")}
-              value={permissionMode}
-              onChange={(v) => setPermissionMode(v as PermissionMode)}
-              options={PERMISSIONS.map((p) => ({ value: p.id, label: p.label }))}
-              className={(mode === "agent" ? "" : "ml-auto ") + "max-w-28 shrink-0"}
-              menuMinWidth={150}
-            />
+              </div>
+              {streaming ? (
+                <button onClick={stop} title={t("chat.stop")} aria-label={t("chat.stop")} className="composer-round">
+                  <Square size={11} fill="currentColor" className="aide-icon-in" />
+                </button>
+              ) : (
+                input.trim() && (
+                  <button
+                    onClick={() => {
+                      submit();
+                      setEngaged(false);
+                    }}
+                    title={t("common.send")}
+                    aria-label={t("common.send")}
+                    className="composer-round aide-send-pop"
+                  >
+                    <ArrowUp size={16} strokeWidth={2.4} className="aide-icon-in" />
+                  </button>
+                )
+              )}
+            </div>
           </div>
         </div>
         {mode === "computer" && (

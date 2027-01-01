@@ -1,7 +1,7 @@
 import { isRuLike } from "@/i18n/ruLike";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { ClockCounterClockwise as History, Plus, X } from "@phosphor-icons/react";
+import { History, Plus, X } from "lucide-react";
 import { useI18n } from "@/i18n";
 
 export interface ChatItem {

@@ -304,6 +304,7 @@ if (!("__TAURI_INTERNALS__" in window)) {
           if (f) Object.assign(f, { index: "M", worktree: " " });
           return null;
         }
+        if (cmd === "git_log" || cmd === "git_log_file" || cmd === "git_blame") return [];
         if (cmd === "git_stash_list") return gitStashesMock.map((s) => ({ ...s }));
         if (cmd === "git_stash_save") {
           const { message } = args as unknown as { message: string };
@@ -408,6 +409,7 @@ if (!("__TAURI_INTERNALS__" in window)) {
         };
       }
       // Подсессии и разрешения агента в моковом режиме.
+      if (cmd === "worktree_list") return [];
       if (cmd === "worktree_commit") return { committed: false, hash: "", files: 0 };
       if (cmd === "respond_permission") return null;
       if (cmd === "git_branch") return "main";

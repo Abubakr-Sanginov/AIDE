@@ -1,4 +1,5 @@
 import { Component, type ErrorInfo, type ReactNode } from "react";
+import { sanitizeReport } from "@/lib/sanitizeReport";
 
 // A crash must never leave a black window: whatever went wrong is printed on screen with a reload button,
 // so the cause can be read (and copied) instead of guessed.
@@ -9,7 +10,8 @@ function describe(e: unknown): string {
 }
 
 export function CrashView({ error }: { error: unknown }) {
-  const text = describe(error);
+  // Показываем и копируем уже очищенный текст: им можно поделиться.
+  const text = sanitizeReport(describe(error));
   return (
     <div
       role="alert"
@@ -18,7 +20,7 @@ export function CrashView({ error }: { error: unknown }) {
     >
       <h1 style={{ margin: "0 0 6px", fontSize: 20, fontWeight: 600 }}>AIDE: ошибка интерфейса / interface error</h1>
       <p style={{ margin: "0 0 14px", color: "#b0afaa", fontSize: 14 }}>
-        Окно не показано из-за ошибки. Нажмите «Перезагрузить»; если повторяется, скопируйте текст ниже. / The window crashed. Reload it; if it repeats, copy the text below.
+        Окно не показано из-за ошибки. Нажмите «Перезагрузить»; если повторяется, скопируйте отчёт ниже (имя пользователя и ключи из него убраны). / The window crashed. Reload it; if it repeats, copy the report below (user name and keys are removed).
       </p>
       <div style={{ display: "flex", gap: 8, marginBottom: 14 }}>
         <button onClick={() => location.reload()} style={{ height: 36, padding: "0 16px", borderRadius: 12, border: 0, background: "#d4d4d6", color: "#050506", fontWeight: 600, cursor: "pointer" }}>

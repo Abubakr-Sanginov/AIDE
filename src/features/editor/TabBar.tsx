@@ -1,7 +1,7 @@
 import { rt } from "@/i18n/tgMap";
 import { isRuLike } from "@/i18n/ruLike";
 import { useState } from "react";
-import { Bug, CaretDown as ChevronDown, GitDiff as GitCompare, Play, X } from "@phosphor-icons/react";
+import { Bug, ChevronDown, GitCompare, Play, X } from "lucide-react";
 import { runFile, runnerFor } from "@/features/terminal/runFile";
 import { useI18n } from "@/i18n";
 import { useTabs } from "@/stores/tabs";

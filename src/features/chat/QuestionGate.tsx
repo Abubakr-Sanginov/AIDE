@@ -2,7 +2,7 @@ import { rt } from "@/i18n/tgMap";
 import { isRuLike } from "@/i18n/ruLike";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { Question as CircleHelp, Square } from "@phosphor-icons/react";
+import { CircleHelp, Square } from "lucide-react";
 import { create } from "zustand";
 import { ai, onAiDone, onAiError, onAiQuestion, type QuestionItem } from "@/api/ai";
 import { useI18n } from "@/i18n";

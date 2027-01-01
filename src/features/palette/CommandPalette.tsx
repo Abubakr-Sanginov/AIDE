@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Command } from "@phosphor-icons/react";
+import { Command } from "lucide-react";
 import { useI18n } from "@/i18n";
 import { isRuLike } from "@/i18n/ruLike";
 import { rt } from "@/i18n/tgMap";
@@ -163,11 +163,11 @@ export function CommandPalette() {
 
   return (
     <div
-      className="aide-fade fixed inset-0 z-50 flex items-start justify-center bg-black/55 pt-[14vh] backdrop-blur-[2px]"
+      className="aide-fade fixed inset-0 z-50 flex items-start justify-center bg-black/65 pt-[14vh]"
       onMouseDown={close}
     >
       <div
-        className="aide-pop w-[580px] overflow-hidden rounded-xl border border-line-strong bg-overlay shadow-2xl shadow-black/70"
+        className="aide-pop w-[580px] overflow-hidden rounded-[10px] border border-white/[0.1] bg-[#121213] shadow-2xl shadow-black/60"
         onMouseDown={(e) => e.stopPropagation()}
       >
         <div className="flex items-center gap-3 border-b border-white/[0.07] px-4">
@@ -193,11 +193,11 @@ export function CommandPalette() {
                 close();
               }
             }}
-            className="h-12 w-full bg-transparent text-[14px] text-ink-200 placeholder-ink-600 outline-none"
+            className="h-11 w-full bg-transparent text-[13.5px] text-ink-200 placeholder-ink-600 outline-none"
           />
         </div>
         <div ref={listRef} role="listbox" data-noanim className="aide-stagger relative isolate max-h-[340px] overflow-y-auto p-1.5">
-          <Indicator box={indicator.box} radius={8} />
+          <Indicator box={indicator.box} radius={6} />
           {rows.length === 0 && (
             <div className="px-3 py-3 text-[13px] text-ink-600">{emptyText}</div>
           )}
@@ -210,7 +210,7 @@ export function CommandPalette() {
               onClick={() => item.go()}
               onMouseEnter={() => setSelected(idx)}
               className={
-                "flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-[13px] transition-colors duration-100 " +
+                "flex w-full items-center justify-between rounded-[6px] px-2.5 py-1.5 text-left text-[12.5px] transition-colors duration-100 " +
                 (idx === selected ? "text-ink-50" : "text-ink-400")
               }
             >
