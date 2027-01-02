@@ -604,5 +604,10 @@
  "v0-9-0.3": "Chat: the input is a pill that expands on focus, with model, mode and thinking depth (Auto–Max) right beside it and the rest under the \"+\" menu; one button for microphone and send.",
  "v0-9-0.4": "First run: a setup wizard connects the provider and tests the key; an empty Vibe chat offers task templates: landing page, Telegram bot, admin panel, portfolio.",
  "v0-9-0.5": "Scheduled tasks: recurring prompts for the project's agent, every 15 minutes to a day, while AIDE is open.",
- "v0-9-0.6": "Pre-commit check in Git: project tests and the security scan in one click, with a review hand-off to the agent; Quality hides issues, fixes the top N, compares with HEAD, reads lcov coverage and exports SARIF; the overview gains an agent action timeline."
+ "v0-9-0.6": "Pre-commit check in Git: project tests and the security scan in one click, with a review hand-off to the agent; Quality hides issues, fixes the top N, compares with HEAD, reads lcov coverage and exports SARIF; the overview gains an agent action timeline.",
+ "h-091.1": "Clear errors when adding a custom provider",
+ "v0-9-1.1": "Current version",
+ "v0-9-1.2": "Settings → Agent: an error when adding a custom provider appears right above the form buttons, a taken ID is filled into the field and selected, empty fields are highlighted; the form scrolls into view and submits on Enter.",
+ "v0-9-1.3": "Messages about adding or removing a provider and saving a key appear right under the provider row instead of at the end of the section.",
+ "v0-9-1.4": "A \"Add a provider…\" button in Vibe's \"+\" menu and next to the chat provider picker opens the right form in Settings."
 }

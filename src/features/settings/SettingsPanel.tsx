@@ -1,7 +1,7 @@
 import { rt } from "@/i18n/tgMap";
 import { isRuLike } from "@/i18n/ruLike";
-import { useEffect, useState, type ReactNode } from "react";
-import { ScrollText, BadgeCheck, Bell, Bot, Braces, Cpu, FileSearch, FileCode2, Brain, FileText, Check, ChevronLeft, Download, Keyboard, Mic, Loader2, Palette, Plug, Plus, Puzzle, RefreshCw, Search, Sparkles, SquareTerminal, Trash2, type LucideIcon } from "lucide-react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { ScrollText, BadgeCheck, Bell, Bot, Braces, CircleAlert, Cpu, FileSearch, FileCode2, Brain, FileText, Check, ChevronLeft, Download, Keyboard, Mic, Loader2, Palette, Plug, Plus, Puzzle, RefreshCw, Search, Sparkles, SquareTerminal, Trash2, type LucideIcon } from "lucide-react";
 import { useI18n } from "@/i18n";
 import { Select } from "@/ui/Select";
 import { LANGUAGES, type Lang } from "@/i18n/translations";
@@ -20,7 +20,7 @@ import { LspSection } from "@/features/settings/LspSection";
 import { LocalModelsSection } from "@/features/settings/LocalModelsSection";
 import { NotificationsSection } from "@/features/settings/NotificationsSection";
 import { UpdatesSection } from "@/features/settings/UpdatesSection";
-import { onSettingsPage, takeSettingsPage } from "@/features/settings/settingsPage";
+import { onSettingsPage, takeAddProviderRequest, takeSettingsPage } from "@/features/settings/settingsPage";
 import { ComputerLogSection } from "@/features/settings/ComputerLogSection";
 import { Switch } from "@/ui/Switch";
 import { RemoteControlSection } from "@/features/settings/RemoteControlSection";
@@ -74,7 +74,7 @@ import { completionStrings } from "@/features/editor/completionStrings";
 import { AgentAccountsSection } from "@/features/settings/AgentAccountsSection";
 import { QoderProviderRow } from "@/features/settings/QoderProviderRow";
 import { CodeIndexSection } from "@/features/settings/CodeIndexSection";
-import { isLocalProvider } from "@/lib/localProviders";
+import { isLocalProvider, isLoopbackUrl } from "@/lib/localProviders";
 import { MemorySection, RulesSection } from "@/features/settings/ContextSections";
 import { useUi } from "@/stores/ui";
 import { SHELL_LABEL, useTerminal } from "@/stores/terminal";
@@ -710,7 +710,8 @@ export function SettingsPage() {
   }, [providerId, model]);
   const [key, setKey] = useState("");
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState<string | null>(null);
+  const [notice, setNotice] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
+  const [cliError, setCliError] = useState<string | null>(null);
   const [testing, setTesting] = useState(false);
   const [testResult, setTestResult] = useState<{ ok: boolean; message: string } | null>(null);
   const [showForm, setShowForm] = useState(false);
@@ -719,13 +720,34 @@ export function SettingsPage() {
   const [kind, setKind] = useState<ApiKind>("openai");
   const [baseUrl, setBaseUrl] = useState(KIND_DEFAULTS.openai);
   const [customKey, setCustomKey] = useState("");
+  const [formError, setFormError] = useState<string | null>(null);
+  const [formField, setFormField] = useState<"name" | "id" | "url" | null>(null);
+  const formRef = useRef<HTMLFormElement>(null);
+  const nameRef = useRef<HTMLInputElement>(null);
+  const idRef = useRef<HTMLInputElement>(null);
+  const urlRef = useRef<HTMLInputElement>(null);
   const [cliToolsList, setCliToolsList] = useState<CliToolInfo[]>([]);
   const [cliBusy, setCliBusy] = useState(false);
   const [page, setPage] = useState<PageId>(() => (takeSettingsPage() as PageId | null) ?? "agent");
   useEffect(() => onSettingsPage((id) => {
     takeSettingsPage();
     setPage(id as PageId);
+    if (takeAddProviderRequest()) setShowForm(true);
   }), []);
+  useEffect(() => {
+    // Settings opened from Chat with "Add provider": expand the form once Settings is on screen.
+    if (takeAddProviderRequest()) setShowForm(true);
+  }, []);
+  useEffect(() => {
+    if (!showForm) return;
+    // The form sits below the fold on a small window: bring it fully into view and focus the name field.
+    formRef.current?.scrollIntoView({ block: "nearest" });
+    nameRef.current?.focus({ preventScroll: true });
+  }, [showForm]);
+  useEffect(() => {
+    // An error message adds height to the form: keep the buttons and the message in view.
+    if (formError) formRef.current?.scrollIntoView({ block: "nearest" });
+  }, [formError]);
   const navIndicator = useIndicator<HTMLElement>(page);
   const [motion, setMotion] = useState<MotionPref>(getMotionPref);
   const { theme, backdrop, setTheme, setBackdrop } = useAppearance();
@@ -744,11 +766,11 @@ export function SettingsPage() {
 
   const run = async (fn: () => Promise<void>, onError: (e: unknown) => string = String) => {
     setBusy(true);
-    setMessage(null);
+    setNotice(null);
     try {
       await fn();
     } catch (e) {
-      setMessage(onError(e));
+      setNotice({ kind: "error", text: onError(e) });
     } finally {
       setBusy(false);
     }
@@ -759,26 +781,49 @@ export function SettingsPage() {
     void run(async () => {
       await saveKey(key);
       setKey("");
-      setMessage(t("settings.keySaved"));
+      setNotice({ kind: "ok", text: t("settings.keySaved") });
     });
   };
 
   const clear = () =>
     void run(async () => {
       await clearKey();
-      setMessage(t("settings.keySaved"));
+      setNotice({ kind: "ok", text: t("settings.keySaved") });
     });
 
+  const editForm = () => {
+    if (formError) setFormError(null);
+    if (formField) setFormField(null);
+  };
+
+  const failForm = (text: string, field: "name" | "id" | "url") => {
+    setNotice(null);
+    setFormError(text);
+    setFormField(field);
+    requestAnimationFrame(() => {
+      const input = field === "name" ? nameRef.current : field === "id" ? idRef.current : urlRef.current;
+      input?.focus();
+    });
+  };
+
   const addCustom = () => {
-    const pid = id.trim() || providerSlug(name);
-    if (!/^[a-zA-Z0-9-]{2,40}$/.test(pid)) return setMessage(t("settings.providerIdHint"));
-    if (!name.trim()) return setMessage(t("settings.providerName"));
-    if (!baseUrl.trim()) return setMessage(t("settings.baseUrl"));
-    void run(
-      async () => {
+    const ruError = isRuLike(lang);
+    const cleanName = name.trim();
+    if (!cleanName) return failForm(ruError ? "Укажите название провайдера." : "Enter a provider name.", "name");
+    const pid = id.trim() || providerSlug(cleanName);
+    // Same rule as addCustomProvider in stores/ai.ts: a keyless loopback server becomes a local-* provider.
+    const effectiveId = !customKey.trim() && isLoopbackUrl(baseUrl) && !isLocalProvider(pid) ? `local-${pid}`.slice(0, 40) : pid;
+    if (!/^[a-zA-Z0-9-]{2,40}$/.test(effectiveId)) return failForm(t("settings.providerIdHint"), "id");
+    if (!baseUrl.trim()) return failForm(ruError ? "Укажите Base URL провайдера." : "Enter the provider's Base URL.", "url");
+    setBusy(true);
+    setNotice(null);
+    setFormError(null);
+    setFormField(null);
+    void (async () => {
+      try {
         const cfg: ProviderConfig = {
           id: pid,
-          name: name.trim(),
+          name: cleanName,
           kind,
           baseUrl: baseUrl.trim().replace(/\/+$/, ""),
           custom: true,
@@ -788,26 +833,39 @@ export function SettingsPage() {
         setId("");
         setCustomKey("");
         setShowForm(false);
-        setMessage(t("settings.providerAdded", { name: cfg.name }));
-      },
-      (e) => {
+        setNotice({ kind: "ok", text: t("settings.providerAdded", { name: cfg.name }) });
+      } catch (e) {
         const code = e instanceof Error ? e.message : String(e);
         const errors: Record<string, string> = {
-          "provider-duplicate": isRuLike(lang) ? "Этот идентификатор уже занят. Укажите другой." : "This provider ID is already in use. Choose another.",
-          "provider-url": isRuLike(lang) ? "Укажите адрес API с http:// или https://, без пароля, параметров и #." : "Enter an HTTP(S) API URL without credentials, query or fragment.",
+          "provider-duplicate": ruError
+            ? `Провайдер с ID «${effectiveId}» уже есть — выберите его в списке или укажите другой ID.`
+            : `A provider with ID "${effectiveId}" already exists — pick it in the list or enter a different ID.`,
+          "provider-url": ruError ? "Укажите адрес API с http:// или https://, без пароля, параметров и #." : "Enter an HTTP(S) API URL without credentials, query or fragment.",
           "provider-id": t("settings.providerIdHint"),
-          "provider-name": t("settings.providerName"),
+          "provider-name": ruError ? "Укажите название провайдера." : "Enter a provider name.",
+          "provider-kind": ruError ? "Этот тип API не поддерживается для своего провайдера." : "This API type is not supported for a custom provider.",
         };
-        return t("settings.providerAddError", { error: errors[code] ?? code });
-      },
-    );
+        const field = code === "provider-duplicate" || code === "provider-id" ? "id" : code === "provider-url" ? "url" : code === "provider-name" ? "name" : null;
+        setFormError(t("settings.providerAddError", { error: errors[code] ?? code }));
+        setFormField(field);
+        // Show the colliding ID in the field so it can be edited right away.
+        if (code === "provider-duplicate" && !id.trim()) setId(effectiveId);
+        requestAnimationFrame(() => {
+          const input = field === "id" ? idRef.current : field === "url" ? urlRef.current : field === "name" ? nameRef.current : null;
+          input?.focus();
+          if (field === "id") input?.select();
+        });
+      } finally {
+        setBusy(false);
+      }
+    })();
   };
 
   const remove = (cfg: ProviderConfig) =>
     void run(
       async () => {
         await removeCustomProvider(cfg.id);
-        setMessage(t("settings.providerRemoved", { name: cfg.name }));
+        setNotice({ kind: "ok", text: t("settings.providerRemoved", { name: cfg.name }) });
       },
       (e) => t("settings.providerRemoveError", { error: String(e) }),
     );
@@ -828,6 +886,8 @@ export function SettingsPage() {
     ...g,
     items: g.items.filter((i) => !needle || i.ru.toLowerCase().includes(needle) || i.en.toLowerCase().includes(needle) || i.keys.includes(needle)),
   })).filter((g) => g.items.length > 0);
+  const fieldClass = (field: "name" | "id" | "url") =>
+    inputClass + (formField === field ? " ring-1 ring-red-400/60 focus:border-red-400" : "");
 
   return (
     <div className="flex min-h-0 flex-1">
@@ -885,7 +945,12 @@ export function SettingsPage() {
               <Select
                 variant="field"
                 value={providerId}
-                onChange={setProvider}
+                onChange={(v) => {
+                  setProvider(v);
+                  setNotice(null);
+                  setFormError(null);
+                  setFormField(null);
+                }}
                 className="min-w-0 flex-1"
                 options={providers.map((p) => ({
                   value: p.id,
@@ -896,7 +961,13 @@ export function SettingsPage() {
                 className="!px-2"
                 title={t("settings.addCustom")}
                 aria-label={t("settings.addCustom")}
-                onClick={() => setShowForm((v) => !v)}
+                aria-expanded={showForm}
+                onClick={() => {
+                  setShowForm((v) => !v);
+                  setNotice(null);
+                  setFormError(null);
+                  setFormField(null);
+                }}
               >
                 <Plus size={15} />
               </Btn>
@@ -915,19 +986,61 @@ export function SettingsPage() {
             </div>
           </Row>
 
+          {notice && (
+            <div
+              role={notice.kind === "error" ? "alert" : "status"}
+              data-provider-notice={notice.kind}
+              className={
+                "flex items-start gap-2 px-5 py-3 text-[12.5px] leading-5 " +
+                (notice.kind === "error" ? "bg-red-500/[0.07] text-red-300" : "bg-emerald-500/[0.06] text-ink-200")
+              }
+            >
+              {notice.kind === "error" ? (
+                <CircleAlert size={14} className="mt-0.5 shrink-0" />
+              ) : (
+                <Check size={14} className="mt-0.5 shrink-0 text-emerald-300" />
+              )}
+              <span className="min-w-0 break-words">{notice.text}</span>
+            </div>
+          )}
+
           {showForm && (
-            <div className="space-y-2.5 bg-canvas/40 px-5 py-4">
+            <form
+              ref={formRef}
+              noValidate
+              onSubmit={(e) => {
+                e.preventDefault();
+                addCustom();
+              }}
+              className="space-y-2.5 bg-canvas/40 px-5 py-4"
+            >
               <div className="grid grid-cols-2 gap-2.5">
                 <input
+                  ref={nameRef}
                   value={name}
                   placeholder={t("settings.providerName")}
+                  aria-label={t("settings.providerName")}
+                  aria-invalid={formField === "name" || undefined}
                   onChange={(e) => {
                     setName(e.target.value);
                     // An empty ID is derived from the complete name on submission.
+                    editForm();
                   }}
-                  className={inputClass}
+                  className={fieldClass("name")}
                 />
-                <input value={id} aria-label={t("settings.providerId")} placeholder={providerSlug(name)} onChange={(e) => setId(e.target.value)} className={inputClass} />
+                <input
+                  ref={idRef}
+                  value={id}
+                  title={t("settings.providerId")}
+                  aria-label={t("settings.providerId")}
+                  aria-invalid={formField === "id" || undefined}
+                  placeholder={providerSlug(name)}
+                  onChange={(e) => {
+                    setId(e.target.value);
+                    editForm();
+                  }}
+                  className={fieldClass("id")}
+                />
               </div>
               <Select
                 variant="field"
@@ -936,33 +1049,58 @@ export function SettingsPage() {
                   const k = v as ApiKind;
                   setKind(k);
                   if (baseUrl === KIND_DEFAULTS[kind]) setBaseUrl(KIND_DEFAULTS[k]);
+                  editForm();
                 }}
                 options={(Object.keys(KIND_NAMES) as ApiKind[]).map((k) => ({ value: k, label: `API: ${KIND_NAMES[k]}` }))}
               />
-              <input value={baseUrl} placeholder={t("settings.baseUrl")} onChange={(e) => setBaseUrl(e.target.value)} className={inputClass} />
+              <input
+                ref={urlRef}
+                value={baseUrl}
+                placeholder={t("settings.baseUrl")}
+                aria-label={t("settings.baseUrl")}
+                aria-invalid={formField === "url" || undefined}
+                onChange={(e) => {
+                  setBaseUrl(e.target.value);
+                  editForm();
+                }}
+                className={fieldClass("url")}
+              />
               <input
                 type="password"
                 value={customKey}
                 placeholder={t("settings.apiKeyOptional")}
-                onChange={(e) => setCustomKey(e.target.value)}
+                aria-label={t("settings.apiKeyOptional")}
+                onChange={(e) => {
+                  setCustomKey(e.target.value);
+                  editForm();
+                }}
                 className={inputClass}
                 autoComplete="off"
               />
+              {formError && (
+                <p role="alert" data-form-error className="flex items-start gap-2 rounded-lg border border-red-500/25 bg-red-500/[0.08] px-3 py-2 text-[12.5px] leading-5 text-red-300">
+                  <CircleAlert size={14} className="mt-0.5 shrink-0" />
+                  <span className="min-w-0 break-words">{formError}</span>
+                </p>
+              )}
               <div className="flex items-center gap-2 pt-1">
-                <Btn variant="primary" onClick={addCustom} disabled={busy}>
+                <Btn type="submit" variant="primary" disabled={busy}>
                   {t("settings.add")}
                 </Btn>
                 <Btn
                   variant="ghost"
                   onClick={() => {
                     setShowForm(false);
-                    setMessage(null);
+                    setFormError(null);
+                    setFormField(null);
+                    setNotice(null);
                   }}
                 >
                   {t("settings.cancel")}
                 </Btn>
+                {busy && <Loader2 size={14} className="animate-spin text-ink-500" />}
               </div>
-            </div>
+            </form>
           )}
 
           {selected?.kind === "puter" ? (
@@ -1092,7 +1230,7 @@ export function SettingsPage() {
           )}
         </Section>
 
-        {message && <p className="-mt-4 mb-8 px-1 text-[13px] text-ink-300">{message}</p>}
+        {cliError && <p role="alert" className="-mt-4 mb-8 px-1 text-[13px] text-red-300">{cliError}</p>}
 
         {cliToolsList.length > 0 && (
           <Section title={t("cli.detected")}>
@@ -1110,7 +1248,7 @@ export function SettingsPage() {
                       try {
                         await useCliTool(tool);
                       } catch (e) {
-                        setMessage(String(e));
+                        setCliError(String(e));
                       } finally {
                         setCliBusy(false);
                       }

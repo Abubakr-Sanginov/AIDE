@@ -34,7 +34,8 @@ import { cleanScenario, scenarioPrompt } from "@/lib/scenario";
 import { useSkills } from "@/features/design/skills/store";
 import { useWorkspace } from "@/stores/workspace";
 import { joinPath } from "@/lib/fsUtils";
-import { History, GitFork, ArrowUp, Brain, Check, ChevronDown, Copy, CircleAlert, Clock, FileText, FolderCode, Archive, Monitor, Box as CubeIcon, Paperclip, Pencil, RefreshCw, ShieldCheck, Square, Sparkles, Trash2, X, Bot, Layers } from "lucide-react";
+import { History, GitFork, ArrowUp, Brain, Check, ChevronDown, Copy, CircleAlert, Clock, FileText, FolderCode, Archive, Monitor, Box as CubeIcon, Paperclip, Pencil, Plus, RefreshCw, ShieldCheck, Square, Sparkles, Trash2, X, Bot, Layers } from "lucide-react";
+import { requestAddProvider } from "@/features/settings/settingsPage";
 import { useI18n } from "@/i18n";
 import { Select } from "@/ui/Select";
 import { ChatSessionButtons, type ChatItem } from "@/ui/ChatHistory";
@@ -453,6 +454,12 @@ export function ChatPanel({ variant = "panel", computerTab = false, studioTab = 
   const [histDraft, setHistDraft] = useState("");
   const ru = isRuLike(lang);
 
+  // A provider can only be created in Settings: take the user straight to the form.
+  const openAddProvider = () => {
+    requestAddProvider();
+    useUi.getState().setPanel("settings");
+  };
+
   // After a rewind the question comes back into the input, to be changed and sent again.
   useEffect(() => {
     const restore = (e: Event) => {
@@ -867,6 +874,15 @@ export function ChatPanel({ variant = "panel", computerTab = false, studioTab = 
             className="max-w-[160px] text-[13px] text-ink-300"
             menuMinWidth={200}
           />
+          <button
+            type="button"
+            title={ru ? "Добавить провайдера" : "Add provider"}
+            aria-label={ru ? "Добавить провайдера" : "Add provider"}
+            onClick={openAddProvider}
+            className="aide-icon-button size-8"
+          >
+            <Plus size={15} />
+          </button>
           <ChatCost ru={ru} />
           <SpendToday ru={ru} />
           {messages.length > 0 && <ExportButton ru={ru} />}
@@ -1299,14 +1315,20 @@ export function ChatPanel({ variant = "panel", computerTab = false, studioTab = 
                   className="composer-menu-row"
                 />
                 {vibe && (
-                  <Select
-                    title={t("settings.provider")}
-                    value={providerId}
-                    onChange={setProvider}
-                    options={providers.map((p) => ({ value: p.id, label: p.name }))}
-                    className="composer-menu-row"
-                    menuMinWidth={200}
-                  />
+                  <>
+                    <Select
+                      title={t("settings.provider")}
+                      value={providerId}
+                      onChange={setProvider}
+                      options={providers.map((p) => ({ value: p.id, label: p.name }))}
+                      className="composer-menu-row"
+                      menuMinWidth={200}
+                    />
+                    <button type="button" onClick={openAddProvider} className="composer-menu-row">
+                      <Plus size={14} />
+                      {ru ? "Добавить провайдера…" : "Add a provider…"}
+                    </button>
+                  </>
                 )}
                 {mode === "plan" && hasKey && models.length > 0 && (
                   <Select
